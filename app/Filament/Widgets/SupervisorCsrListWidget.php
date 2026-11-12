@@ -16,6 +16,7 @@ use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
+use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget;
 use Illuminate\Support\Collection;
@@ -45,12 +46,73 @@ class SupervisorCsrListWidget extends TableWidget
         return $table
             ->query(
                 fn () => User::where('role', 'community_sales_representative')
-                    ->with(['state', 'lga'])
+                    ->with(['state', 'lga', 'lead', 'portfolioAgent'])
                     ->orderBy('name')
             )
-            ->columns($this->csrOverviewColumns($stats))
+            ->columns([
+                ...$this->csrOverviewColumns($stats),
+                TextColumn::make('lead.name')
+                    ->label('Team Lead')
+                    ->placeholder('Unassigned')
+                    ->searchable()
+                    ->toggleable(),
+                TextColumn::make('portfolioAgent.name')
+                    ->label('Assigned Rep')
+                    ->placeholder('Unassigned')
+                    ->searchable()
+                    ->toggleable(),
+            ])
             ->recordActions([
                 $this->breakdownViewAction(),
+                Action::make('assignCsr')
+                    ->label('Assign Team Lead / Rep')
+                    ->icon('heroicon-o-user-group')
+                    ->color('info')
+                    ->size('sm')
+                    ->form(fn (User $record): array => [
+                        Select::make('lead_id')
+                            ->label('Team Lead')
+                            ->options(function () use ($record): array {
+                                $options = User::activeLeadOptions();
+
+                                if ($record->lead && ! isset($options[$record->lead_id])) {
+                                    $options = [$record->lead_id => $record->lead->name] + $options;
+                                }
+
+                                return $options;
+                            })
+                            ->searchable()
+                            ->placeholder('Unassigned')
+                            ->default($record->lead_id),
+                        Select::make('portfolio_agent_id')
+                            ->label('Assigned Rep')
+                            ->options(function () use ($record): array {
+                                $options = User::activeRepOptions();
+
+                                if ($record->portfolioAgent && ! isset($options[$record->portfolio_agent_id])) {
+                                    $options = [$record->portfolio_agent_id => $record->portfolioAgent->name] + $options;
+                                }
+
+                                return $options;
+                            })
+                            ->searchable()
+                            ->placeholder('Unassigned')
+                            ->default($record->portfolio_agent_id),
+                    ])
+                    ->action(function (User $record, array $data): void {
+                        $record->update([
+                            'lead_id' => $data['lead_id'] ?? null,
+                            'portfolio_agent_id' => $data['portfolio_agent_id'] ?? null,
+                        ]);
+
+                        Notification::make()
+                            ->title('CSR assignment updated')
+                            ->body("{$record->name}'s Team Lead and Rep assignments have been updated.")
+                            ->success()
+                            ->send();
+
+                        $this->dispatch('refresh-dashboard');
+                    }),
                 Action::make('collectStock')
                     ->label('Collect Stock')
                     ->icon('heroicon-o-arrow-down-tray')

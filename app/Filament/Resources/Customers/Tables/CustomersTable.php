@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Customers\Tables;
 
 use App\Models\CallLog;
+use App\Models\Customer;
 use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
@@ -83,12 +84,12 @@ class CustomersTable
                     ->sortable()
                     ->searchable()
                     ->toggleable()
-                    ->visible(fn () => auth()->user()->hasAnyRole(['admin', 'manager', 'lead', 'rep'])),
+                    ->visible(fn () => auth()->user()->hasAnyRole(['admin', 'manager', 'supervisor', 'lead', 'rep'])),
                 TextColumn::make('state')
                     ->sortable()
                     ->searchable()
                     ->toggleable()
-                    ->visible(fn () => auth()->user()->hasAnyRole(['admin', 'manager', 'lead', 'rep'])),
+                    ->visible(fn () => auth()->user()->hasAnyRole(['admin', 'manager', 'supervisor', 'lead', 'rep'])),
                 TextColumn::make('region')
                     ->sortable()
                     ->searchable()
@@ -97,13 +98,17 @@ class CustomersTable
                 TextColumn::make('rep_acceptance_status')
                     ->label('Assignment Status')
                     ->badge()
-                    ->formatStateUsing(fn (?string $state): string => $state ? ucfirst($state) : 'Unassigned')
-                    ->color(fn (?string $state): string => match ($state) {
-                        'pending' => 'warning',
-                        'accepted' => 'success',
-                        'rejected' => 'danger',
-                        default => 'gray',
-                    })
+                    ->formatStateUsing(fn (?string $state, Customer $record): string => $record->isCsrOwned()
+                        ? 'No routing'
+                        : ($state ? ucfirst($state) : 'Unassigned'))
+                    ->color(fn (?string $state, Customer $record): string => $record->isCsrOwned()
+                        ? 'info'
+                        : match ($state) {
+                            'pending' => 'warning',
+                            'accepted' => 'success',
+                            'rejected' => 'danger',
+                            default => 'gray',
+                        })
                     ->sortable()
                     ->searchable()
                     ->toggleable()
@@ -180,8 +185,13 @@ class CustomersTable
                     ->label(fn ($record) => $record->lead_id ? 'Reassign Lead' : 'Assign to Lead')
                     ->color(fn ($record) => $record->lead_id ? 'success' : 'primary')
                     ->icon('heroicon-o-users')
-                    ->visible(function ($record) {
+                    ->visible(function (Customer $record) {
                         $user = auth()->user();
+
+                        if ($record->isCsrOwned()) {
+                            return false;
+                        }
+
                         if ($user->hasAnyRole(['admin', 'manager'])) {
                             return true;
                         }
@@ -202,7 +212,7 @@ class CustomersTable
                         return [
                             Select::make('lead_id')
                                 ->label('Select Team Lead')
-                                ->options(User::where('role', 'lead')->pluck('name', 'id'))
+                                ->options(User::activeLeadOptions())
                                 ->searchable()
                                 ->required(),
                         ];
@@ -223,8 +233,13 @@ class CustomersTable
                     ->label(fn ($record) => $record->rep_id ? 'Reassign' : 'Assign to Rep')
                     ->color(fn ($record) => $record->rep_id ? 'success' : 'primary')
                     ->icon('heroicon-o-user-plus')
-                    ->visible(function ($record) {
+                    ->visible(function (Customer $record) {
                         $user = auth()->user();
+
+                        if ($record->isCsrOwned()) {
+                            return false;
+                        }
+
                         if ($user->hasAnyRole(['admin', 'manager'])) {
                             return true;
                         }
@@ -404,11 +419,12 @@ class CustomersTable
                         ->form([
                             Select::make('lead_id')
                                 ->label('Select Team Lead')
-                                ->options(User::where('role', 'lead')->pluck('name', 'id'))
+                                ->options(User::activeLeadOptions())
                                 ->searchable()
                                 ->required(),
                         ])
                         ->action(function (Collection $records, array $data) {
+                            $records = $records->reject(fn (Customer $record): bool => $record->isCsrOwned());
                             $leadId = $data['lead_id'];
                             $count = 0;
                             foreach ($records as $record) {
@@ -439,6 +455,7 @@ class CustomersTable
                                 ->required(),
                         ])
                         ->action(function (Collection $records, array $data) {
+                            $records = $records->reject(fn (Customer $record): bool => $record->isCsrOwned());
                             $assignee = User::findOrFail($data['rep_id']);
                             $count = 0;
                             foreach ($records as $record) {

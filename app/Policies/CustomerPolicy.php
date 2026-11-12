@@ -25,25 +25,10 @@ class CustomerPolicy
      */
     public function view(User $user, Customer $customer): bool
     {
-        if (in_array($user->role, ['admin', 'manager', 'general_manager'])) {
-            return true;
-        }
-
-        if (in_array($user->role, ['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])) {
-            return $customer->agent_id === $user->id;
-        }
-
-        if ($user->role === 'lead') {
-            return ($customer->lead_id ?? null) === $user->id
-                || $customer->leads()->where('users.id', $user->id)->exists();
-        }
-
-        if ($user->role === 'rep') {
-            return ($customer->rep_id ?? null) === $user->id
-                || $customer->reps()->where('users.id', $user->id)->exists();
-        }
-
-        return false;
+        return Customer::query()
+            ->whereKey($customer->getKey())
+            ->visibleTo($user)
+            ->exists();
     }
 
     /**

@@ -70,13 +70,17 @@ class AdminCustomerSearchTable extends TableWidget
                 TextColumn::make('rep_acceptance_status')
                     ->label('Assignment')
                     ->badge()
-                    ->formatStateUsing(fn (?string $state): string => $state ? ucfirst($state) : 'Unassigned')
-                    ->color(fn (?string $state): string => match ($state) {
-                        'pending' => 'warning',
-                        'accepted' => 'success',
-                        'rejected' => 'danger',
-                        default => 'gray',
-                    }),
+                    ->formatStateUsing(fn (?string $state, Customer $record): string => $record->isCsrOwned()
+                        ? 'No routing'
+                        : ($state ? ucfirst($state) : 'Unassigned'))
+                    ->color(fn (?string $state, Customer $record): string => $record->isCsrOwned()
+                        ? 'info'
+                        : match ($state) {
+                            'pending' => 'warning',
+                            'accepted' => 'success',
+                            'rejected' => 'danger',
+                            default => 'gray',
+                        }),
                 TextColumn::make('priority')
                     ->badge()
                     ->sortable(),

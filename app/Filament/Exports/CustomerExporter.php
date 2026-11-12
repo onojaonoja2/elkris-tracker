@@ -21,9 +21,14 @@ class CustomerExporter extends Exporter
             ExportColumn::make('city'),
             ExportColumn::make('state'),
             ExportColumn::make('region'),
+            ExportColumn::make('agent.name')->label('Created By / CSR'),
             ExportColumn::make('rep.name')->label('Rep'),
             ExportColumn::make('lead.name')->label('Team Lead'),
-            ExportColumn::make('rep_acceptance_status')->label('Status'),
+            ExportColumn::make('rep_acceptance_status')
+                ->label('Status')
+                ->formatStateUsing(fn (?string $state, Customer $record): string => $record->isCsrOwned()
+                    ? 'No routing'
+                    : ($state ? ucfirst($state) : 'Unassigned')),
             ExportColumn::make('created_at')->label('Date Added'),
         ];
     }

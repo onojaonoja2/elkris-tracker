@@ -30,7 +30,11 @@ class LeadAgentSubmissionsWidget extends TableWidget
     public function table(Table $table): Table
     {
         return $table
-            ->query(fn (): Builder => Customer::query()->whereNotNull('agent_id')->whereNull('rep_id')->whereNull('lead_id'))
+            ->query(fn (): Builder => Customer::query()
+                ->whereNotNull('agent_id')
+                ->whereNull('rep_id')
+                ->whereNull('lead_id')
+                ->whereHas('agent', fn (Builder $query) => $query->where('role', 'field_agent')))
             ->columns([
                 TextColumn::make('customer_name')
                     ->label('Customer Name')
@@ -60,7 +64,7 @@ class LeadAgentSubmissionsWidget extends TableWidget
             ->filters([
                 SelectFilter::make('agent_id')
                     ->label('Submitted By')
-                    ->options(fn () => User::where('role', 'agent')->pluck('name', 'id')),
+                    ->options(fn () => User::where('role', 'field_agent')->pluck('name', 'id')),
             ])
             ->recordActions([
                 Action::make('assignToRep')
@@ -69,7 +73,7 @@ class LeadAgentSubmissionsWidget extends TableWidget
                     ->form([
                         Select::make('rep_id')
                             ->label('Select Rep')
-                            ->options(fn () => User::where('role', 'rep')->pluck('name', 'id'))
+                            ->options(fn (): array => User::activeRepOptions())
                             ->searchable()
                             ->required(),
                     ])

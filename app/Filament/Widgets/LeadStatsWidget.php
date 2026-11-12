@@ -26,16 +26,17 @@ class LeadStatsWidget extends StatsOverviewWidget
 
         $reps = User::where('lead_id', $leadId)->where('role', 'rep')->get();
         $repIds = $reps->pluck('id');
+        $csrIds = auth()->user()->attachedCsrIds();
 
-        $portfolioCustomers = Customer::where(function (Builder $query) use ($leadId) {
+        $portfolioCustomers = Customer::where(function (Builder $query) use ($csrIds, $leadId) {
             $query->whereHas('leads', fn ($q) => $q->where('users.id', $leadId))
-                ->orWhere('lead_id', $leadId);
+                ->orWhere('lead_id', $leadId)
+                ->orWhereIn('agent_id', $csrIds);
         });
-        $totalPortfolio = $portfolioCustomers->count();
-        $convertedPortfolio = Customer::where(function (Builder $query) use ($leadId) {
-            $query->whereHas('leads', fn ($q) => $q->where('users.id', $leadId))
-                ->orWhere('lead_id', $leadId);
-        })->whereHas('orders', fn ($q) => $q->where('is_migrated_order', false))->count();
+        $totalPortfolio = (clone $portfolioCustomers)->count();
+        $convertedPortfolio = (clone $portfolioCustomers)
+            ->whereHas('orders', fn ($q) => $q->where('is_migrated_order', false))
+            ->count();
         $conversionRate = $totalPortfolio > 0 ? round(($convertedPortfolio / $totalPortfolio) * 100, 1) : 0;
 
         $customersCount = Customer::whereIn('rep_id', $repIds)
@@ -49,14 +50,8 @@ class LeadStatsWidget extends StatsOverviewWidget
         $submissionsWaiting = Customer::whereNotNull('agent_id')
             ->whereNull('rep_id')
             ->whereNull('lead_id')
+            ->whereHas('agent', fn (Builder $query) => $query->where('role', '!=', 'community_sales_representative'))
             ->count();
-
-        $csrIds = User::where(function ($query) use ($repIds, $leadId) {
-            $query->whereIn('portfolio_agent_id', $repIds)
-                ->orWhere('portfolio_agent_id', $leadId);
-        })
-            ->where('role', 'community_sales_representative')
-            ->pluck('id');
 
         $teamSalesValue = SalesRecord::revenue($csrIds->all(), $from, $to);
 

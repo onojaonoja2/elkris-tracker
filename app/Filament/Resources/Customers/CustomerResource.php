@@ -23,7 +23,7 @@ class CustomerResource extends Resource implements CopilotResource
 {
     use HasRoleBasedNavigationGroup;
 
-    protected static array $navigationRoles = ['admin', 'manager', 'lead', 'rep'];
+    protected static array $navigationRoles = ['admin', 'manager', 'supervisor', 'lead', 'rep'];
 
     protected static ?string $model = Customer::class;
 
@@ -81,23 +81,9 @@ class CustomerResource extends Resource implements CopilotResource
     public static function getEloquentQuery(): Builder
     {
         $user = auth()->user();
-        if (auth()->user()->hasAnyRole(['admin', 'manager', 'accountant', 'general_manager', 'general_accountant'])) {
+
+        if ($user->hasAnyRole(['admin', 'manager', 'accountant', 'general_manager', 'general_accountant'])) {
             return parent::getEloquentQuery();
-        }
-
-        // Supervisors see customers submitted by field agents globally
-        if ($user->hasRole('supervisor')) {
-            return parent::getEloquentQuery()->whereNotNull('agent_id');
-        }
-
-        // Leads see customers they assigned (for tracking rep acceptance)
-        if ($user->hasRole('lead')) {
-            return parent::getEloquentQuery()->where('lead_id', $user->id);
-        }
-
-        // Field agents see only theirs
-        if (auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])) {
-            return parent::getEloquentQuery()->where('agent_id', $user->id);
         }
 
         // Sales personnel see customers whose orders are pending or dispatched delivery
@@ -106,11 +92,7 @@ class CustomerResource extends Resource implements CopilotResource
                 ->whereHas('orders', fn ($q) => $q->whereIn('status', ['pending', 'dispatched']));
         }
 
-        // Reps see only theirs
-        return parent::getEloquentQuery()->where(function (Builder $query) use ($user) {
-            $query->whereHas('reps', fn ($q) => $q->where('users.id', $user->id))
-                ->orWhere('rep_id', $user->id);
-        });
+        return parent::getEloquentQuery()->visibleTo($user);
     }
 
     public static function copilotResourceDescription(): ?string

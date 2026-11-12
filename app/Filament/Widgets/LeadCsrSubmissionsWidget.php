@@ -3,7 +3,6 @@
 namespace App\Filament\Widgets;
 
 use App\Models\Customer;
-use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Textarea;
@@ -30,8 +29,12 @@ class LeadCsrSubmissionsWidget extends TableWidget
             return false;
         }
 
-        return User::where('portfolio_agent_id', $user->id)
-            ->where('role', 'community_sales_representative')
+        return Customer::query()
+            ->where('submission_target_type', 'lead')
+            ->where('lead_id', $user->id)
+            ->where('rep_acceptance_status', 'pending')
+            ->whereNull('rep_id')
+            ->whereHas('agent', fn ($query) => $query->where('role', 'community_sales_representative'))
             ->exists();
     }
 

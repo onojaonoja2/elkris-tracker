@@ -21,6 +21,8 @@ class UserExporter extends Exporter
             ExportColumn::make('additional_roles')
                 ->label('Additional Roles')
                 ->formatStateUsing(fn (?array $state): string => is_array($state) ? implode(', ', $state) : '-'),
+            ExportColumn::make('lead.name')->label('Team Lead'),
+            ExportColumn::make('portfolioAgent.name')->label('Assigned Rep'),
             ExportColumn::make('is_active')->label('Active'),
             ExportColumn::make('phone')->label('Phone'),
             ExportColumn::make('lga.name')->label('LGA'),

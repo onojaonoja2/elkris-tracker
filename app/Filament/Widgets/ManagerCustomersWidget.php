@@ -68,6 +68,9 @@ class ManagerCustomersWidget extends TableWidget
                 TextColumn::make('lead.name')
                     ->label('Team Lead')
                     ->searchable(),
+                TextColumn::make('agent.name')
+                    ->label('Created By / CSR')
+                    ->searchable(),
                 TextColumn::make('city')
                     ->label('City')
                     ->searchable(),
@@ -80,12 +83,17 @@ class ManagerCustomersWidget extends TableWidget
                 TextColumn::make('rep_acceptance_status')
                     ->label('Status')
                     ->badge()
-                    ->color(fn (string $state): string => match ($state) {
-                        'accepted' => 'success',
-                        'pending' => 'warning',
-                        'rejected' => 'danger',
-                        default => 'gray',
-                    }),
+                    ->formatStateUsing(fn (?string $state, Customer $record): string => $record->isCsrOwned()
+                        ? 'No routing'
+                        : ($state ? ucfirst($state) : 'Unassigned'))
+                    ->color(fn (?string $state, Customer $record): string => $record->isCsrOwned()
+                        ? 'info'
+                        : match ($state) {
+                            'accepted' => 'success',
+                            'pending' => 'warning',
+                            'rejected' => 'danger',
+                            default => 'gray',
+                        }),
                 TextColumn::make('created_at')
                     ->label('Date Added')
                     ->date('d/m/Y'),

@@ -34,7 +34,7 @@ class LeadTeamSalesBreakdownTest extends TestCase
             'portfolio_agent_id' => $this->rep->id,
         ]);
         $this->leadCsr = User::factory()->communitySalesRepresentative()->create([
-            'portfolio_agent_id' => $this->lead->id,
+            'lead_id' => $this->lead->id,
         ]);
 
         $this->actingAs($this->lead);
@@ -85,7 +85,7 @@ class LeadTeamSalesBreakdownTest extends TestCase
     public function test_summary_lists_attached_csr_even_without_sales_in_range(): void
     {
         $idleCsr = User::factory()->communitySalesRepresentative()->create([
-            'portfolio_agent_id' => $this->lead->id,
+            'lead_id' => $this->lead->id,
         ]);
 
         SalesRecord::factory()->approved()->create([

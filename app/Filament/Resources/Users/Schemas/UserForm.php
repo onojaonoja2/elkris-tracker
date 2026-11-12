@@ -79,18 +79,36 @@ class UserForm
                     ->required(fn (callable $get) => self::hasFieldAgentRole($get)),
 
                 Select::make('lead_id')
-                    ->label(fn (callable $get) => self::isOpenOrRetailMarket($get) ? 'Managing Manager' : 'Reports To')
-                    ->relationship('lead', 'name', fn ($query, callable $get) => self::isOpenOrRetailMarket($get)
-                        ? $query->whereIn('role', ['manager', 'admin', 'general_manager'])
-                        : $query->where('role', 'lead'))
+                    ->label(fn (callable $get) => self::hasRoleValue($get, 'community_sales_representative')
+                        ? 'Team Lead'
+                        : (self::isOpenOrRetailMarket($get) ? 'Managing Manager' : 'Reports To'))
+                    ->relationship('lead', 'name', function ($query, callable $get) {
+                        if (self::hasRoleValue($get, 'community_sales_representative')) {
+                            return $query->where('role', 'lead')
+                                ->where(function ($query) use ($get): void {
+                                    $query->where('is_active', true)
+                                        ->when($get('lead_id'), fn ($query, $leadId) => $query->orWhere('id', $leadId));
+                                });
+                        }
+
+                        if (self::isOpenOrRetailMarket($get)) {
+                            return $query->whereIn('role', ['manager', 'admin', 'general_manager']);
+                        }
+
+                        return $query->where('role', 'lead');
+                    })
                     ->visible(fn (callable $get) => self::needsLead($get))
                     ->required(fn (callable $get) => self::isOpenOrRetailMarket($get))
                     ->searchable()
                     ->live(),
 
                 Select::make('portfolio_agent_id')
-                    ->label('Paired Agent (Rep or Lead)')
-                    ->relationship('portfolioAgent', 'name', fn ($query) => $query->whereIn('role', ['rep', 'lead']))
+                    ->label('Assigned Rep')
+                    ->relationship('portfolioAgent', 'name', fn ($query, callable $get) => $query->where('role', 'rep')
+                        ->where(function ($query) use ($get): void {
+                            $query->where('is_active', true)
+                                ->when($get('portfolio_agent_id'), fn ($query, $repId) => $query->orWhere('id', $repId));
+                        }))
                     ->searchable()
                     ->visible(fn (callable $get) => self::hasRoleValue($get, 'community_sales_representative'))
                     ->live(),
@@ -125,6 +143,7 @@ class UserForm
     protected static function needsLead(callable $get): bool
     {
         return self::hasRoleValue($get, 'rep')
+            || self::hasRoleValue($get, 'community_sales_representative')
             || self::hasRoleValue($get, 'open_market')
             || self::hasRoleValue($get, 'retail_market');
     }

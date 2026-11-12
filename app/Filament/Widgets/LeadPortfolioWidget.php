@@ -40,12 +40,25 @@ class LeadPortfolioWidget extends TableWidget
                     ->where(function ($query) use ($leadId, $repIds) {
                         $query->whereHas('leads', fn ($q) => $q->where('users.id', $leadId))
                             ->orWhereHas('reps', fn ($q) => $q->whereIn('users.id', $repIds))
-                            ->orWhere('lead_id', $leadId);
+                            ->orWhere('lead_id', $leadId)
+                            ->orWhereHas('agent', fn ($query) => $query
+                                ->where('role', 'community_sales_representative')
+                                ->where(function ($query) use ($leadId, $repIds): void {
+                                    $query->where('lead_id', $leadId)
+                                        ->orWhere('portfolio_agent_id', $leadId);
+
+                                    if ($repIds !== []) {
+                                        $query->orWhereIn('portfolio_agent_id', $repIds);
+                                    }
+                                }));
                     });
             })
             ->columns([
                 TextColumn::make('customer_name')
                     ->label('Customer Name')
+                    ->searchable(),
+                TextColumn::make('agent.name')
+                    ->label('Created By / CSR')
                     ->searchable(),
                 TextColumn::make('phone_number')
                     ->label('Phone')
@@ -124,7 +137,13 @@ class LeadPortfolioWidget extends TableWidget
                             ->placeholder('All Reps'),
                     ])
                     ->query(function (Builder $query, array $data): Builder {
-                        return $query->when($data['rep_id'], fn ($q) => $q->where('rep_id', $data['rep_id']));
+                        return $query->when($data['rep_id'], fn (Builder $query, $repId) => $query
+                            ->where(function (Builder $query) use ($repId): void {
+                                $query->where('rep_id', $repId)
+                                    ->orWhereHas('agent', fn (Builder $query) => $query
+                                        ->where('role', 'community_sales_representative')
+                                        ->where('portfolio_agent_id', $repId));
+                            }));
                     }),
             ])
             ->headerActions([

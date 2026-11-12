@@ -112,23 +112,6 @@ class CsrOverviewWidget extends TableWidget
 
     private function getPairedCsrIds(User $user): Collection
     {
-        if ($user->hasRole('rep')) {
-            return User::where('portfolio_agent_id', $user->id)
-                ->where('role', 'community_sales_representative')
-                ->pluck('id');
-        }
-
-        if ($user->hasRole('lead')) {
-            $repIds = User::where('lead_id', $user->id)->where('role', 'rep')->pluck('id')->toArray();
-
-            return User::where(function ($query) use ($repIds, $user) {
-                $query->whereIn('portfolio_agent_id', $repIds)
-                    ->orWhere('portfolio_agent_id', $user->id);
-            })
-                ->where('role', 'community_sales_representative')
-                ->pluck('id');
-        }
-
-        return collect();
+        return $user->attachedCsrIds();
     }
 }

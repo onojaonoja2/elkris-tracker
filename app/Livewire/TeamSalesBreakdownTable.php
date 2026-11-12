@@ -125,19 +125,7 @@ class TeamSalesBreakdownTable extends Component
     {
         $user = auth()->user();
 
-        if ($user->hasRole('lead')) {
-            $repIds = User::where('lead_id', $user->id)->where('role', 'rep')->pluck('id');
-
-            return User::where(function ($query) use ($repIds, $user) {
-                $query->whereIn('portfolio_agent_id', $repIds)
-                    ->orWhere('portfolio_agent_id', $user->id);
-            })
-                ->where('role', 'community_sales_representative')
-                ->orderBy('name')
-                ->get();
-        }
-
-        return User::where('portfolio_agent_id', $user->id)
+        return User::whereIn('id', $user->attachedCsrIds())
             ->where('role', 'community_sales_representative')
             ->orderBy('name')
             ->get();

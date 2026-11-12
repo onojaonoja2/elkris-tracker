@@ -30,13 +30,24 @@ class RepPortfolioWidget extends TableWidget
 
     public function table(Table $table): Table
     {
+        $repId = auth()->id();
+
         return $table
             ->query(fn (): Builder => Customer::query()
-                ->where('rep_id', auth()->id())
-                ->where('rep_acceptance_status', 'accepted'))
+                ->where(function (Builder $query) use ($repId): void {
+                    $query->where(function (Builder $query) use ($repId): void {
+                        $query->where('rep_id', $repId)
+                            ->where('rep_acceptance_status', 'accepted');
+                    })->orWhereHas('agent', fn (Builder $query) => $query
+                        ->where('role', 'community_sales_representative')
+                        ->where('portfolio_agent_id', $repId));
+                }))
             ->columns([
                 TextColumn::make('customer_name')
                     ->label('Customer Name')
+                    ->searchable(),
+                TextColumn::make('agent.name')
+                    ->label('Created By / CSR')
                     ->searchable(),
                 TextColumn::make('phone_number')
                     ->label('Phone')

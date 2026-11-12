@@ -27,12 +27,18 @@ class RepStatsWidget extends StatsOverviewWidget
             ->where('rep_acceptance_status', 'pending')
             ->count();
 
-        $portfolioCount = Customer::where('rep_id', $repId)
-            ->where('rep_acceptance_status', 'accepted')
-            ->count();
+        $portfolioQuery = Customer::where(function ($query) use ($repId): void {
+            $query->where(function ($query) use ($repId): void {
+                $query->where('rep_id', $repId)
+                    ->where('rep_acceptance_status', 'accepted');
+            })->orWhereHas('agent', fn ($query) => $query
+                ->where('role', 'community_sales_representative')
+                ->where('portfolio_agent_id', $repId));
+        });
 
-        $convertedCount = Customer::where('rep_id', $repId)
-            ->where('rep_acceptance_status', 'accepted')
+        $portfolioCount = (clone $portfolioQuery)->count();
+
+        $convertedCount = (clone $portfolioQuery)
             ->whereHas('orders', fn ($q) => $q->where('is_migrated_order', false))
             ->count();
 

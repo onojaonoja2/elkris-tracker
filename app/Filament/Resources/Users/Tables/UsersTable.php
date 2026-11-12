@@ -44,6 +44,14 @@ class UsersTable
                     ->color(fn (string $state): ?string => 'gray')
                     ->formatStateUsing(fn (?array $state): ?string => $state ? implode(', ', array_map(fn ($r) => UserRole::tryFrom($r)?->getLabel() ?? $r, $state)) : null)
                     ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('lead.name')
+                    ->label('Team Lead')
+                    ->searchable()
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('portfolioAgent.name')
+                    ->label('Assigned Rep')
+                    ->searchable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('my_id')
                     ->label('ID')
                     ->sortable()

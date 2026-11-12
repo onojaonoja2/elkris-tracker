@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\CustomerPriority;
 use App\Enums\OrderStatus;
+use App\Enums\UserRole;
 use App\Models\Concerns\HasSanitization;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -331,6 +332,78 @@ class Customer extends Model implements Auditable
     public function isUnassigned(): bool
     {
         return is_null($this->agent_id) && is_null($this->rep_id) && is_null($this->lead_id);
+    }
+
+    /**
+     * Whether this customer was added directly by a CSR without routing.
+     */
+    public function isCsrOwned(): bool
+    {
+        return $this->agent_id !== null
+            && $this->lead_id === null
+            && $this->rep_id === null
+            && $this->submission_target_type === null
+            && (bool) $this->agent?->isCommunitySalesRep();
+    }
+
+    /**
+     * Limit customers to those visible to the given user.
+     */
+    public function scopeVisibleTo(Builder $query, User $user): Builder
+    {
+        if ($user->hasAnyRole([
+            UserRole::Admin->value,
+            UserRole::Manager->value,
+            UserRole::GeneralManager->value,
+        ])) {
+            return $query;
+        }
+
+        if ($user->hasRole(UserRole::Supervisor->value)) {
+            return $query->whereNotNull('agent_id');
+        }
+
+        if ($user->hasRole(UserRole::Lead->value)) {
+            $teamRepIds = $user->teamRepIds();
+
+            return $query->where(function (Builder $query) use ($teamRepIds, $user): void {
+                $query->where('lead_id', $user->id)
+                    ->orWhereHas('leads', fn (Builder $query) => $query->where('users.id', $user->id))
+                    ->orWhereHas('agent', fn (Builder $query) => $query
+                        ->where('role', UserRole::CommunitySalesRepresentative->value)
+                        ->where(function (Builder $query) use ($user): void {
+                            $query->where('lead_id', $user->id)
+                                ->orWhere('portfolio_agent_id', $user->id);
+                        }));
+
+                if ($teamRepIds->isNotEmpty()) {
+                    $query->orWhereHas('agent', fn (Builder $query) => $query
+                        ->where('role', UserRole::CommunitySalesRepresentative->value)
+                        ->whereIn('portfolio_agent_id', $teamRepIds));
+                }
+            });
+        }
+
+        if ($user->hasRole(UserRole::Rep->value)) {
+            return $query->where(function (Builder $query) use ($user): void {
+                $query->where('rep_id', $user->id)
+                    ->orWhereHas('reps', fn (Builder $query) => $query->where('users.id', $user->id))
+                    ->orWhereHas('agent', fn (Builder $query) => $query
+                        ->where('role', UserRole::CommunitySalesRepresentative->value)
+                        ->where('portfolio_agent_id', $user->id));
+            });
+        }
+
+        if ($user->hasAnyRole([
+            UserRole::FieldAgent->value,
+            UserRole::CommunitySalesRepresentative->value,
+            UserRole::OpenMarket->value,
+            UserRole::RetailMarket->value,
+        ])) {
+            return $query->where('agent_id', $user->id);
+        }
+
+        return $query->whereRaw('1 = 0');
     }
 
     /**

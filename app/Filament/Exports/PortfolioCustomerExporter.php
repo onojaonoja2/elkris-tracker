@@ -19,6 +19,8 @@ class PortfolioCustomerExporter extends Exporter
             ExportColumn::make('phone_number')->label('Phone'),
             ExportColumn::make('address'),
             ExportColumn::make('city'),
+            ExportColumn::make('agent.name')->label('Created By / CSR'),
+            ExportColumn::make('rep.name')->label('Assigned Rep'),
             ExportColumn::make('created_at')->label('Date Added'),
         ];
     }

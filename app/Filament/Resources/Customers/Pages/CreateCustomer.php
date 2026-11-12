@@ -20,6 +20,20 @@ class CreateCustomer extends CreateRecord
         $data['leads'] = $data['leads'] ?? ($this->data['leads'] ?? []);
         $data['reps'] = $data['reps'] ?? ($this->data['reps'] ?? []);
 
+        if ($user && $user->hasRole('community_sales_representative')) {
+            $this->data['leads'] = [];
+            $this->data['reps'] = [];
+
+            $customer = static::getModel()::create(
+                collect($payload)
+                    ->except(['leads', 'reps', 'lead_id', 'rep_id', 'rep_acceptance_status', 'submission_target_type'])
+                    ->merge(['agent_id' => $user->id])
+                    ->toArray()
+            );
+
+            return $customer;
+        }
+
         if ($user && $user->hasRole('rep')) {
             $payload['rep_id'] = $user->id;
             $payload['lead_id'] = $payload['lead_id'] ?? $user->lead_id ?? null;
@@ -33,25 +47,6 @@ class CreateCustomer extends CreateRecord
             $payload['agent_id'] = $user->id;
             $payload['lead_id'] = $user->id;
             $data['leads'] = array_unique(array_merge($data['leads'] ?? [], [$user->id]));
-        } elseif ($user && $user->hasRole('community_sales_representative')) {
-            // CSR submits to paired agent (rep or lead) for acceptance
-            $payload['agent_id'] = $user->id;
-
-            if ($user->portfolio_agent_id) {
-                $pairedAgent = User::find($user->portfolio_agent_id);
-
-                if ($pairedAgent && $pairedAgent->role === 'rep') {
-                    $payload['rep_id'] = $pairedAgent->id;
-                    $payload['rep_acceptance_status'] = 'pending';
-                    $payload['submission_target_type'] = 'rep';
-                    $data['reps'] = array_unique(array_merge($data['reps'] ?? [], [$pairedAgent->id]));
-                } elseif ($pairedAgent && $pairedAgent->role === 'lead') {
-                    $payload['lead_id'] = $pairedAgent->id;
-                    $payload['rep_acceptance_status'] = 'pending';
-                    $payload['submission_target_type'] = 'lead';
-                    $data['leads'] = array_unique(array_merge($data['leads'] ?? [], [$pairedAgent->id]));
-                }
-            }
         } elseif ($user && $user->hasAnyRole(['open_market', 'retail_market'])) {
             // Retail/open_market submit to their managing manager
             $payload['agent_id'] = $user->id;
@@ -117,12 +112,8 @@ class CreateCustomer extends CreateRecord
             $this->record->leads()->syncWithoutDetaching([$user->id]);
         }
 
-        // Notify paired agent when CSR creates a customer
-        if ($user && $user->hasRole('community_sales_representative') && $user->portfolio_agent_id) {
-            $portfolioAgent = User::find($user->portfolio_agent_id);
-            if ($portfolioAgent) {
-                CustomerCreated::dispatch($this->record, $user);
-            }
+        if ($user && $user->hasRole('community_sales_representative')) {
+            CustomerCreated::dispatch($this->record, $user);
         }
 
         $this->dispatch('refresh-dashboard');

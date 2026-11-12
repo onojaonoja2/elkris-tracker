@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use OwenIt\Auditing\Auditable as AuditableTrait;
@@ -207,7 +208,7 @@ class User extends Authenticatable implements Auditable, FilamentUser
     }
 
     /**
-     * Get the lead that this user (rep) reports to.
+     * Get the Team Lead that this user reports to.
      */
     public function lead(): BelongsTo
     {
@@ -223,6 +224,49 @@ class User extends Authenticatable implements Auditable, FilamentUser
     }
 
     /**
+     * Get the Rep IDs that report to this Team Lead.
+     *
+     * @return Collection<int, int>
+     */
+    public function teamRepIds(): Collection
+    {
+        return static::where('lead_id', $this->id)
+            ->where('role', UserRole::Rep->value)
+            ->pluck('id');
+    }
+
+    /**
+     * Get the CSR IDs attached to this user as Team Lead or Rep.
+     *
+     * @return Collection<int, int>
+     */
+    public function attachedCsrIds(): Collection
+    {
+        if ($this->hasRole(UserRole::Lead->value)) {
+            $teamRepIds = $this->teamRepIds();
+
+            return static::where('role', UserRole::CommunitySalesRepresentative->value)
+                ->where(function ($query) use ($teamRepIds): void {
+                    $query->where('lead_id', $this->id)
+                        ->orWhere('portfolio_agent_id', $this->id);
+
+                    if ($teamRepIds->isNotEmpty()) {
+                        $query->orWhereIn('portfolio_agent_id', $teamRepIds);
+                    }
+                })
+                ->pluck('id');
+        }
+
+        if ($this->hasRole(UserRole::Rep->value)) {
+            return static::where('role', UserRole::CommunitySalesRepresentative->value)
+                ->where('portfolio_agent_id', $this->id)
+                ->pluck('id');
+        }
+
+        return collect();
+    }
+
+    /**
      * Get the Elkris Portfolio Agent paired to this CSR.
      */
     public function portfolioAgent(): BelongsTo
@@ -231,7 +275,7 @@ class User extends Authenticatable implements Auditable, FilamentUser
     }
 
     /**
-     * Get the CSRs paired to this Portfolio Agent or Lead.
+     * Get the CSRs paired to this Portfolio Agent.
      */
     public function pairedCsrs(): HasMany
     {
@@ -336,6 +380,30 @@ class User extends Authenticatable implements Auditable, FilamentUser
     public function scopeActive($query)
     {
         return $query->where('is_active', true);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public static function activeLeadOptions(): array
+    {
+        return static::where('role', UserRole::Lead->value)
+            ->active()
+            ->orderBy('name')
+            ->pluck('name', 'id')
+            ->all();
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public static function activeRepOptions(): array
+    {
+        return static::where('role', UserRole::Rep->value)
+            ->active()
+            ->orderBy('name')
+            ->pluck('name', 'id')
+            ->all();
     }
 
     /**

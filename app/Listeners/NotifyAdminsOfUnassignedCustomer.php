@@ -9,7 +9,7 @@ class NotifyAdminsOfUnassignedCustomer
 {
     public function handle(CustomerAssigned $event): void
     {
-        if ($event->assignedTo) {
+        if ($event->assignedTo || $event->customer->isCsrOwned()) {
             return;
         }
 
