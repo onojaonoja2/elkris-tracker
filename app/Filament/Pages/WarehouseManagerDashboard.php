@@ -20,6 +20,7 @@ use App\Models\ProductType;
 use App\Models\RawMaterial;
 use App\Models\Setting;
 use App\Models\StockCount;
+use App\Models\StockTransaction;
 use App\Models\StockTransfer;
 use App\Models\User;
 use App\Models\Warehouse;
@@ -416,8 +417,24 @@ class WarehouseManagerDashboard extends BaseDashboard
                             $transfer->items()->create($item);
                         }
 
+                        $destinationLabel = ($data['to_type'] ?? null) === 'warehouse'
+                            ? 'Warehouse #'.$data['to_warehouse_id']
+                            : 'Agent #'.$data['to_agent_id'];
+
                         foreach ($inventoryToDecrement as $entry) {
                             $entry['inventory']->decrement('quantity', $entry['quantity']);
+
+                            StockTransaction::create([
+                                'type' => 'disbursed',
+                                'transaction_date' => now()->toDateString(),
+                                'product_type_id' => $entry['inventory']->product_type_id,
+                                'product_name' => ProductType::find($entry['inventory']->product_type_id)?->name ?? 'Unknown',
+                                'grammage' => $entry['inventory']->grammage,
+                                'quantity' => $entry['quantity'],
+                                'disbursed_to' => $destinationLabel.' (Dispatch #'.$transfer->id.')',
+                                'user_id' => $user->id,
+                                'warehouse_id' => $data['from_warehouse_id'],
+                            ]);
                         }
 
                         $pdf = Pdf::loadView('pdf.dispatch-note', ['transfer' => $transfer]);

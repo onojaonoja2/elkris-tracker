@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\StockTransfers\Tables;
 
 use App\Enums\StockTransferStatus;
+use App\Filament\Helpers\StockDestinationFields;
 use App\Filament\Resources\StockTransfers\StockTransferResource;
 use App\Models\ProductType;
 use App\Models\StockTransfer;
@@ -26,6 +27,7 @@ use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 
 class StockTransfersTable
 {
@@ -385,6 +387,7 @@ class StockTransfersTable
                             ->searchable()
                             ->required()
                             ->live(),
+                        ...StockDestinationFields::make(null, 'from_agent_id'),
                         Repeater::make('items')
                             ->label('Stock Items to Collect')
                             ->schema([
@@ -429,16 +432,36 @@ class StockTransfersTable
                             ->label('Collection Notes'),
                     ])
                     ->action(function (array $data) {
-                        $transfer = StockTransfer::create([
-                            'from_agent_id' => $data['from_agent_id'],
-                            'requested_by' => auth()->id(),
-                            'status' => StockTransferStatus::Collected,
-                            'notes' => $data['notes'] ?? null,
-                        ]);
+                        $agent = User::find($data['from_agent_id']);
 
-                        StockTransferService::collect($transfer, $data['items']);
+                        if (! $agent) {
+                            Notification::make()
+                                ->title('Select a valid source agent')
+                                ->danger()
+                                ->send();
 
-                        Notification::make()->title('Stock collected from agent')->success()->send();
+                            return;
+                        }
+
+                        if (StockTransferService::collectToDestination(
+                            $agent,
+                            $data['items'],
+                            $data,
+                            $data['notes'] ?? null,
+                        ) === null) {
+                            Notification::make()
+                                ->title('No stock to collect')
+                                ->warning()
+                                ->send();
+
+                            return;
+                        }
+
+                        Notification::make()
+                            ->title('Stock collected and transferred')
+                            ->body("Stock collected from {$agent->name} and transferred to ".StockDestinationFields::label($data).'.')
+                            ->success()
+                            ->send();
                     }),
 
                 Action::make('reassign')
@@ -447,53 +470,18 @@ class StockTransfersTable
                     ->color('primary')
                     ->visible(fn (StockTransfer $record) => $record->status === StockTransferStatus::Collected
                         && auth()->user()->hasAnyRole(['supervisor', 'manager', 'admin']))
-                    ->form([
-                        Select::make('to_warehouse_id')
-                            ->label('To Warehouse')
-                            ->options(fn () => Warehouse::pluck('name', 'id'))
-                            ->searchable()
-                            ->nullable()
-                            ->live()
-                            ->afterStateUpdated(fn ($set, $state) => $state ? $set('to_agent_id', null) : null),
-
-                        Select::make('to_agent_id')
-                            ->label('To Agent')
-                            ->options(function () {
-                                $user = auth()->user();
-
-                                $query = User::where('is_active', true)
-                                    ->whereIn('role', ['community_sales_representative', 'open_market', 'retail_market']);
-
-                                if ($user->hasRole('supervisor')) {
-                                    $query->where(function ($q) use ($user) {
-                                        $q->where('lead_id', $user->id)
-                                            ->orWhere('portfolio_agent_id', $user->id);
-                                    });
-                                }
-
-                                return $query->pluck('name', 'id');
-                            })
-                            ->searchable()
-                            ->nullable()
-                            ->live()
-                            ->afterStateUpdated(fn ($set, $state) => $state ? $set('to_warehouse_id', null) : null),
-                    ])
+                    ->form(fn (StockTransfer $record): array => StockDestinationFields::make($record->fromAgent))
                     ->requiresConfirmation()
                     ->modalHeading('Re-assign Collected Stock')
-                    ->modalDescription('This will move the collected stock to the selected warehouse or agent. The source agent\'s stock balance will be deducted.')
+                    ->modalDescription('This will move the collected stock to the selected warehouse or agent.')
                     ->action(function (StockTransfer $record, array $data) {
-                        if (empty($data['to_warehouse_id']) && empty($data['to_agent_id'])) {
-                            Notification::make()
-                                ->title('Please select a destination')
-                                ->danger()
-                                ->send();
-
-                            return;
-                        }
-
                         StockTransferService::reassign($record, $data);
 
-                        Notification::make()->title('Stock re-assigned successfully')->success()->send();
+                        Notification::make()
+                            ->title('Stock re-assigned successfully')
+                            ->body('Stock was transferred to '.StockDestinationFields::label($data).'.')
+                            ->success()
+                            ->send();
                     }),
 
                 // === SUPERVISOR APPROVAL ===
@@ -572,10 +560,18 @@ class StockTransfersTable
                     ->visible(fn (StockTransfer $record) => $record->status === StockTransferStatus::Approved && ! $record->isSalesRecordRequest())
                     ->requiresConfirmation()
                     ->action(function (StockTransfer $record) {
-                        $record->update([
-                            'status' => StockTransferStatus::Dispatched,
-                            'dispatched_by' => auth()->id(),
-                        ]);
+                        try {
+                            StockTransferService::dispatchByWarehouse($record, auth()->id());
+                        } catch (ValidationException $e) {
+                            Notification::make()
+                                ->title('Dispatch failed')
+                                ->body(collect($e->errors())->flatten()->first() ?? $e->getMessage())
+                                ->danger()
+                                ->send();
+
+                            return;
+                        }
+
                         Notification::make()->title('Stock dispatched successfully')->success()->send();
                     }),
 
@@ -674,14 +670,22 @@ class StockTransfersTable
                     ->color('danger')
                     ->visible(fn (StockTransfer $record) => in_array($record->status, [StockTransferStatus::Draft, StockTransferStatus::Requested, StockTransferStatus::Approved, StockTransferStatus::Dispatched]) && ! $record->isSalesRecordRequest())
                     ->requiresConfirmation()
-                    ->form(fn (StockTransfer $record) => $record->status === StockTransferStatus::Requested
+                    ->form(fn (StockTransfer $record) => in_array($record->status, [StockTransferStatus::Requested, StockTransferStatus::Dispatched], true)
                         ? [Textarea::make('rejection_reason')->label('Reason for Cancellation')->required()]
                         : [])
                     ->action(function (StockTransfer $record, array $data) {
-                        $record->update([
-                            'status' => StockTransferStatus::Cancelled,
-                            'rejection_reason' => $data['rejection_reason'] ?? $record->rejection_reason,
-                        ]);
+                        try {
+                            StockTransferService::cancel($record, $data['rejection_reason'] ?? null);
+                        } catch (ValidationException $e) {
+                            Notification::make()
+                                ->title('Cancellation failed')
+                                ->body(collect($e->errors())->flatten()->first() ?? $e->getMessage())
+                                ->danger()
+                                ->send();
+
+                            return;
+                        }
+
                         Notification::make()->title('Stock transfer cancelled')->danger()->send();
                     }),
             ])

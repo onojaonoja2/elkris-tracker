@@ -2,12 +2,15 @@
 
 namespace App\Filament\Widgets;
 
+use App\Filament\Helpers\StockDestinationFields;
 use App\Filament\Traits\HasBreakdownViewAction;
 use App\Filament\Traits\HasCsrOverview;
+use App\Models\AgentStock;
 use App\Models\ProductType;
 use App\Models\StockTransfer;
 use App\Models\User;
 use App\Notifications\AccountStatusNotification;
+use App\Services\StockTransferService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
@@ -15,6 +18,8 @@ use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\On;
 
 class SupervisorCsrListWidget extends TableWidget
@@ -52,7 +57,8 @@ class SupervisorCsrListWidget extends TableWidget
                     ->color('warning')
                     ->size('sm')
                     ->visible(fn (User $record): bool => $record->is_active && ($stats['stock']->get($record->id, 0) ?? 0) > 0)
-                    ->form([
+                    ->form(fn (User $record): array => [
+                        ...StockDestinationFields::make($record),
                         Repeater::make('items')
                             ->label('Stock to Collect')
                             ->schema([
@@ -93,39 +99,37 @@ class SupervisorCsrListWidget extends TableWidget
                     ->action(function (User $record, array $data) {
                         $agentStocks = AgentStock::where('user_id', $record->id)->get();
 
-                        $items = collect($data['items'])->filter(fn ($item) => ! empty($item['product_type_id']) && ! empty($item['grammage']));
+                        $items = collect($data['items'])
+                            ->filter(fn ($item) => ! empty($item['product_type_id']) && ! empty($item['grammage']))
+                            ->map(function (array $item) use ($agentStocks): array {
+                                $matchingStocks = $agentStocks
+                                    ->where('product_type_id', (int) $item['product_type_id'])
+                                    ->where('grammage', (int) $item['grammage']);
 
-                        if ($items->isEmpty()) {
+                                return [
+                                    'product_type_id' => (int) $item['product_type_id'],
+                                    'product_name' => $matchingStocks->first()?->product_name
+                                        ?? ProductType::find($item['product_type_id'])?->name
+                                        ?? 'Unknown',
+                                    'grammage' => (int) $item['grammage'],
+                                    'quantity' => (int) $matchingStocks->sum('quantity'),
+                                ];
+                            })
+                            ->values()
+                            ->all();
+
+                        if (StockTransferService::collectToDestination($record, $items, $data, $data['notes'] ?? null) === null) {
                             Notification::make()
-                                ->title('No items selected')
+                                ->title('No stock to collect')
                                 ->warning()
                                 ->send();
 
                             return;
                         }
 
-                        $transfer = StockTransfer::create([
-                            'from_agent_id' => $record->id,
-                            'requested_by' => auth()->id(),
-                            'status' => 'collected',
-                            'source_type' => 'agent_collection',
-                            'notes' => $data['notes'] ?? null,
-                        ]);
-
-                        foreach ($items as $item) {
-                            $transfer->items()->create([
-                                'product_type_id' => $item['product_type_id'],
-                                'grammage' => $item['grammage'],
-                                'quantity' => $agentStocks
-                                    ->where('product_type_id', $item['product_type_id'])
-                                    ->where('grammage', $item['grammage'])
-                                    ->sum('quantity'),
-                            ]);
-                        }
-
                         Notification::make()
                             ->title('Stock collected')
-                            ->body("Stock collected from {$record->name}.")
+                            ->body("Stock collected from {$record->name} and transferred to ".StockDestinationFields::label($data).'.')
                             ->success()
                             ->send();
 
@@ -138,13 +142,19 @@ class SupervisorCsrListWidget extends TableWidget
                     ->color('warning')
                     ->size('sm')
                     ->visible(fn (User $record): bool => $record->is_active && ($stats['stock']->get($record->id, 0) ?? 0) > 0)
+                    ->form(fn (User $record): array => StockDestinationFields::make($record))
                     ->requiresConfirmation()
                     ->modalHeading('Collect All Stock')
-                    ->modalDescription(fn (User $record): string => "Collect ALL stock from {$record->name}?")
-                    ->action(function (User $record) {
+                    ->modalDescription(fn (User $record): string => "Collect ALL stock from {$record->name} and transfer it to the selected destination?")
+                    ->action(function (User $record, array $data) {
                         $agentStocks = AgentStock::where('user_id', $record->id)->where('quantity', '>', 0)->get();
 
-                        if ($agentStocks->isEmpty()) {
+                        if (StockTransferService::collectToDestination(
+                            $record,
+                            $this->agentStockItems($agentStocks),
+                            $data,
+                            'Full stock collection from CSR',
+                        ) === null) {
                             Notification::make()
                                 ->title('No stock to collect')
                                 ->warning()
@@ -153,25 +163,9 @@ class SupervisorCsrListWidget extends TableWidget
                             return;
                         }
 
-                        $transfer = StockTransfer::create([
-                            'from_agent_id' => $record->id,
-                            'requested_by' => auth()->id(),
-                            'status' => 'collected',
-                            'source_type' => 'agent_collection',
-                            'notes' => 'Full stock collection from CSR',
-                        ]);
-
-                        foreach ($agentStocks as $stock) {
-                            $transfer->items()->create([
-                                'product_type_id' => $stock->product_type_id,
-                                'grammage' => $stock->grammage,
-                                'quantity' => $stock->quantity,
-                            ]);
-                        }
-
                         Notification::make()
                             ->title('All stock collected')
-                            ->body("All stock collected from {$record->name}.")
+                            ->body("All stock collected from {$record->name} and transferred to ".StockDestinationFields::label($data).'.')
                             ->success()
                             ->send();
 
@@ -184,39 +178,43 @@ class SupervisorCsrListWidget extends TableWidget
                     ->color('danger')
                     ->size('sm')
                     ->visible(fn (User $record): bool => $record->is_active)
-                    ->form([
-                        Textarea::make('reason')
-                            ->label('Reason')
-                            ->required(),
-                    ])
+                    ->form(function (User $record): array {
+                        $fields = [
+                            Textarea::make('reason')
+                                ->label('Reason')
+                                ->required(),
+                        ];
+
+                        if (AgentStock::where('user_id', $record->id)->where('quantity', '>', 0)->exists()) {
+                            return [...$fields, ...StockDestinationFields::make($record)];
+                        }
+
+                        return $fields;
+                    })
                     ->requiresConfirmation()
                     ->modalHeading('Suspend CSR')
-                    ->modalDescription(fn (User $record): string => "Suspend {$record->name}? Their stock will be automatically collected.")
+                    ->modalDescription(fn (User $record): string => "Suspend {$record->name}? Any stock they hold will be collected and must be transferred to a warehouse or agent.")
                     ->modalButton('Suspend & Collect Stock')
                     ->action(function (User $record, array $data) {
                         $manager = auth()->user();
 
-                        $agentStocks = AgentStock::where('user_id', $record->id)->where('quantity', '>', 0)->get();
+                        $transfer = DB::transaction(function () use ($record, $data): ?StockTransfer {
+                            $agentStocks = AgentStock::where('user_id', $record->id)
+                                ->where('quantity', '>', 0)
+                                ->lockForUpdate()
+                                ->get();
 
-                        if ($agentStocks->isNotEmpty()) {
-                            $transfer = StockTransfer::create([
-                                'from_agent_id' => $record->id,
-                                'requested_by' => auth()->id(),
-                                'status' => 'collected',
-                                'source_type' => 'agent_collection',
-                                'notes' => "Auto-collected on suspension: {$data['reason']}",
-                            ]);
+                            $transfer = StockTransferService::collectToDestination(
+                                $record,
+                                $this->agentStockItems($agentStocks),
+                                $data,
+                                "Auto-collected on suspension: {$data['reason']}",
+                            );
 
-                            foreach ($agentStocks as $stock) {
-                                $transfer->items()->create([
-                                    'product_type_id' => $stock->product_type_id,
-                                    'grammage' => $stock->grammage,
-                                    'quantity' => $stock->quantity,
-                                ]);
-                            }
-                        }
+                            $record->suspend($data['reason']);
 
-                        $record->suspend($data['reason']);
+                            return $transfer;
+                        });
 
                         $record->notify(new AccountStatusNotification(
                             action: 'suspended',
@@ -227,7 +225,7 @@ class SupervisorCsrListWidget extends TableWidget
                         Notification::make()
                             ->title('CSR Suspended')
                             ->body("{$record->name}'s account has been suspended."
-                                .($agentStocks->isNotEmpty() ? ' Their stock has been automatically collected.' : ''))
+                                .($transfer ? ' Their stock was transferred to '.StockDestinationFields::label($data).'.' : ''))
                             ->success()
                             ->send();
 
@@ -272,5 +270,19 @@ class SupervisorCsrListWidget extends TableWidget
                     }),
             ])
             ->paginated([10, 25, 50, -1]);
+    }
+
+    /**
+     * @param  Collection<int, AgentStock>  $stocks
+     * @return array<int, array{product_type_id: int, product_name: string, grammage: int, quantity: int}>
+     */
+    private function agentStockItems(Collection $stocks): array
+    {
+        return $stocks->map(fn (AgentStock $stock): array => [
+            'product_type_id' => (int) $stock->product_type_id,
+            'product_name' => $stock->product_name,
+            'grammage' => (int) $stock->grammage,
+            'quantity' => (int) $stock->quantity,
+        ])->values()->all();
     }
 }

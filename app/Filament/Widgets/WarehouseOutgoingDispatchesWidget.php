@@ -4,13 +4,17 @@ namespace App\Filament\Widgets;
 
 use App\Filament\Traits\HasBreakdownViewAction;
 use App\Models\StockTransfer;
+use App\Services\StockTransferService;
 use App\Support\DashboardDateScope;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Textarea;
+use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\On;
 
 class WarehouseOutgoingDispatchesWidget extends TableWidget
@@ -79,6 +83,38 @@ class WarehouseOutgoingDispatchesWidget extends TableWidget
                             fn () => print ($pdf->output()),
                             "dispatch-note-{$record->id}.pdf"
                         );
+                    }),
+                Action::make('cancelDispatch')
+                    ->label('Cancel Dispatch')
+                    ->icon('heroicon-o-x-circle')
+                    ->color('danger')
+                    ->requiresConfirmation()
+                    ->modalHeading('Cancel Dispatch')
+                    ->modalDescription('The dispatched stock will be returned to this warehouse\'s inventory.')
+                    ->form([
+                        Textarea::make('reason')
+                            ->label('Reason for Cancellation')
+                            ->required(),
+                    ])
+                    ->action(function (StockTransfer $record, array $data): void {
+                        try {
+                            StockTransferService::cancel($record, $data['reason'], auth()->id());
+                        } catch (ValidationException $e) {
+                            Notification::make()
+                                ->title('Cancellation failed')
+                                ->body(collect($e->errors())->flatten()->first() ?? $e->getMessage())
+                                ->danger()
+                                ->send();
+
+                            return;
+                        }
+
+                        Notification::make()
+                            ->title('Dispatch cancelled and stock returned')
+                            ->success()
+                            ->send();
+
+                        $this->dispatch('refresh-dashboard');
                     }),
             ])
             ->paginated(20);

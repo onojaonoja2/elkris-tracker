@@ -2,12 +2,14 @@
 
 namespace App\Services;
 
+use App\Enums\OrderStatus;
 use App\Enums\StockTransferStatus;
 use App\Models\AgentStock;
 use App\Models\Inventory;
 use App\Models\ProductType;
 use App\Models\StockTransaction;
 use App\Models\StockTransfer;
+use App\Models\User;
 use App\Models\Warehouse;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\DB;
@@ -87,9 +89,9 @@ class StockTransferService
         DB::transaction(function () use ($record, $dispatcherId) {
             $record = StockTransfer::whereKey($record->getKey())->lockForUpdate()->firstOrFail();
 
-            if ($record->status !== StockTransferStatus::Requested) {
+            if (! in_array($record->status, [StockTransferStatus::Requested, StockTransferStatus::Approved], true)) {
                 throw ValidationException::withMessages([
-                    'status' => 'Only requested transfers can be dispatched.',
+                    'status' => 'Only requested or approved transfers can be dispatched.',
                 ]);
             }
 
@@ -156,7 +158,7 @@ class StockTransferService
                     'disbursed_to' => $record->to_agent_id
                         ? "Dispatched to Agent #{$record->to_agent_id} ({$record->source_name})"
                         : "Dispatched ({$record->source_name})",
-                    'user_id' => $record->to_agent_id,
+                    'user_id' => $record->to_agent_id ?? $dispatcherId,
                     'warehouse_id' => $warehouseId,
                 ]);
 
@@ -184,6 +186,8 @@ class StockTransferService
     {
         DB::transaction(function () use ($record, $items) {
             $record->load('items.productType');
+
+            $alreadyDispatched = $record->status === StockTransferStatus::Dispatched;
 
             foreach ($items as $itemData) {
                 $item = $record->items->firstWhere('id', $itemData['item_id']);
@@ -213,7 +217,7 @@ class StockTransferService
                         )->increment('quantity', $accepted);
                     }
 
-                    if ($record->to_agent_id) {
+                    if ($record->to_agent_id && $record->source_type !== 'sales_order') {
                         AgentStock::firstOrCreate(
                             [
                                 'user_id' => $record->to_agent_id,
@@ -227,7 +231,7 @@ class StockTransferService
                 }
             }
 
-            if ($record->from_warehouse_id) {
+            if (! $alreadyDispatched && $record->from_warehouse_id) {
                 $inventories = Inventory::where(function ($q) use ($record) {
                     foreach ($record->items as $item) {
                         $q->orWhere(function ($sub) use ($record, $item) {
@@ -247,7 +251,7 @@ class StockTransferService
                 }
             }
 
-            if ($record->from_agent_id) {
+            if (! $alreadyDispatched && $record->from_agent_id) {
                 $agentStocks = AgentStock::where('user_id', $record->from_agent_id)
                     ->whereIn('grammage', $record->items->pluck('grammage'))
                     ->get()->keyBy(fn ($s) => "{$s->user_id}-{$s->product_type_id}-{$s->grammage}");
@@ -331,9 +335,163 @@ class StockTransferService
         });
     }
 
+    /**
+     * Cancel a transfer. When the transfer was already dispatched, the
+     * deducted stock is returned to the source warehouse before the transfer
+     * is marked as cancelled.
+     */
+    public static function cancel(StockTransfer $record, ?string $reason = null, ?int $actorId = null): void
+    {
+        DB::transaction(function () use ($record, $reason, $actorId) {
+            $record = StockTransfer::whereKey($record->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($record->isSalesRecordRequest()) {
+                throw ValidationException::withMessages([
+                    'status' => 'Sales record stock requests cannot be cancelled here.',
+                ]);
+            }
+
+            if (! in_array($record->status, [
+                StockTransferStatus::Draft,
+                StockTransferStatus::Requested,
+                StockTransferStatus::Approved,
+                StockTransferStatus::Dispatched,
+            ], true)) {
+                throw ValidationException::withMessages([
+                    'status' => 'Only draft, requested, approved or dispatched transfers can be cancelled.',
+                ]);
+            }
+
+            if ($record->status === StockTransferStatus::Dispatched) {
+                self::restoreDispatchedStock($record, $actorId);
+            }
+
+            $record->update([
+                'status' => StockTransferStatus::Cancelled,
+                'rejection_reason' => $reason ?? $record->rejection_reason,
+            ]);
+        });
+    }
+
+    /**
+     * Return stock that was deducted when the transfer was dispatched.
+     */
+    private static function restoreDispatchedStock(StockTransfer $record, ?int $actorId): void
+    {
+        $record->load('items.productType');
+
+        if ($record->order_id) {
+            $order = $record->order()->first();
+
+            if ($order?->status === OrderStatus::Delivered) {
+                throw ValidationException::withMessages([
+                    'status' => 'This dispatch belongs to an order that has already been delivered and cannot be cancelled.',
+                ]);
+            }
+        }
+
+        $transactionUserId = $actorId ?? auth()->id() ?? $record->dispatched_by ?? $record->requested_by;
+
+        if ($record->from_warehouse_id) {
+            foreach ($record->items as $item) {
+                $inventory = Inventory::where([
+                    'warehouse_id' => $record->from_warehouse_id,
+                    'product_type_id' => $item->product_type_id,
+                    'grammage' => $item->grammage,
+                ])->lockForUpdate()->first();
+
+                if (! $inventory) {
+                    $inventory = Inventory::create([
+                        'warehouse_id' => $record->from_warehouse_id,
+                        'product_type_id' => $item->product_type_id,
+                        'grammage' => $item->grammage,
+                        'quantity' => 0,
+                    ]);
+                }
+
+                $inventory->increment('quantity', $item->quantity);
+
+                if ($transactionUserId) {
+                    StockTransaction::create([
+                        'type' => 'received',
+                        'transaction_date' => now()->toDateString(),
+                        'product_type_id' => $item->product_type_id,
+                        'product_name' => $item->productType?->name ?? 'Unknown',
+                        'grammage' => $item->grammage,
+                        'quantity' => $item->quantity,
+                        'disbursed_to' => "Dispatch #{$record->id} cancelled — stock returned",
+                        'user_id' => $transactionUserId,
+                        'warehouse_id' => $record->from_warehouse_id,
+                    ]);
+                }
+            }
+        }
+
+        if ($record->source_type === 'sales_order' && $record->to_agent_id) {
+            foreach ($record->items as $item) {
+                $stock = AgentStock::where([
+                    'user_id' => $record->to_agent_id,
+                    'product_type_id' => $item->product_type_id,
+                    'grammage' => $item->grammage,
+                ])->lockForUpdate()->first();
+
+                if (! $stock) {
+                    continue;
+                }
+
+                if ($stock->quantity < $item->quantity) {
+                    throw ValidationException::withMessages([
+                        'status' => 'The destination agent has already used this stock, so the dispatch can no longer be cancelled.',
+                    ]);
+                }
+
+                $stock->decrement('quantity', $item->quantity);
+            }
+        }
+    }
+
+    /**
+     * Collect stock from an agent and immediately move it to a destination.
+     *
+     * @param  array<int, array{product_type_id: int, product_name?: string, grammage: int, quantity: int}>  $items
+     * @param  array{to_warehouse_id?: int|string|null, to_agent_id?: int|string|null}  $destination
+     */
+    public static function collectToDestination(User $agent, array $items, array $destination, ?string $notes = null): ?StockTransfer
+    {
+        $items = array_values(array_filter(
+            $items,
+            fn (array $item): bool => (int) ($item['quantity'] ?? 0) > 0
+        ));
+
+        if ($items === []) {
+            return null;
+        }
+
+        $destination = self::normalizeDestination($destination, $agent);
+
+        return DB::transaction(function () use ($agent, $items, $destination, $notes): StockTransfer {
+            $transfer = StockTransfer::create([
+                'from_agent_id' => $agent->getKey(),
+                'requested_by' => auth()->id(),
+                'notes' => $notes,
+            ]);
+
+            self::collect($transfer, $items);
+            self::reassign($transfer, $destination);
+
+            return $transfer->fresh();
+        });
+    }
+
     public static function collect(StockTransfer $record, array $items): void
     {
         DB::transaction(function () use ($record, $items) {
+            if (! $record->from_agent_id) {
+                throw ValidationException::withMessages([
+                    'items' => 'The source agent is required to collect stock.',
+                ]);
+            }
+
             $record->update([
                 'status' => StockTransferStatus::Collected,
                 'collected_by' => auth()->id(),
@@ -342,22 +500,38 @@ class StockTransferService
             ]);
 
             foreach ($items as $itemData) {
-                $record->items()->create([
-                    'product_type_id' => $itemData['product_type_id'],
-                    'grammage' => $itemData['grammage'],
-                    'quantity' => $itemData['quantity'],
-                ]);
+                $quantity = (int) ($itemData['quantity'] ?? 0);
 
-                $productName = $itemData['product_name'] ?? ($record->items()->first()?->productType?->name ?? 'Unknown');
+                if ($quantity <= 0) {
+                    continue;
+                }
+
+                $productType = ProductType::find($itemData['product_type_id'] ?? null);
+                $productName = $itemData['product_name'] ?? $productType?->name ?? 'Unknown';
+
                 $agentStock = AgentStock::where([
                     'user_id' => $record->from_agent_id,
                     'product_name' => $productName,
                     'grammage' => $itemData['grammage'],
-                ])->first();
+                ])->lockForUpdate()->first();
 
-                if ($agentStock) {
-                    $agentStock->decrement('quantity', $itemData['quantity']);
+                $available = (int) ($agentStock?->quantity ?? 0);
+
+                if ($available < $quantity) {
+                    throw ValidationException::withMessages([
+                        'items' => "Insufficient stock for {$productName} "
+                            .ProductType::formatGrammage($productType, (int) $itemData['grammage'])
+                            ." (requested: {$quantity}, available: {$available}).",
+                    ]);
                 }
+
+                $agentStock->decrement('quantity', $quantity);
+
+                $record->items()->create([
+                    'product_type_id' => $itemData['product_type_id'],
+                    'grammage' => $itemData['grammage'],
+                    'quantity' => $quantity,
+                ]);
             }
         });
     }
@@ -366,8 +540,10 @@ class StockTransferService
     {
         DB::transaction(function () use ($record, $data) {
             $record->load('items.productType');
-            $toWarehouseId = $data['to_warehouse_id'] ?? null;
-            $toAgentId = $data['to_agent_id'] ?? null;
+
+            $destination = self::normalizeDestination($data, $record->fromAgent);
+            $toWarehouseId = $destination['to_warehouse_id'];
+            $toAgentId = $destination['to_agent_id'];
 
             if ($record->from_agent_id && $record->status !== StockTransferStatus::Collected) {
                 foreach ($record->items as $item) {
@@ -446,5 +622,50 @@ class StockTransferService
                 'to_agent_id' => $toAgentId ?? $record->to_agent_id,
             ]);
         });
+    }
+
+    /**
+     * @param  array{to_warehouse_id?: int|string|null, to_agent_id?: int|string|null}  $destination
+     * @return array{to_warehouse_id: ?int, to_agent_id: ?int}
+     */
+    private static function normalizeDestination(array $destination, ?User $sourceAgent = null): array
+    {
+        $toWarehouseId = filled($destination['to_warehouse_id'] ?? null)
+            ? (int) $destination['to_warehouse_id']
+            : null;
+        $toAgentId = filled($destination['to_agent_id'] ?? null)
+            ? (int) $destination['to_agent_id']
+            : null;
+
+        if (($toWarehouseId && $toAgentId) || (! $toWarehouseId && ! $toAgentId)) {
+            throw ValidationException::withMessages([
+                'to_warehouse_id' => 'Select exactly one destination: a warehouse or an agent.',
+            ]);
+        }
+
+        if ($toWarehouseId && ! Warehouse::whereKey($toWarehouseId)->where('is_active', true)->exists()) {
+            throw ValidationException::withMessages([
+                'to_warehouse_id' => 'Select an active destination warehouse.',
+            ]);
+        }
+
+        if ($toAgentId) {
+            if ($sourceAgent && $toAgentId === (int) $sourceAgent->getKey()) {
+                throw ValidationException::withMessages([
+                    'to_agent_id' => 'The destination agent must be different from the source agent.',
+                ]);
+            }
+
+            if (! User::whereKey($toAgentId)->where('is_active', true)->exists()) {
+                throw ValidationException::withMessages([
+                    'to_agent_id' => 'Select an active destination agent.',
+                ]);
+            }
+        }
+
+        return [
+            'to_warehouse_id' => $toWarehouseId,
+            'to_agent_id' => $toAgentId,
+        ];
     }
 }
