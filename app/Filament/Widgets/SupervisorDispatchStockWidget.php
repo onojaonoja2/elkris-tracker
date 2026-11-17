@@ -7,6 +7,8 @@ use App\Filament\Traits\HasBreakdownViewAction;
 use App\Models\ProductType;
 use App\Models\StockTransfer;
 use App\Models\User;
+use App\Rules\ProductGrammageVisibleToAgents;
+use App\Support\ProductTypeOptions;
 use App\Support\WarehouseOptions;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Repeater;
@@ -14,6 +16,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget;
@@ -102,31 +105,15 @@ class SupervisorDispatchStockWidget extends TableWidget
                             ->schema([
                                 Select::make('product_type_id')
                                     ->label('Product')
-                                    ->options(fn (): array => ProductType::where('is_active', true)->pluck('name', 'id')->all())
+                                    ->options(fn (): array => ProductTypeOptions::forAgents())
                                     ->searchable()
                                     ->required()
                                     ->live()
                                     ->afterStateUpdated(fn ($set) => $set('grammage', null)),
                                 Select::make('grammage')
                                     ->label('Weight (g)')
-                                    ->options(function ($get): array {
-                                        $productTypeId = $get('product_type_id');
-
-                                        if (blank($productTypeId)) {
-                                            return [];
-                                        }
-
-                                        $productType = ProductType::find($productTypeId);
-
-                                        if (! $productType) {
-                                            return [];
-                                        }
-
-                                        return collect($productType->available_grammages)
-                                            ->map(fn ($g) => is_array($g) ? $g['grammage'] : $g)
-                                            ->mapWithKeys(fn ($g) => [(string) $g => $g.'g'])
-                                            ->all();
-                                    })
+                                    ->options(fn (Get $get): array => ProductTypeOptions::grammagesForAgents($get('product_type_id')))
+                                    ->rules([fn (Get $get): ProductGrammageVisibleToAgents => new ProductGrammageVisibleToAgents($get('product_type_id'))])
                                     ->required()
                                     ->live(),
                                 TextInput::make('quantity')

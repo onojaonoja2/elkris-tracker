@@ -11,6 +11,7 @@ use App\Models\StockTransaction;
 use App\Models\StockTransfer;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Support\ProductTypeOptions;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -111,6 +112,10 @@ class StockTransferService
                 'grammage' => $item->grammage,
                 'quantity' => $item->quantity,
             ])->all();
+
+            if ($record->to_agent_id) {
+                ProductTypeOptions::assertAgentVisibleLines($lines);
+            }
 
             $inventories = Inventory::where('warehouse_id', $warehouseId)
                 ->where(function ($query) use ($lines) {
@@ -281,6 +286,17 @@ class StockTransferService
     public static function approve(StockTransfer $record, bool $validateInventory = false): void
     {
         DB::transaction(function () use ($record, $validateInventory) {
+            if ($record->to_agent_id) {
+                $record->loadMissing('items');
+
+                ProductTypeOptions::assertAgentVisibleLines(
+                    $record->items->map(fn ($item): array => [
+                        'product_type_id' => $item->product_type_id,
+                        'grammage' => $item->grammage,
+                    ])->all()
+                );
+            }
+
             if ($validateInventory) {
                 $insufficientItems = [];
 
@@ -485,6 +501,8 @@ class StockTransferService
 
     public static function collect(StockTransfer $record, array $items): void
     {
+        ProductTypeOptions::assertAgentVisibleLines($items);
+
         DB::transaction(function () use ($record, $items) {
             if (! $record->from_agent_id) {
                 throw ValidationException::withMessages([

@@ -7,6 +7,7 @@ use App\Enums\TrialOrderStatus;
 use App\Models\AgentStock;
 use App\Models\ProductType;
 use App\Models\TrialOrder;
+use App\Support\ProductTypeOptions;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\DB;
 
@@ -15,6 +16,8 @@ class TrialOrderService
     public function approveByAccountant(TrialOrder $record, ?string $notes): ?Notification
     {
         $products = $record->products ?? [];
+
+        ProductTypeOptions::assertAgentVisibleLines($products);
 
         DB::transaction(function () use ($record, $products, $notes) {
             foreach ($products as $product) {

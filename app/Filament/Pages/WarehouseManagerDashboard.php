@@ -24,11 +24,13 @@ use App\Models\StockTransaction;
 use App\Models\StockTransfer;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Rules\ProductGrammageVisibleToAgents;
 use App\Services\RawMaterialReceiptService;
 use App\Services\RawMaterialTransferService;
 use App\Services\RepackService;
 use App\Services\SalesRecordService;
 use App\Support\DashboardDateScope;
+use App\Support\ProductTypeOptions;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
@@ -40,6 +42,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Dashboard as BaseDashboard;
+use Filament\Schemas\Components\Utilities\Get;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -316,27 +319,21 @@ class WarehouseManagerDashboard extends BaseDashboard
                     ->schema([
                         Select::make('product_type_id')
                             ->label('Product')
-                            ->options(fn () => ProductType::where('is_active', true)->pluck('name', 'id'))
+                            ->options(fn (Get $get): array => self::dispatchTargetsAgent($get)
+                                ? ProductTypeOptions::forAgents()
+                                : ProductTypeOptions::forWarehouses())
                             ->searchable()
                             ->required()
                             ->live()
                             ->afterStateUpdated(fn ($set) => $set('grammage', null)),
                         Select::make('grammage')
                             ->label('Weight')
-                            ->options(function (callable $get) {
-                                $ptId = $get('product_type_id');
-                                if (! $ptId) {
-                                    return [];
-                                }
-                                $pt = ProductType::find($ptId);
-
-                                return $pt
-                                    ? collect($pt->available_grammages)
-                                        ->map(fn ($g) => is_array($g) ? $g['grammage'] : $g)
-                                        ->mapWithKeys(fn ($g) => [(string) $g => ProductType::formatGrammage($pt, (int) $g)])
-                                        ->toArray()
-                                    : [];
-                            })
+                            ->options(fn (Get $get): array => self::dispatchTargetsAgent($get)
+                                ? ProductTypeOptions::grammagesForAgents($get('product_type_id'))
+                                : ProductTypeOptions::grammagesForWarehouses($get('product_type_id')))
+                            ->rules(fn (Get $get): array => self::dispatchTargetsAgent($get)
+                                ? [new ProductGrammageVisibleToAgents($get('product_type_id'))]
+                                : [])
                             ->required()
                             ->live(),
                         TextInput::make('quantity')
@@ -979,6 +976,11 @@ class WarehouseManagerDashboard extends BaseDashboard
         $grammage = (int) ($get('grammage') ?? 0);
 
         return ProductType::packagingLabel($productType, $grammage).'s';
+    }
+
+    private static function dispatchTargetsAgent(Get $get): bool
+    {
+        return in_array($get('../../to_type'), ['agent', 'community_sales_representative'], true);
     }
 
     protected static function recalculateReceiveItemTotal(mixed $set, callable $get): void

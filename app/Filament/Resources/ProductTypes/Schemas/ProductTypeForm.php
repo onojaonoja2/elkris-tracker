@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\ProductTypes\Schemas;
 
+use App\Enums\ProductTypeVisibility;
 use App\Models\ProductType;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
@@ -55,9 +56,21 @@ class ProductTypeForm
                             ->visible(fn (Get $get): bool => (int) ($get('grammage') ?? 0) >= 1000)
                             ->formatStateUsing(fn (?string $state): bool => $state === 'kg')
                             ->dehydrateStateUsing(fn (bool $state): string => $state ? 'kg' : 'g'),
+
+                        Select::make('visibility')
+                            ->label('Visible To')
+                            ->options(ProductTypeVisibility::class)
+                            ->default(ProductTypeVisibility::All->value)
+                            ->required()
+                            ->native(false)
+                            ->helperText('System Wide: available to every screen. Agents Only: available to agents and sales screens; warehouses can still stock it. Warehouses Only: hidden from all agent and sales screens.'),
                     ])
                     ->itemLabel(fn (array $state): ?string => isset($state['grammage'])
-                        ? ProductType::formatGrammageEntry($state).' ('.(int) ($state['carton_quantity'] ?? 1).' pcs/'.(($state['packaging'] ?? 'carton') === 'bag' ? 'bag' : 'carton').')'
+                        ? ProductType::formatGrammageEntry($state)
+                            .' ('.(int) ($state['carton_quantity'] ?? 1).' pcs/'.(($state['packaging'] ?? 'carton') === 'bag' ? 'bag' : 'carton').')'
+                            .' — '.($state['visibility'] instanceof ProductTypeVisibility
+                                ? $state['visibility']
+                                : (ProductTypeVisibility::tryFrom((string) ($state['visibility'] ?? ProductTypeVisibility::All->value)) ?? ProductTypeVisibility::All))->getLabel()
                         : null)
                     ->addActionLabel('Add Weight')
                     ->defaultItems(1)

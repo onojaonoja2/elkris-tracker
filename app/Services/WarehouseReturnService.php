@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\AgentStock;
 use App\Models\Inventory;
 use App\Models\WarehouseReturn;
+use App\Support\ProductTypeOptions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -15,6 +16,8 @@ class WarehouseReturnService
      */
     public static function submit(array $data, int $userId): WarehouseReturn
     {
+        ProductTypeOptions::assertAgentVisibleLines([$data]);
+
         return DB::transaction(function () use ($data, $userId) {
             $available = AgentStock::where([
                 'user_id' => $userId,

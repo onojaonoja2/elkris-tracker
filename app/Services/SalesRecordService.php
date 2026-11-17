@@ -13,6 +13,7 @@ use App\Models\StockTransfer;
 use App\Models\StockTransferItem;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Support\ProductTypeOptions;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -44,6 +45,8 @@ class SalesRecordService
             }
 
             $products = $data['products'] ?? [];
+
+            ProductTypeOptions::assertAgentVisibleLines($products);
 
             foreach ($products as $product) {
                 $productName = $product['product_name'] ?? null;
@@ -124,6 +127,8 @@ class SalesRecordService
         $products = $data['products'] ?? [];
 
         $lines = self::resolveProductLines($products);
+
+        ProductTypeOptions::assertAgentVisibleLines($lines);
 
         $inventories = self::lockInventoryRows($warehouseId, $lines);
 

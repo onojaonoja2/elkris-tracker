@@ -7,7 +7,9 @@ use App\Models\Order;
 use App\Models\ProductType;
 use App\Models\Setting;
 use App\Models\User;
+use App\Rules\ProductGrammageVisibleToAgents;
 use App\Services\OrderAssignmentService;
+use App\Support\ProductTypeOptions;
 use BackedEnum;
 use Closure;
 use Filament\Actions\BulkActionGroup;
@@ -129,7 +131,7 @@ class OrdersRelationManager extends RelationManager
                     ->relationship()
                     ->schema([
                         Select::make('product_name')
-                            ->options(fn () => ProductType::where('is_active', true)->pluck('name', 'name'))
+                            ->options(fn () => ProductTypeOptions::forAgentsByName())
                             ->searchable()
                             ->required()
                             ->live()
@@ -143,17 +145,8 @@ class OrdersRelationManager extends RelationManager
                             ->dehydrated(),
                         Select::make('grammage')
                             ->label('Grammage (g)')
-                            ->options(function (Get $get): array {
-                                $pt = ProductType::where('name', $get('product_name'))->first();
-                                if (! $pt) {
-                                    return [];
-                                }
-
-                                return collect($pt->available_grammages)
-                                    ->map(fn ($g) => is_array($g) ? $g['grammage'] : $g)
-                                    ->mapWithKeys(fn ($g) => [(string) $g => $g.'g'])
-                                    ->toArray();
-                            })
+                            ->options(fn (Get $get): array => ProductTypeOptions::grammagesForAgents($get('product_name')))
+                            ->rules([fn (Get $get): ProductGrammageVisibleToAgents => new ProductGrammageVisibleToAgents($get('product_name'))])
                             ->required(),
                         TextInput::make('quantity')
                             ->numeric()

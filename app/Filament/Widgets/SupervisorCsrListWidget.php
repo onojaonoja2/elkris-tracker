@@ -10,12 +10,15 @@ use App\Models\ProductType;
 use App\Models\StockTransfer;
 use App\Models\User;
 use App\Notifications\AccountStatusNotification;
+use App\Rules\ProductGrammageVisibleToAgents;
 use App\Services\StockTransferService;
+use App\Support\ProductTypeOptions;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget;
@@ -126,7 +129,7 @@ class SupervisorCsrListWidget extends TableWidget
                             ->schema([
                                 Select::make('product_type_id')
                                     ->label('Product')
-                                    ->options(fn () => ProductType::where('is_active', true)->pluck('name', 'id'))
+                                    ->options(fn () => ProductTypeOptions::forAgents())
                                     ->searchable()
                                     ->required()
                                     ->live()
@@ -134,21 +137,8 @@ class SupervisorCsrListWidget extends TableWidget
 
                                 Select::make('grammage')
                                     ->label('Weight')
-                                    ->options(function ($get) {
-                                        $ptId = $get('product_type_id');
-                                        if (! $ptId) {
-                                            return [];
-                                        }
-                                        $pt = ProductType::find($ptId);
-                                        if (! $pt) {
-                                            return [];
-                                        }
-
-                                        return collect($pt->available_grammages)
-                                            ->map(fn ($g) => is_array($g) ? $g['grammage'] : $g)
-                                            ->mapWithKeys(fn ($g) => [(string) $g => $g.'g'])
-                                            ->toArray();
-                                    })
+                                    ->options(fn (Get $get): array => ProductTypeOptions::grammagesForAgents($get('product_type_id')))
+                                    ->rules([fn (Get $get): ProductGrammageVisibleToAgents => new ProductGrammageVisibleToAgents($get('product_type_id'))])
                                     ->required()
                                     ->live(),
                             ])

@@ -5,6 +5,8 @@ namespace App\Filament\Resources\StockTransfers\Schemas;
 use App\Models\ProductType;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Rules\ProductGrammageVisibleToAgents;
+use App\Support\ProductTypeOptions;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -89,7 +91,9 @@ class StockTransferForm
                     ->schema([
                         Select::make('product_type_id')
                             ->label('Product')
-                            ->options(fn () => ProductType::where('is_active', true)->pluck('name', 'id'))
+                            ->options(fn (Get $get): array => static::isAgentTransfer($get)
+                                ? ProductTypeOptions::forAgents()
+                                : ProductTypeOptions::forWarehouses())
                             ->searchable()
                             ->required()
                             ->live()
@@ -97,21 +101,12 @@ class StockTransferForm
 
                         Select::make('grammage')
                             ->label('Weight (g)')
-                            ->options(function (Get $get) {
-                                $ptId = $get('product_type_id');
-                                if (! $ptId) {
-                                    return [];
-                                }
-                                $pt = ProductType::find($ptId);
-                                if (! $pt) {
-                                    return [];
-                                }
-
-                                return collect($pt->available_grammages)
-                                    ->map(fn ($g) => is_array($g) ? $g['grammage'] : $g)
-                                    ->mapWithKeys(fn ($g) => [(string) $g => $g.'g'])
-                                    ->toArray();
-                            })
+                            ->options(fn (Get $get): array => static::isAgentTransfer($get)
+                                ? ProductTypeOptions::grammagesForAgents($get('product_type_id'))
+                                : ProductTypeOptions::grammagesForWarehouses($get('product_type_id')))
+                            ->rules(fn (Get $get): array => static::isAgentTransfer($get)
+                                ? [new ProductGrammageVisibleToAgents($get('product_type_id'))]
+                                : [])
                             ->required()
                             ->live(),
 
@@ -131,5 +126,10 @@ class StockTransferForm
                     ->required()
                     ->columnSpanFull(),
             ]);
+    }
+
+    private static function isAgentTransfer(Get $get): bool
+    {
+        return filled($get('../../from_agent_id')) || filled($get('../../to_agent_id'));
     }
 }

@@ -5,12 +5,15 @@ namespace App\Filament\Widgets;
 use App\Models\AgentStock;
 use App\Models\DamagedStockReturn;
 use App\Models\ProductType;
+use App\Rules\ProductGrammageVisibleToAgents;
+use App\Support\ProductTypeOptions;
 use App\Support\WarehouseOptions;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget;
@@ -79,27 +82,15 @@ class SalesDamagedReturnWidget extends TableWidget
                             ->required(),
                         Select::make('product_type_id')
                             ->label('Product')
-                            ->options(fn () => ProductType::where('is_active', true)->pluck('name', 'id'))
+                            ->options(fn () => ProductTypeOptions::forAgents())
                             ->searchable()
                             ->required()
                             ->live()
                             ->afterStateUpdated(fn ($set) => $set('grammage', null)),
                         Select::make('grammage')
                             ->label('Weight (g)')
-                            ->options(function (callable $get) {
-                                $ptId = $get('product_type_id');
-                                if (! $ptId) {
-                                    return [];
-                                }
-                                $pt = ProductType::find($ptId);
-
-                                return $pt
-                                    ? collect($pt->available_grammages)
-                                        ->map(fn ($g) => is_array($g) ? $g['grammage'] : $g)
-                                        ->mapWithKeys(fn ($g) => [(string) $g => $g.'g'])
-                                        ->toArray()
-                                    : [];
-                            })
+                            ->options(fn (Get $get): array => ProductTypeOptions::grammagesForAgents($get('product_type_id')))
+                            ->rules([fn (Get $get): ProductGrammageVisibleToAgents => new ProductGrammageVisibleToAgents($get('product_type_id'))])
                             ->required(),
                         TextInput::make('quantity')
                             ->label('Quantity')

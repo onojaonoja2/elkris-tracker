@@ -4,10 +4,11 @@ namespace App\Filament\Resources\TrialOrders\Pages;
 
 use App\Filament\Resources\TrialOrders\TrialOrderResource;
 use App\Models\City;
-use App\Models\ProductType;
 use App\Models\State;
 use App\Models\TrialOrder;
 use App\Models\User;
+use App\Rules\ProductGrammageVisibleToAgents;
+use App\Support\ProductTypeOptions;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Forms\Components\Repeater;
@@ -70,6 +71,7 @@ class ListTrialOrders extends ListRecords
                             Select::make('grammage')
                                 ->label('Weight')
                                 ->options(fn (Get $get) => self::getGrammageOptions($get('product_name')))
+                                ->rules([fn (Get $get): ProductGrammageVisibleToAgents => new ProductGrammageVisibleToAgents($get('product_name'))])
                                 ->required(),
                             TextInput::make('quantity')
                                 ->label('Qty')
@@ -105,25 +107,12 @@ class ListTrialOrders extends ListRecords
 
     protected static function getProductOptions(): array
     {
-        return ProductType::where('is_active', true)->pluck('name', 'name')->toArray();
+        return ProductTypeOptions::forAgentsByName();
     }
 
     protected static function getGrammageOptions(?string $product): array
     {
-        if (! $product) {
-            return [];
-        }
-
-        $productType = ProductType::where('name', $product)->first();
-
-        if (! $productType) {
-            return [];
-        }
-
-        return collect($productType->available_grammages)
-            ->map(fn ($g) => is_array($g) ? $g['grammage'] : $g)
-            ->mapWithKeys(fn ($g) => [(string) $g => ProductType::formatGrammage($productType, (int) $g)])
-            ->toArray();
+        return ProductTypeOptions::grammagesForAgents($product);
     }
 
     protected function createTrialOrderForFieldAgent(array $data): void

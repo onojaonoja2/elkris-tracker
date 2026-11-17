@@ -2,7 +2,8 @@
 
 namespace App\Filament\Resources\TrialOrders\Schemas;
 
-use App\Models\ProductType;
+use App\Rules\ProductGrammageVisibleToAgents;
+use App\Support\ProductTypeOptions;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
@@ -25,28 +26,15 @@ class TrialOrderForm
                             ->schema([
                                 Select::make('product_name')
                                     ->label('Product')
-                                    ->options(fn () => ProductType::where('is_active', true)->pluck('name', 'name'))
+                                    ->options(fn () => ProductTypeOptions::forAgentsByName())
                                     ->required()
                                     ->live()
                                     ->afterStateUpdated(fn (Set $set) => $set('grammage', null)),
 
                                 Select::make('grammage')
                                     ->label('Weight')
-                                    ->options(function (Get $get) {
-                                        $productName = $get('product_name');
-                                        if (! $productName) {
-                                            return [];
-                                        }
-                                        $pt = ProductType::where('name', $productName)->first();
-                                        if (! $pt) {
-                                            return [];
-                                        }
-
-                                        return collect($pt->available_grammages)
-                                            ->map(fn ($g) => is_array($g) ? $g['grammage'] : $g)
-                                            ->mapWithKeys(fn ($g) => [(string) $g => ProductType::formatGrammage($pt, (int) $g)])
-                                            ->toArray();
-                                    })
+                                    ->options(fn (Get $get): array => ProductTypeOptions::grammagesForAgents($get('product_name')))
+                                    ->rules([fn (Get $get): ProductGrammageVisibleToAgents => new ProductGrammageVisibleToAgents($get('product_name'))])
                                     ->required()
                                     ->live(),
 

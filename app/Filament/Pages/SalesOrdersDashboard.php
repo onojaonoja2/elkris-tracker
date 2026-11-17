@@ -20,9 +20,11 @@ use App\Models\ProductType;
 use App\Models\StockCount;
 use App\Models\StockTransfer;
 use App\Models\Warehouse;
+use App\Rules\ProductGrammageVisibleToAgents;
 use App\Services\OrderAssignmentService;
 use App\Services\SalesRecordService;
 use App\Services\StockTransferService;
+use App\Support\ProductTypeOptions;
 use App\Support\WarehouseOptions;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
@@ -34,6 +36,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Dashboard as BaseDashboard;
+use Filament\Schemas\Components\Utilities\Get;
 use Illuminate\Validation\ValidationException;
 
 class SalesOrdersDashboard extends BaseDashboard
@@ -122,28 +125,15 @@ class SalesOrdersDashboard extends BaseDashboard
                     ->schema([
                         Select::make('product_type_id')
                             ->label('Product')
-                            ->options(fn () => ProductType::where('is_active', true)->pluck('name', 'id'))
+                            ->options(fn () => ProductTypeOptions::forAgents())
                             ->searchable()
                             ->required()
                             ->live()
                             ->afterStateUpdated(fn ($set) => $set('grammage', null)),
                         Select::make('grammage')
                             ->label('Weight (g)')
-                            ->options(function (callable $get) {
-                                $ptId = $get('product_type_id');
-                                if (! $ptId) {
-                                    return [];
-                                }
-                                $pt = ProductType::find($ptId);
-                                if (! $pt) {
-                                    return [];
-                                }
-
-                                return collect($pt->available_grammages)
-                                    ->map(fn ($g) => is_array($g) ? $g['grammage'] : $g)
-                                    ->mapWithKeys(fn ($g) => [(string) $g => $g.'g'])
-                                    ->toArray();
-                            })
+                            ->options(fn (Get $get): array => ProductTypeOptions::grammagesForAgents($get('product_type_id')))
+                            ->rules([fn (Get $get): ProductGrammageVisibleToAgents => new ProductGrammageVisibleToAgents($get('product_type_id'))])
                             ->required()
                             ->live(),
                         TextInput::make('quantity')
@@ -195,28 +185,15 @@ class SalesOrdersDashboard extends BaseDashboard
             ->form([
                 Select::make('product_type_id')
                     ->label('Product')
-                    ->options(fn () => ProductType::where('is_active', true)->pluck('name', 'id'))
+                    ->options(fn () => ProductTypeOptions::forAgents())
                     ->searchable()
                     ->required()
                     ->live()
                     ->afterStateUpdated(fn ($set) => $set('grammage', null)),
                 Select::make('grammage')
                     ->label('Weight')
-                    ->options(function (callable $get) {
-                        $ptId = $get('product_type_id');
-                        if (! $ptId) {
-                            return [];
-                        }
-                        $pt = ProductType::find($ptId);
-                        if (! $pt) {
-                            return [];
-                        }
-
-                        return collect($pt->available_grammages)
-                            ->map(fn ($g) => is_array($g) ? $g['grammage'] : $g)
-                            ->mapWithKeys(fn ($g) => [(string) $g => ProductType::formatGrammage($pt, (int) $g)])
-                            ->toArray();
-                    })
+                    ->options(fn (Get $get): array => ProductTypeOptions::grammagesForAgents($get('product_type_id')))
+                    ->rules([fn (Get $get): ProductGrammageVisibleToAgents => new ProductGrammageVisibleToAgents($get('product_type_id'))])
                     ->required()
                     ->live(),
                 TextInput::make('quantity')
@@ -340,28 +317,15 @@ class SalesOrdersDashboard extends BaseDashboard
                     ->schema([
                         Select::make('product_type_id')
                             ->label('Product')
-                            ->options(fn () => ProductType::where('is_active', true)->pluck('name', 'id'))
+                            ->options(fn () => ProductTypeOptions::forAgents())
                             ->searchable()
                             ->required()
                             ->live()
                             ->afterStateUpdated(fn ($set) => $set('grammage', null)),
                         Select::make('grammage')
                             ->label('Weight (g)')
-                            ->options(function (callable $get) {
-                                $ptId = $get('product_type_id');
-                                if (! $ptId) {
-                                    return [];
-                                }
-                                $pt = ProductType::find($ptId);
-                                if (! $pt) {
-                                    return [];
-                                }
-
-                                return collect($pt->available_grammages)
-                                    ->map(fn ($g) => is_array($g) ? $g['grammage'] : $g)
-                                    ->mapWithKeys(fn ($g) => [(string) $g => $g.'g'])
-                                    ->toArray();
-                            })
+                            ->options(fn (Get $get): array => ProductTypeOptions::grammagesForAgents($get('product_type_id')))
+                            ->rules([fn (Get $get): ProductGrammageVisibleToAgents => new ProductGrammageVisibleToAgents($get('product_type_id'))])
                             ->required()
                             ->live(),
                         TextInput::make('quantity')
@@ -495,28 +459,15 @@ class SalesOrdersDashboard extends BaseDashboard
                     ->schema([
                         Select::make('product_type_id')
                             ->label('Product')
-                            ->options(fn () => ProductType::where('is_active', true)->pluck('name', 'id'))
+                            ->options(fn () => ProductTypeOptions::forAgents())
                             ->searchable()
                             ->required()
                             ->live()
                             ->afterStateUpdated(fn ($set) => $set('grammage', null)),
                         Select::make('grammage')
                             ->label('Weight (g)')
-                            ->options(function (callable $get) {
-                                $ptId = $get('product_type_id');
-                                if (! $ptId) {
-                                    return [];
-                                }
-                                $pt = ProductType::find($ptId);
-                                if (! $pt) {
-                                    return [];
-                                }
-
-                                return collect($pt->available_grammages)
-                                    ->map(fn ($g) => is_array($g) ? $g['grammage'] : $g)
-                                    ->mapWithKeys(fn ($g) => [(string) $g => $g.'g'])
-                                    ->toArray();
-                            })
+                            ->options(fn (Get $get): array => ProductTypeOptions::grammagesForAgents($get('product_type_id')))
+                            ->rules([fn (Get $get): ProductGrammageVisibleToAgents => new ProductGrammageVisibleToAgents($get('product_type_id'))])
                             ->required()
                             ->live(),
                         TextInput::make('quantity')
