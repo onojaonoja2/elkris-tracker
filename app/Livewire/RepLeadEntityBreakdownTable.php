@@ -11,6 +11,7 @@ use Illuminate\Support\Collection;
 use Livewire\Attributes\Computed;
 use Livewire\Component;
 use Livewire\WithPagination;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class RepLeadEntityBreakdownTable extends Component
 {
@@ -43,10 +44,9 @@ class RepLeadEntityBreakdownTable extends Component
     }
 
     /**
-     * @return LengthAwarePaginator<int, array{id: int, name: string, role: string, lead_name: ?string, order_count: int, total_sales: float}>
+     * @return Collection<int, array{id: int, name: string, role: string, lead_name: ?string, order_count: int, total_sales: float}>
      */
-    #[Computed]
-    public function rows(): LengthAwarePaginator
+    private function filteredRows(): Collection
     {
         [$from, $to] = DashboardDateScope::fromSession();
 
@@ -59,18 +59,51 @@ class RepLeadEntityBreakdownTable extends Component
                 || str_contains(strtolower($user->name), strtolower($this->search)))
             ->map(fn (User $user): array => $this->aggregateFor($user, $from, $to))
             ->sortByDesc('total_sales')
-            ->values()
-            ->pipe(function (Collection $rows): LengthAwarePaginator {
-                $page = $this->getPage();
+            ->values();
+    }
 
-                return new LengthAwarePaginator(
-                    $rows->forPage($page, 10)->values(),
-                    $rows->count(),
-                    10,
-                    $page,
-                    ['path' => LengthAwarePaginator::resolveCurrentPath()],
-                );
-            });
+    /**
+     * @return LengthAwarePaginator<int, array{id: int, name: string, role: string, lead_name: ?string, order_count: int, total_sales: float}>
+     */
+    #[Computed]
+    public function rows(): LengthAwarePaginator
+    {
+        return $this->filteredRows()->pipe(function (Collection $rows): LengthAwarePaginator {
+            $page = $this->getPage();
+
+            return new LengthAwarePaginator(
+                $rows->forPage($page, 10)->values(),
+                $rows->count(),
+                10,
+                $page,
+                ['path' => LengthAwarePaginator::resolveCurrentPath()],
+            );
+        });
+    }
+
+    public function exportCsv(): StreamedResponse
+    {
+        $rows = $this->filteredRows();
+
+        $filename = 'rep_lead_sales_breakdown_'.date('Y_m_d_H_i_s').'.csv';
+
+        return response()->streamDownload(function () use ($rows) {
+            $handle = fopen('php://output', 'w');
+            fprintf($handle, chr(0xEF).chr(0xBB).chr(0xBF));
+            fputcsv($handle, ['Name', 'Role', 'Team Lead', 'Orders', 'Total Sales (NGN)']);
+
+            foreach ($rows as $row) {
+                fputcsv($handle, [
+                    $row['name'],
+                    $row['role'] === 'lead' ? 'Team Lead' : 'Rep',
+                    $row['lead_name'] ?? '-',
+                    $row['order_count'],
+                    number_format($row['total_sales'], 2),
+                ]);
+            }
+
+            fclose($handle);
+        }, $filename, ['Content-Type' => 'text/csv']);
     }
 
     /**

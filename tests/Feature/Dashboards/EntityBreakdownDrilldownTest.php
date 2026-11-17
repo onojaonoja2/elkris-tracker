@@ -4,6 +4,7 @@ namespace Tests\Feature\Dashboards;
 
 use App\Enums\StockTransferStatus;
 use App\Livewire\RepLeadEntityBreakdownTable;
+use App\Livewire\RepSalesBreakdownTable;
 use App\Livewire\StockEntityBreakdownTable;
 use App\Models\AgentStock;
 use App\Models\Customer;
@@ -67,6 +68,57 @@ class EntityBreakdownDrilldownTest extends TestCase
             ->set('search', 'Searchable')
             ->assertSee('Searchable Lead')
             ->assertDontSee('Other Lead');
+    }
+
+    public function test_rep_lead_entity_table_exports_csv(): void
+    {
+        $accountant = User::factory()->accountant()->create();
+        $this->actingAs($accountant);
+
+        $lead = User::factory()->lead()->create();
+        $rep = User::factory()->rep()->create(['lead_id' => $lead->id]);
+
+        Customer::factory()->repId($rep)->create();
+
+        Livewire::test(RepLeadEntityBreakdownTable::class)
+            ->call('exportCsv')
+            ->assertFileDownloaded();
+    }
+
+    public function test_rep_sales_breakdown_table_exports_daily_summary_and_day_orders(): void
+    {
+        $accountant = User::factory()->accountant()->create();
+        $this->actingAs($accountant);
+
+        $rep = User::factory()->rep()->create();
+        $customer = Customer::factory()->repId($rep)->create();
+
+        Order::factory()->create([
+            'customer_id' => $customer->id,
+            'status' => 'delivered',
+            'total_price' => 1500,
+            'created_at' => now(),
+        ]);
+
+        Livewire::test(RepSalesBreakdownTable::class, ['userId' => $rep->id])
+            ->call('exportCsv')
+            ->assertFileDownloaded();
+
+        Livewire::test(RepSalesBreakdownTable::class, ['userId' => $rep->id])
+            ->call('selectDate', now()->toDateString())
+            ->call('exportCsv')
+            ->assertFileDownloaded();
+    }
+
+    public function test_rep_sales_breakdown_table_shows_back_to_listing_button(): void
+    {
+        $accountant = User::factory()->accountant()->create();
+        $this->actingAs($accountant);
+
+        $rep = User::factory()->rep()->create();
+
+        Livewire::test(RepSalesBreakdownTable::class, ['userId' => $rep->id])
+            ->assertSee("dispatch('back-to-rep-sales-listing'", escape: false);
     }
 
     public function test_stock_entity_table_aggregates_in_out_net_per_entity(): void

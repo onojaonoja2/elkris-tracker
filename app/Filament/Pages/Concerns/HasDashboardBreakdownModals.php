@@ -76,6 +76,14 @@ trait HasDashboardBreakdownModals
         $this->mountAction('repSalesBreakdown');
     }
 
+    #[On('back-to-rep-sales-listing')]
+    public function backToRepSalesListing(): void
+    {
+        $this->breakdownUserId = null;
+        $this->unmountAction(cancelParentActions: false);
+        $this->mountAction('repSalesBreakdown');
+    }
+
     #[On('open-stock-movement-breakdown')]
     public function openStockMovementBreakdown(?string $entityType = null, ?int $entityId = null, ?string $product = null, ?int $grammage = null): void
     {

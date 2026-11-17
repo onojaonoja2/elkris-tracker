@@ -4,6 +4,7 @@ namespace Tests\Feature\Dashboards;
 
 use App\Enums\StockTransferStatus;
 use App\Filament\Pages\AccountantDashboard;
+use App\Filament\Pages\GeneralAccountantDashboard;
 use App\Filament\Widgets\AccountantCreditSalesWidget;
 use App\Filament\Widgets\AccountantCsrOverviewWidget;
 use App\Filament\Widgets\AccountantDamagedReturnsWidget;
@@ -175,6 +176,61 @@ class AccountantDashboardTest extends TestCase
             ->call('openRepSalesBreakdown', $rep->id)
             ->assertSet('breakdownUserId', $rep->id)
             ->assertActionMounted('repSalesBreakdown');
+    }
+
+    public function test_back_to_rep_sales_listing_resets_selection(): void
+    {
+        $accountant = User::factory()->accountant()->create();
+        $this->actingAs($accountant);
+
+        $rep = User::factory()->rep()->create();
+
+        Livewire::test(AccountantDashboard::class)
+            ->call('openRepSalesBreakdown', $rep->id)
+            ->call('backToRepSalesListing')
+            ->assertSet('breakdownUserId', null)
+            ->assertActionMounted('repSalesBreakdown')
+            ->assertMountedActionModalSee('Select a rep or lead to view their sales breakdown');
+    }
+
+    public function test_general_accountant_can_open_and_close_rep_sales_breakdown(): void
+    {
+        $generalAccountant = User::factory()->state(['role' => 'general_accountant'])->create();
+        $this->actingAs($generalAccountant);
+
+        $rep = User::factory()->rep()->create();
+
+        Livewire::test(GeneralAccountantDashboard::class)
+            ->call('openRepSalesBreakdown', $rep->id)
+            ->assertSet('breakdownUserId', $rep->id)
+            ->assertActionMounted('repSalesBreakdown')
+            ->call('backToRepSalesListing')
+            ->assertSet('breakdownUserId', null)
+            ->assertActionMounted('repSalesBreakdown');
+    }
+
+    public function test_rep_sales_widget_exports_csv(): void
+    {
+        $accountant = User::factory()->accountant()->create();
+        $this->actingAs($accountant);
+
+        $rep = User::factory()->rep()->create();
+        $customer = Customer::factory()->repId($rep)->create();
+
+        Order::factory()->create([
+            'customer_id' => $customer->id,
+            'status' => 'delivered',
+            'total_price' => 2500,
+        ]);
+
+        Livewire::test(AccountantRepSalesWidget::class)
+            ->callTableAction('export')
+            ->assertFileDownloaded();
+
+        Livewire::test(AccountantRepSalesWidget::class)
+            ->filterTable('role', 'lead')
+            ->callTableAction('export')
+            ->assertFileDownloaded();
     }
 
     public function test_rep_sales_breakdown_action_shows_picker_without_crash(): void

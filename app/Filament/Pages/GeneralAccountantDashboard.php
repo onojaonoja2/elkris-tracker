@@ -80,6 +80,7 @@ class GeneralAccountantDashboard extends BaseDashboard
             $this->getOrderBreakdownAction(),
             $this->getCsrOrderBreakdownAction(),
             $this->getOfficeSalesBreakdownAction(),
+            $this->getRepSalesBreakdownAction(),
             $this->getCustomerBreakdownAction(),
             $this->getCustomersAddedTodayAction(),
             $this->getProspectBreakdownAction(),
