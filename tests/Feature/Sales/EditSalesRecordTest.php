@@ -8,6 +8,8 @@ use App\Models\SalesRecord;
 use App\Models\User;
 use App\Models\Warehouse;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -39,6 +41,7 @@ class EditSalesRecordTest extends TestCase
             'status' => 'pending',
             'is_credit' => true,
             'credit_status' => 'pending_payment',
+            'credit_authorization_path' => 'receipts/credit-authorizations/existing.png',
             'total_value' => 43000,
             'products' => [[
                 'product_name' => $productType->name,
@@ -62,6 +65,8 @@ class EditSalesRecordTest extends TestCase
 
     public function test_saving_edit_persists_quantity_in_pieces(): void
     {
+        Storage::fake('s3');
+
         $admin = User::factory()->admin()->create();
         $agent = User::factory()->retailMarket()->create();
         $productType = ProductType::factory()->create([
@@ -84,6 +89,7 @@ class EditSalesRecordTest extends TestCase
             'status' => 'pending',
             'is_credit' => true,
             'credit_status' => 'pending_payment',
+            'credit_authorization_path' => 'receipts/credit-authorizations/existing.png',
             'total_value' => 43000,
             'products' => [[
                 'product_name' => $productType->name,
@@ -102,6 +108,7 @@ class EditSalesRecordTest extends TestCase
                 'customer_name' => 'Jane Doe',
                 'customer_phone' => '08012345678',
                 'expected_collection_date' => now()->addDays(7)->toDateString(),
+                'credit_authorization_path' => UploadedFile::fake()->image('credit-authorization.png'),
                 'products' => [[
                     'product_name' => $productType->name,
                     'grammage' => 100,

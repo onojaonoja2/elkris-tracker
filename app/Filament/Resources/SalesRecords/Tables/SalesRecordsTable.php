@@ -113,6 +113,18 @@ class SalesRecordsTable
                     ->state(fn (SalesRecord $record): string => $record->hasPendingProofReview() ? 'Pending' : 'Not Requested')
                     ->color(fn (SalesRecord $record): string => $record->hasPendingProofReview() ? 'danger' : 'gray')
                     ->visible(fn (): bool => auth()->user()->hasAnyRole(['accountant', 'general_accountant', 'supervisor', 'admin'])),
+                TextColumn::make('credit_authorization_status')
+                    ->label('Credit Auth')
+                    ->badge()
+                    ->state(fn (SalesRecord $record): string => $record->is_credit
+                        ? ($record->hasCreditAuthorization() ? 'Uploaded' : 'Missing')
+                        : 'N/A')
+                    ->color(fn (string $state): string => match ($state) {
+                        'Uploaded' => 'success',
+                        'Missing' => 'danger',
+                        default => 'gray',
+                    })
+                    ->visible(fn (): bool => auth()->user()->hasAnyRole(['supervisor', 'manager', 'accountant', 'general_accountant', 'admin'])),
                 TextColumn::make('status')
                     ->badge()
                     ->color(fn (string $state): string => match ($state) {
@@ -411,6 +423,25 @@ class SalesRecordsTable
                     ]),
 
                 self::makeReplaceReceiptAction(),
+
+                Action::make('viewCreditAuthorization')
+                    ->label('Credit Authorization')
+                    ->icon('heroicon-o-document-text')
+                    ->color('info')
+                    ->visible(fn (SalesRecord $record): bool => $record->hasCreditAuthorization()
+                        && self::canViewCreditAuthorization($record))
+                    ->modalContent(fn (SalesRecord $record) => view('filament.credit-authorization', ['record' => $record]))
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel('Close')
+                    ->modalFooterActions(fn (SalesRecord $record): array => [
+                        ...(self::canReplaceCreditAuthorization($record) ? [self::makeReplaceCreditAuthorizationAction('replaceCreditAuthorizationFromPreview')->cancelParentActions()] : []),
+                        Action::make('closePreview')
+                            ->label('Close')
+                            ->color('gray')
+                            ->close(),
+                    ]),
+
+                self::makeReplaceCreditAuthorizationAction(),
             ]);
     }
 
@@ -520,5 +551,66 @@ class SalesRecordsTable
             })
             ->modalHeading('Replace Receipt')
             ->modalDescription('Upload a corrected receipt. The previous file will be removed.');
+    }
+
+    private static function canViewCreditAuthorization(SalesRecord $record): bool
+    {
+        $user = auth()->user();
+
+        if (! $user) {
+            return false;
+        }
+
+        if ($user->hasAnyRole(['supervisor', 'manager', 'accountant', 'general_accountant', 'admin'])) {
+            return true;
+        }
+
+        return $record->agent_id === $user->id;
+    }
+
+    private static function canReplaceCreditAuthorization(SalesRecord $record): bool
+    {
+        $user = auth()->user();
+
+        return $record->hasCreditAuthorization()
+            && ! $record->isLocked()
+            && ($user?->hasRole('admin') || $record->agent_id === $user?->id);
+    }
+
+    private static function makeReplaceCreditAuthorizationAction(string $name = 'replaceCreditAuthorization'): Action
+    {
+        return Action::make($name)
+            ->label('Replace Credit Authorization')
+            ->icon('heroicon-o-arrow-path')
+            ->color('warning')
+            ->visible(fn (SalesRecord $record): bool => self::canReplaceCreditAuthorization($record))
+            ->form([
+                FileUpload::make('credit_authorization_path')
+                    ->label('Credit Authorization Document')
+                    ->acceptedFileTypes(['application/pdf', 'image/jpeg', 'image/png', 'image/webp'])
+                    ->maxSize(5120)
+                    ->disk('s3')
+                    ->directory('receipts/credit-authorizations')
+                    ->visibility('private')
+                    ->storeFileNamesIn('credit_authorization_original_name')
+                    ->required(),
+            ])
+            ->action(function (SalesRecord $record, array $data) {
+                try {
+                    SalesRecordService::replaceCreditAuthorization($record, $data, auth()->id());
+                } catch (ValidationException $e) {
+                    Notification::make()
+                        ->danger()
+                        ->title('Replacement failed')
+                        ->body($e->getMessage())
+                        ->send();
+
+                    return;
+                }
+
+                Notification::make()->title('Credit authorization document replaced')->success()->send();
+            })
+            ->modalHeading('Replace Credit Authorization')
+            ->modalDescription('Upload a corrected document. The previous file will be removed.');
     }
 }

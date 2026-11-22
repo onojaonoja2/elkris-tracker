@@ -66,16 +66,20 @@ class SalesRecordCustomerInfoTest extends TestCase
             ->assertFormFieldVisible('customer_name')
             ->assertFormFieldVisible('customer_phone')
             ->assertFormFieldHidden('customer_id')
-            ->assertFormFieldHidden('expected_collection_date');
+            ->assertFormFieldHidden('expected_collection_date')
+            ->assertFormFieldHidden('credit_authorization_path');
     }
 
     public function test_credit_sale_still_requires_customer_name(): void
     {
+        Storage::fake('s3');
+
         Livewire::test(CreateSalesRecord::class)
             ->fillForm([
                 'is_credit' => true,
                 'customer_phone' => '08012345678',
                 'expected_collection_date' => now()->addDays(7)->toDateString(),
+                'credit_authorization_path' => UploadedFile::fake()->image('credit-authorization.png'),
                 'products' => $this->productLine(),
             ])
             ->call('create')

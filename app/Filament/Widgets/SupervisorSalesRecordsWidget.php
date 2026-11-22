@@ -82,6 +82,14 @@ class SupervisorSalesRecordsWidget extends TableWidget
             ])
             ->recordActions([
                 $this->breakdownViewAction(),
+                Action::make('viewCreditAuthorization')
+                    ->label('Credit Authorization')
+                    ->icon('heroicon-o-document-text')
+                    ->color('info')
+                    ->visible(fn (SalesRecord $record): bool => $record->hasCreditAuthorization())
+                    ->modalContent(fn (SalesRecord $record) => view('filament.credit-authorization', ['record' => $record]))
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel('Close'),
                 Action::make('supervisorApprove')
                     ->label('Approve')
                     ->icon('heroicon-o-check-circle')

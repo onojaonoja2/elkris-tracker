@@ -6,6 +6,7 @@ use App\Filament\Resources\SalesRecords\SalesRecordResource;
 use App\Models\ProductType;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
+use Illuminate\Support\Facades\Storage;
 
 class EditSalesRecord extends EditRecord
 {
@@ -48,6 +49,20 @@ class EditSalesRecord extends EditRecord
         if (empty($data['is_credit'])) {
             $data['credit_status'] = null;
             $data['expected_collection_date'] = null;
+
+            if ($this->record->credit_authorization_path) {
+                Storage::disk('s3')->delete($this->record->credit_authorization_path);
+            }
+
+            $data['credit_authorization_path'] = null;
+            $data['credit_authorization_original_name'] = null;
+        } else {
+            $oldAuthorizationPath = $this->record->credit_authorization_path;
+            $newAuthorizationPath = $data['credit_authorization_path'] ?? $oldAuthorizationPath;
+
+            if ($oldAuthorizationPath && $newAuthorizationPath !== $oldAuthorizationPath) {
+                Storage::disk('s3')->delete($oldAuthorizationPath);
+            }
         }
 
         if (! in_array($this->record->status, ['approved', 'rejected'], true)) {

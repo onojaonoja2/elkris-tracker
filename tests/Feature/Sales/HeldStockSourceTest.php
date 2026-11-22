@@ -10,6 +10,8 @@ use App\Models\User;
 use App\Models\Warehouse;
 use App\Services\SalesRecordService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -274,6 +276,8 @@ class HeldStockSourceTest extends TestCase
 
     public function test_open_market_can_submit_held_credit_sale_via_form(): void
     {
+        Storage::fake('s3');
+
         $agent = User::factory()->openMarket()->create();
         $this->giveHeldStock($agent, 50);
 
@@ -287,6 +291,7 @@ class HeldStockSourceTest extends TestCase
                 'customer_name' => 'Jane Doe',
                 'customer_phone' => '08012345678',
                 'expected_collection_date' => now()->addDays(7)->toDateString(),
+                'credit_authorization_path' => UploadedFile::fake()->image('credit-authorization.png'),
                 'products' => [[
                     'product_name' => $this->productType->name,
                     'grammage' => '100',

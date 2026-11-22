@@ -10,6 +10,8 @@ use App\Models\StockTransfer;
 use App\Models\User;
 use App\Models\Warehouse;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -26,6 +28,8 @@ class CreateSalesRecordPageTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        Storage::fake('s3');
 
         $this->retailUser = User::factory()->state(['role' => 'retail_market'])->create();
         $this->productType = ProductType::factory()->create([
@@ -52,6 +56,7 @@ class CreateSalesRecordPageTest extends TestCase
             'customer_phone' => '08012345678',
             'expected_collection_date' => now()->addDays(7)->toDateString(),
             'warehouse_id' => $this->warehouse->id,
+            'credit_authorization_path' => UploadedFile::fake()->image('credit-authorization.png'),
             'products' => [[
                 'product_name' => 'Ora herbal mix',
                 'grammage' => '100',
@@ -83,6 +88,7 @@ class CreateSalesRecordPageTest extends TestCase
             'customer_phone' => '08012345678',
             'expected_collection_date' => now()->addDays(7)->toDateString(),
             'warehouse_id' => $this->warehouse->id,
+            'credit_authorization_path' => UploadedFile::fake()->image('credit-authorization.png'),
         ];
     }
 

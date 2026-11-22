@@ -51,6 +51,7 @@ class AdminPanelProvider extends PanelProvider
             ->databaseTransactions()
             ->id('admin')
             ->path('admin')
+            ->viteTheme('resources/css/filament/admin/theme.css')
             ->login()
             ->profile(Profile::class)
             ->favicon(asset('favicon.svg'))

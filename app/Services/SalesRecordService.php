@@ -673,6 +673,51 @@ class SalesRecordService
     }
 
     /**
+     * Replace the credit authorization document on a credit sale with a
+     * corrected upload. Only the owning agent or an admin may replace, and
+     * only while the record is still editable (not approved or rejected).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public static function replaceCreditAuthorization(SalesRecord $record, array $data, int $actorId): void
+    {
+        DB::transaction(function () use ($record, $data, $actorId) {
+            $record = SalesRecord::whereKey($record->getKey())->lockForUpdate()->firstOrFail();
+
+            if (! $record->hasCreditAuthorization()) {
+                throw ValidationException::withMessages([
+                    'credit_authorization_path' => 'This sale has no credit authorization document to replace.',
+                ]);
+            }
+
+            if ($record->isLocked()) {
+                throw ValidationException::withMessages([
+                    'credit_authorization_path' => 'Credit authorization documents on approved or rejected sales cannot be changed.',
+                ]);
+            }
+
+            $actor = User::find($actorId);
+
+            if (! $actor || (! $actor->hasRole('admin') && $record->agent_id !== $actorId)) {
+                throw ValidationException::withMessages([
+                    'credit_authorization_path' => 'You can only replace credit authorization documents on your own sales.',
+                ]);
+            }
+
+            $oldPath = $record->credit_authorization_path;
+
+            $record->update([
+                'credit_authorization_path' => $data['credit_authorization_path'],
+                'credit_authorization_original_name' => $data['credit_authorization_original_name'] ?? $record->credit_authorization_original_name,
+            ]);
+
+            if ($oldPath && $oldPath !== $data['credit_authorization_path']) {
+                Storage::disk('s3')->delete($oldPath);
+            }
+        });
+    }
+
+    /**
      * Mark an outstanding credit sale as awaiting accountant payment-proof review.
      */
     public static function requestProofReview(SalesRecord $record, int $requesterId): void

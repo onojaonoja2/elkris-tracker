@@ -199,6 +199,20 @@ class SalesRecordForm
                     ->visible(fn (Get $get) => ! (bool) $get('is_credit'))
                     ->columnSpanFull(),
 
+                FileUpload::make('credit_authorization_path')
+                    ->label('Upload Credit Authorization Document')
+                    ->helperText('Required for credit sales. Attach the signed authorization as an image or PDF.')
+                    ->acceptedFileTypes(['application/pdf', 'image/jpeg', 'image/png', 'image/webp'])
+                    ->maxSize(5120)
+                    ->disk('s3')
+                    ->directory('receipts/credit-authorizations')
+                    ->visibility('private')
+                    ->storeFileNamesIn('credit_authorization_original_name')
+                    ->dehydrated(fn (Get $get): bool => (bool) $get('is_credit'))
+                    ->required(fn (Get $get) => (bool) $get('is_credit'))
+                    ->visible(fn (Get $get) => (bool) $get('is_credit'))
+                    ->columnSpanFull(),
+
                 TextInput::make('total_value')
                     ->label('Total Value (₦)')
                     ->numeric()

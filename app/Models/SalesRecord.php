@@ -41,6 +41,8 @@ class SalesRecord extends Model implements Auditable
         'business_name',
         'receipt_path',
         'receipt_original_name',
+        'credit_authorization_path',
+        'credit_authorization_original_name',
         'payment_proof_path',
         'payment_proof_uploaded_by',
         'payment_proof_uploaded_at',
@@ -294,5 +296,10 @@ class SalesRecord extends Model implements Auditable
     public function hasPaymentProof(): bool
     {
         return $this->payment_proof_path !== null;
+    }
+
+    public function hasCreditAuthorization(): bool
+    {
+        return $this->credit_authorization_path !== null;
     }
 }

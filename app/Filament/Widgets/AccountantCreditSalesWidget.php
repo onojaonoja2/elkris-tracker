@@ -74,6 +74,12 @@ class AccountantCreditSalesWidget extends TableWidget
                     ->state(fn (SalesRecord $record): bool => $record->hasPaymentProof())
                     ->formatStateUsing(fn (bool $state): string => $state ? 'Uploaded' : 'Missing')
                     ->color(fn (bool $state): string => $state ? 'success' : 'danger'),
+                TextColumn::make('credit_authorization_status')
+                    ->label('Credit Auth')
+                    ->badge()
+                    ->state(fn (SalesRecord $record): bool => $record->hasCreditAuthorization())
+                    ->formatStateUsing(fn (bool $state): string => $state ? 'Uploaded' : 'Missing')
+                    ->color(fn (bool $state): string => $state ? 'success' : 'danger'),
                 TextColumn::make('collected_at')
                     ->label('Collected On')
                     ->dateTime()
@@ -86,6 +92,14 @@ class AccountantCreditSalesWidget extends TableWidget
             ->paginated(15)
             ->recordActions([
                 $this->breakdownViewAction(),
+                Action::make('viewCreditAuthorization')
+                    ->label('Credit Authorization')
+                    ->icon('heroicon-o-document-text')
+                    ->color('info')
+                    ->visible(fn (SalesRecord $record): bool => $record->hasCreditAuthorization())
+                    ->modalContent(fn (SalesRecord $record) => view('filament.credit-authorization', ['record' => $record]))
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel('Close'),
                 Action::make('uploadPaymentProof')
                     ->label('Upload Payment Proof')
                     ->icon('heroicon-o-document-arrow-up')
