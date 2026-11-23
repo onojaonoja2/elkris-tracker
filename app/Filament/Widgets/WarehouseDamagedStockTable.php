@@ -2,6 +2,7 @@
 
 namespace App\Filament\Widgets;
 
+use App\Enums\DamageSource;
 use App\Models\DamagedInventory;
 use App\Models\ProductType;
 use App\Support\DashboardDateScope;
@@ -54,6 +55,11 @@ class WarehouseDamagedStockTable extends TableWidget
             ->columns([
                 TextColumn::make('damagedStockReturn.id')
                     ->label('Return #'),
+                TextColumn::make('damagedStockReturn.source')
+                    ->label('Source')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => DamageSource::tryFrom((string) $state)?->getLabel() ?? 'Agent Return')
+                    ->color(fn (?string $state): string => DamageSource::tryFrom((string) $state)?->color() ?? 'warning'),
                 TextColumn::make('warehouse.name')
                     ->label('Warehouse')
                     ->placeholder('-'),

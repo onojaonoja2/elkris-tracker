@@ -2,6 +2,7 @@
 
 namespace App\Filament\Widgets;
 
+use App\Enums\DamageSource;
 use App\Filament\Exports\DamagedStockReturnExporter;
 use App\Filament\Traits\HasBreakdownViewAction;
 use App\Models\DamagedStockReturn;
@@ -41,6 +42,11 @@ class DamagedReturnsBreakdownWidget extends TableWidget
                     ->sortable(),
                 TextColumn::make('user.name')
                     ->label('Returned By'),
+                TextColumn::make('source')
+                    ->label('Source')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => DamageSource::tryFrom((string) $state)?->getLabel() ?? 'Agent Return')
+                    ->color(fn (?string $state): string => DamageSource::tryFrom((string) $state)?->color() ?? 'warning'),
                 TextColumn::make('warehouse.name')
                     ->label('Warehouse'),
                 TextColumn::make('productType.name')
@@ -76,6 +82,11 @@ class DamagedReturnsBreakdownWidget extends TableWidget
                         'approved' => 'Approved',
                         'rejected' => 'Rejected',
                     ]),
+                SelectFilter::make('source')
+                    ->label('Source')
+                    ->options(collect(DamageSource::cases())
+                        ->mapWithKeys(fn (DamageSource $source): array => [$source->value => $source->getLabel()])
+                        ->all()),
                 SelectFilter::make('warehouse_id')
                     ->label('Warehouse')
                     ->options(fn () => Warehouse::pluck('name', 'id')),

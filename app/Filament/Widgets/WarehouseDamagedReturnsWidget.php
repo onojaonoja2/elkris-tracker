@@ -2,6 +2,7 @@
 
 namespace App\Filament\Widgets;
 
+use App\Enums\DamageSource;
 use App\Models\DamagedInventory;
 use App\Models\DamagedStockReturn;
 use App\Models\ProductType;
@@ -37,6 +38,7 @@ class WarehouseDamagedReturnsWidget extends TableWidget
                 $warehouseIds = Warehouse::where('manager_id', $user->id)->pluck('id');
 
                 return DamagedStockReturn::whereIn('warehouse_id', $warehouseIds)
+                    ->where('source', DamageSource::AgentReturn->value)
                     ->where('status', 'approved')
                     ->orderBy('created_at', 'desc');
             })

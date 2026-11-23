@@ -9,9 +9,11 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Rules\ProductGrammageVisibleToAgents;
 use App\Services\OrderAssignmentService;
+use App\Services\OrderDeletionService;
 use App\Support\ProductTypeOptions;
 use BackedEnum;
 use Closure;
+use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
@@ -254,7 +256,30 @@ class OrdersRelationManager extends RelationManager
                         }
                     }),
                 DeleteAction::make()
-                    ->hidden(fn (Order $record): bool => $record->status === OrderStatus::Delivered),
+                    ->visible(fn (): bool => auth()->user()?->hasRole('admin') ?? false)
+                    ->modalHeading('Permanently delete this order')
+                    ->modalDescription('This removes the order, its items, dispatches and history, and reverses its effects on stock, balances and lifetime purchases. This cannot be undone.')
+                    ->action(function (Order $record, Action $action): void {
+                        try {
+                            OrderDeletionService::delete($record, auth()->id());
+                        } catch (ValidationException $e) {
+                            Notification::make()
+                                ->danger()
+                                ->title('Deletion failed')
+                                ->body(collect($e->errors())->flatten()->implode(' '))
+                                ->send();
+
+                            $action->halt();
+
+                            return;
+                        }
+
+                        Notification::make()
+                            ->success()
+                            ->title('Order deleted')
+                            ->body("Order #{$record->id} and all related records were removed.")
+                            ->send();
+                    }),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([

@@ -12,11 +12,14 @@ use App\Models\ProductType;
 use App\Models\User;
 use App\Rules\ProductGrammageVisibleToAgents;
 use App\Services\OrderAssignmentService;
+use App\Services\OrderDeletionService;
 use App\Support\ProductTypeOptions;
 use BackedEnum;
 use Carbon\Carbon;
 use Closure;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
+use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
@@ -36,6 +39,8 @@ use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 class OrderResource extends Resource
@@ -60,9 +65,19 @@ class OrderResource extends Resource
         return ! auth()->user()->hasAnyRole(['accountant', 'general_accountant']);
     }
 
+    public static function canDeleteAny(): bool
+    {
+        return auth()->user()?->hasRole('admin') ?? false;
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return self::canDeleteAny();
+    }
+
     public static function shouldRegisterNavigation(): bool
     {
-        return ! auth()->user()->hasAnyRole(['manager', 'admin']);
+        return ! auth()->user()->hasAnyRole(['manager']);
     }
 
     public static function form(Schema $schema): Schema
@@ -245,6 +260,36 @@ class OrderResource extends Resource
             })
             ->modalHeading('Replace Payment Proof')
             ->modalDescription('Upload a corrected proof. The previous file will be removed.');
+    }
+
+    protected static function makeDeleteOrderAction(): DeleteAction
+    {
+        return DeleteAction::make()
+            ->label('Delete')
+            ->visible(fn (Order $record): bool => self::canDelete($record))
+            ->modalHeading('Permanently delete this order')
+            ->modalDescription('This removes the order, its items, dispatches and history, and reverses its effects on stock, balances and lifetime purchases. This cannot be undone.')
+            ->action(function (Order $record, Action $action): void {
+                try {
+                    OrderDeletionService::delete($record, auth()->id());
+                } catch (ValidationException $e) {
+                    Notification::make()
+                        ->danger()
+                        ->title('Deletion failed')
+                        ->body(collect($e->errors())->flatten()->implode(' '))
+                        ->send();
+
+                    $action->halt();
+
+                    return;
+                }
+
+                Notification::make()
+                    ->success()
+                    ->title('Order deleted')
+                    ->body("Order #{$record->id} and all related records were removed.")
+                    ->send();
+            });
     }
 
     private static function recalculateLineTotal(Set $set, Get $get): void
@@ -498,8 +543,48 @@ class OrderResource extends Resource
                                 ->send();
                         }
                     }),
+
+                self::makeDeleteOrderAction(),
             ])
             ->toolbarActions([
+                BulkAction::make('deleteOrders')
+                    ->label('Delete Orders')
+                    ->icon(Heroicon::OutlinedTrash)
+                    ->color('danger')
+                    ->requiresConfirmation()
+                    ->modalHeading('Permanently delete selected orders')
+                    ->modalDescription('Every selected order, its items, dispatches and history will be removed and its effects on stock, balances and lifetime purchases reversed. This cannot be undone.')
+                    ->visible(fn (): bool => self::canDeleteAny())
+                    ->action(function (Collection $records): void {
+                        $deleted = 0;
+                        $failures = [];
+
+                        foreach ($records as $record) {
+                            try {
+                                OrderDeletionService::delete($record, auth()->id());
+                                $deleted++;
+                            } catch (ValidationException $e) {
+                                $failures[] = "Order #{$record->id}: ".collect($e->errors())->flatten()->implode(' ');
+                            }
+                        }
+
+                        if ($deleted > 0) {
+                            Notification::make()
+                                ->success()
+                                ->title("{$deleted} order(s) deleted")
+                                ->send();
+                        }
+
+                        if ($failures !== []) {
+                            Notification::make()
+                                ->danger()
+                                ->title('Some orders were not deleted')
+                                ->body(implode(PHP_EOL, $failures))
+                                ->send();
+                        }
+                    })
+                    ->deselectRecordsAfterCompletion(),
+
                 Action::make('export')
                     ->label('Export Orders')
                     ->icon('heroicon-o-document-arrow-down')

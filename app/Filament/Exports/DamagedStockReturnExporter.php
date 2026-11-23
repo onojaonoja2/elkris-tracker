@@ -2,6 +2,7 @@
 
 namespace App\Filament\Exports;
 
+use App\Enums\DamageSource;
 use App\Models\DamagedStockReturn;
 use Filament\Actions\Exports\ExportColumn;
 use Filament\Actions\Exports\Exporter;
@@ -22,6 +23,8 @@ class DamagedStockReturnExporter extends Exporter
             ExportColumn::make('grammage')->label('Weight (g)'),
             ExportColumn::make('quantity')->label('Quantity'),
             ExportColumn::make('reason')->label('Reason'),
+            ExportColumn::make('source')->label('Source')
+                ->formatStateUsing(fn (?string $state): string => DamageSource::tryFrom((string) $state)?->getLabel() ?? 'Agent Return'),
             ExportColumn::make('status')->label('Status'),
             ExportColumn::make('approver.name')->label('Approved By'),
             ExportColumn::make('created_at')->label('Date'),

@@ -20,6 +20,8 @@ class DamagedStockReturn extends Model implements Auditable
         'quantity',
         'reason',
         'status',
+        'source',
+        'damage_batch_id',
         'approved_by',
         'approved_at',
         'rejection_reason',

@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\DamageSource;
 use App\Models\DamagedStockReturn;
 use App\Models\ProductType;
 use App\Models\User;
@@ -28,6 +29,7 @@ class DamagedStockReturnFactory extends Factory
             'quantity' => fake()->numberBetween(1, 50),
             'reason' => fake()->sentence(),
             'status' => 'pending',
+            'source' => DamageSource::AgentReturn->value,
         ];
     }
 

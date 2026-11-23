@@ -2,6 +2,7 @@
 
 namespace App\Filament\Widgets;
 
+use App\Enums\DamageSource;
 use App\Models\AgentStock;
 use App\Models\DamagedStockReturn;
 use App\Models\ProductType;
@@ -128,6 +129,7 @@ class SalesDamagedReturnWidget extends TableWidget
                             'quantity' => $data['quantity'],
                             'reason' => $data['reason'] ?? null,
                             'status' => 'pending',
+                            'source' => DamageSource::AgentReturn->value,
                         ]);
 
                         Notification::make()->title('Damaged stock return submitted')->success()->send();
