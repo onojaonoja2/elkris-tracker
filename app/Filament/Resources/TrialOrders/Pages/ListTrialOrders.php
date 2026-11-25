@@ -8,6 +8,7 @@ use App\Models\State;
 use App\Models\TrialOrder;
 use App\Models\User;
 use App\Rules\ProductGrammageVisibleToAgents;
+use App\Support\ProductPriceForm;
 use App\Support\ProductTypeOptions;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
@@ -16,6 +17,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Livewire\Attributes\Url;
@@ -72,7 +74,9 @@ class ListTrialOrders extends ListRecords
                                 ->label('Weight')
                                 ->options(fn (Get $get) => self::getGrammageOptions($get('product_name')))
                                 ->rules([fn (Get $get): ProductGrammageVisibleToAgents => new ProductGrammageVisibleToAgents($get('product_name'))])
-                                ->required(),
+                                ->required()
+                                ->live()
+                                ->afterStateUpdated(fn (Set $set, Get $get) => ProductPriceForm::applyUnitPrice($set, $get)),
                             TextInput::make('quantity')
                                 ->label('Qty')
                                 ->numeric()

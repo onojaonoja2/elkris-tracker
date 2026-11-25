@@ -27,7 +27,7 @@ class AccountantCustomersWidget extends TableWidget
 
     public static function canView(): bool
     {
-        return auth()->user()->hasAnyRole(['accountant', 'general_accountant']);
+        return auth()->user()?->isFinanceViewer() ?? false;
     }
 
     protected function getDefaultDateRange(): array

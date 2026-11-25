@@ -13,6 +13,7 @@ use App\Models\StockTransfer;
 use App\Models\StockTransferItem;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Support\ProductLinePricing;
 use App\Support\ProductTypeOptions;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -38,6 +39,8 @@ class SalesRecordService
 
         $stockSource = $data['stock_source']
             ?? ($isWarehouseRole ? 'warehouse' : 'held');
+
+        $data = self::linkCreditCustomer($data, $agentId);
 
         return DB::transaction(function () use ($data, $agentId, $stockSource) {
             if ($stockSource === 'warehouse') {
@@ -190,8 +193,10 @@ class SalesRecordService
             $productName = $product['product_name'] ?? null;
             $grammage = (int) ($product['grammage'] ?? 0);
             $quantity = (int) ($product['quantity'] ?? 0);
+            $cartons = array_key_exists('cartons', $product) ? (int) $product['cartons'] : null;
+            $pieces = array_key_exists('pieces', $product) ? (int) $product['pieces'] : null;
 
-            if (! $productName || $grammage <= 0 || $quantity <= 0) {
+            if (! $productName || $grammage <= 0) {
                 continue;
             }
 
@@ -203,12 +208,33 @@ class SalesRecordService
                 ]);
             }
 
+            $cartonQuantity = (int) ($product['carton_quantity'] ?? 0);
+            $cartonQuantity = $cartonQuantity > 0
+                ? $cartonQuantity
+                : ($productType->cartonQuantityFor($grammage) ?? 1);
+
+            if ($quantity <= 0 && (($cartons ?? 0) + ($pieces ?? 0)) > 0) {
+                $quantity = ProductLinePricing::quantityFromCartons(
+                    (int) $cartons,
+                    (int) $pieces,
+                    $cartonQuantity,
+                );
+            }
+
+            if ($quantity <= 0) {
+                continue;
+            }
+
             $lines[] = [
                 'product_name' => $productName,
                 'product_type_id' => $productType->id,
                 'grammage' => $grammage,
                 'quantity' => $quantity,
+                'cartons' => $cartons,
+                'pieces' => $pieces,
+                'carton_quantity' => $cartonQuantity,
                 'price' => (float) ($product['price'] ?? 0),
+                'carton_price' => $product['carton_price'] ?? null,
             ];
         }
 
@@ -285,6 +311,8 @@ class SalesRecordService
             ]);
         }
 
+        $data = self::linkCreditCustomer($data, $sellerId);
+
         return DB::transaction(function () use ($data, $sellerId, $warehouseId) {
             $products = $data['products'] ?? [];
 
@@ -347,6 +375,8 @@ class SalesRecordService
      */
     public static function approve(SalesRecord $record, array $data, int $accountantId): void
     {
+        self::assertFinanceActor($accountantId);
+
         DB::transaction(function () use ($record, $data, $accountantId) {
             $record = SalesRecord::whereKey($record->getKey())->lockForUpdate()->firstOrFail();
 
@@ -457,6 +487,8 @@ class SalesRecordService
      */
     public static function reject(SalesRecord $record, string $reason, int $accountantId): void
     {
+        self::assertFinanceActor($accountantId);
+
         DB::transaction(function () use ($record, $reason, $accountantId) {
             $record = SalesRecord::whereKey($record->getKey())->lockForUpdate()->firstOrFail();
 
@@ -552,7 +584,46 @@ class SalesRecordService
      */
     public static function markCollected(SalesRecord $record, array $data, int $collectorId): void
     {
+        self::assertFinanceActor($collectorId);
+
         self::recordCollection($record, array_merge($data, ['collected_amount' => $record->total_value]), $collectorId);
+    }
+
+    private static function assertFinanceActor(int $userId): void
+    {
+        if (! User::find($userId)?->isFinanceViewer()) {
+            throw ValidationException::withMessages([
+                'status' => 'You are not authorised to perform this finance action.',
+            ]);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private static function linkCreditCustomer(array $data, int $agentId): array
+    {
+        if (empty($data['is_credit'])) {
+            return $data;
+        }
+
+        $customer = CustomerResolver::resolveForCreditSale(
+            isset($data['customer_id']) ? (int) $data['customer_id'] : null,
+            $data['customer_name'] ?? null,
+            $data['customer_phone'] ?? null,
+            $agentId,
+        );
+
+        if (! $customer) {
+            return $data;
+        }
+
+        $data['customer_id'] = $customer->id;
+        $data['customer_name'] = $customer->customer_name;
+        $data['customer_phone'] = $customer->phone_number;
+
+        return $data;
     }
 
     /**
@@ -953,14 +1024,65 @@ class SalesRecordService
      */
     protected static function computeTotalValue(array $products): float
     {
-        $total = 0;
+        return round(ProductLinePricing::total($products), 2);
+    }
 
-        foreach ($products as $product) {
-            $quantity = (float) ($product['quantity'] ?? 0);
-            $price = (float) ($product['price'] ?? 0);
-            $total += $quantity * $price;
+    /**
+     * @param  array<int|string, float|int|string|null>  $prices
+     */
+    public static function updateCartonPrices(SalesRecord $record, array $prices, ?int $userId = null): void
+    {
+        $user = $userId ? User::find($userId) : auth()->user();
+
+        if (! $user?->canSetTransactionCartonPrice()) {
+            throw ValidationException::withMessages([
+                'carton_price' => 'You are not authorised to change carton prices on transactions.',
+            ]);
         }
 
-        return round($total, 2);
+        if ($record->isLocked()) {
+            throw ValidationException::withMessages([
+                'status' => 'Carton prices cannot be changed after the sales record is finalised.',
+            ]);
+        }
+
+        DB::transaction(function () use ($record, $prices): void {
+            $products = $record->products ?? [];
+
+            foreach ($products as $index => &$product) {
+                if (! array_key_exists($index, $prices)) {
+                    continue;
+                }
+
+                $value = $prices[$index];
+
+                if ($value !== null && $value !== '' && (float) $value < 0) {
+                    throw ValidationException::withMessages([
+                        'carton_price' => 'Carton prices cannot be negative.',
+                    ]);
+                }
+
+                $product['carton_price'] = ($value === null || $value === '') ? null : (float) $value;
+
+                $productType = ProductType::where('name', $product['product_name'] ?? null)->first();
+                $product['carton_quantity'] = (int) ($product['carton_quantity'] ?? 0) > 0
+                    ? (int) $product['carton_quantity']
+                    : ($productType?->cartonQuantityFor((int) ($product['grammage'] ?? 0)) ?? 1);
+
+                if (array_key_exists('cartons', $product) || array_key_exists('pieces', $product)) {
+                    $product['quantity'] = ProductLinePricing::quantityFromCartons(
+                        (int) ($product['cartons'] ?? 0),
+                        (int) ($product['pieces'] ?? 0),
+                        (int) $product['carton_quantity'],
+                    );
+                }
+            }
+            unset($product);
+
+            $record->update([
+                'products' => $products,
+                'total_value' => round(ProductLinePricing::total($products), 2),
+            ]);
+        });
     }
 }

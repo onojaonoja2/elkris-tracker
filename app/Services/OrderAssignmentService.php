@@ -177,6 +177,9 @@ class OrderAssignmentService
                 'payment_proof_path' => $path,
                 'payment_proof_uploaded_by' => $uploadedBy,
                 'payment_proof_uploaded_at' => now(),
+                'payment_verified_at' => $order->requiresPaymentVerification() ? null : $order->payment_verified_at,
+                'payment_verified_by' => $order->requiresPaymentVerification() ? null : $order->payment_verified_by,
+                'payment_rejection_reason' => $order->requiresPaymentVerification() ? null : $order->payment_rejection_reason,
             ]);
         });
     }
@@ -200,6 +203,9 @@ class OrderAssignmentService
                 'payment_proof_path' => $path,
                 'payment_proof_uploaded_by' => $uploadedBy,
                 'payment_proof_uploaded_at' => now(),
+                'payment_verified_at' => $order->requiresPaymentVerification() ? null : $order->payment_verified_at,
+                'payment_verified_by' => $order->requiresPaymentVerification() ? null : $order->payment_verified_by,
+                'payment_rejection_reason' => $order->requiresPaymentVerification() ? null : $order->payment_rejection_reason,
             ]);
 
             if ($oldPath && $oldPath !== $path) {
@@ -213,6 +219,12 @@ class OrderAssignmentService
         if (! $order->hasPaymentProof()) {
             throw ValidationException::withMessages([
                 'payment_proof' => 'A payment proof must be uploaded before this order can be marked as delivered.',
+            ]);
+        }
+
+        if (! $order->isPaymentClearedForDelivery()) {
+            throw ValidationException::withMessages([
+                'payment' => 'This order payment must be verified before delivery.',
             ]);
         }
 

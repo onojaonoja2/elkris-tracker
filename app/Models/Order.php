@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 use OwenIt\Auditing\Auditable as AuditableTrait;
 use OwenIt\Auditing\Contracts\Auditable;
 
@@ -29,6 +30,10 @@ class Order extends Model implements Auditable
         'payment_proof_path',
         'payment_proof_uploaded_by',
         'payment_proof_uploaded_at',
+        'requires_payment_verification',
+        'payment_verified_at',
+        'payment_verified_by',
+        'payment_rejection_reason',
         'preferred_payment_option',
         'preferred_delivery_date',
         'delivery_details',
@@ -48,6 +53,8 @@ class Order extends Model implements Auditable
             'expected_delivery_date' => 'date',
             'assigned_at' => 'datetime',
             'payment_proof_uploaded_at' => 'datetime',
+            'requires_payment_verification' => 'boolean',
+            'payment_verified_at' => 'datetime',
             'assignment_status' => AssignmentStatus::class,
         ];
     }
@@ -77,6 +84,11 @@ class Order extends Model implements Auditable
         return $this->belongsTo(User::class, 'payment_proof_uploaded_by');
     }
 
+    public function paymentVerifier(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'payment_verified_by');
+    }
+
     public function products(): HasMany
     {
         return $this->hasMany(Product::class);
@@ -97,9 +109,29 @@ class Order extends Model implements Auditable
         return $this->hasOne(StockTransfer::class, 'order_id')->latestOfMany();
     }
 
+    public function deliveryStops(): MorphMany
+    {
+        return $this->morphMany(DeliveryStop::class, 'deliverable');
+    }
+
     public function hasPaymentProof(): bool
     {
         return ! empty($this->payment_proof_path);
+    }
+
+    public function requiresPaymentVerification(): bool
+    {
+        return (bool) $this->requires_payment_verification;
+    }
+
+    public function hasVerifiedPayment(): bool
+    {
+        return $this->payment_verified_at !== null;
+    }
+
+    public function isPaymentClearedForDelivery(): bool
+    {
+        return ! $this->requiresPaymentVerification() || $this->hasVerifiedPayment();
     }
 
     public function scopePendingDelivery(Builder $query): Builder

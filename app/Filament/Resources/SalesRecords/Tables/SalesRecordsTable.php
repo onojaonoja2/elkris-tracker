@@ -3,13 +3,17 @@
 namespace App\Filament\Resources\SalesRecords\Tables;
 
 use App\Filament\Resources\SalesRecords\SalesRecordResource;
+use App\Models\ProductType;
 use App\Models\SalesRecord;
 use App\Services\SalesRecordService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
@@ -222,12 +226,86 @@ class SalesRecordsTable
 
                 SalesRecordResource::getViewActionForResource(SalesRecordResource::class),
 
+                Action::make('adjustCartonPrice')
+                    ->label('Adjust Carton Price')
+                    ->icon('heroicon-o-banknotes')
+                    ->color('warning')
+                    ->visible(fn (SalesRecord $record): bool => (auth()->user()?->canSetTransactionCartonPrice() ?? false)
+                        && ! $record->isLocked()
+                        && ! empty($record->products))
+                    ->form(function (SalesRecord $record): array {
+                        return [
+                            Repeater::make('prices')
+                                ->label('Sale Items')
+                                ->schema([
+                                    Hidden::make('line_index'),
+                                    TextInput::make('product')
+                                        ->label('Product')
+                                        ->disabled()
+                                        ->dehydrated(false),
+                                    TextInput::make('quantity')
+                                        ->label('Total Pieces')
+                                        ->disabled()
+                                        ->dehydrated(false),
+                                    TextInput::make('carton_price')
+                                        ->label('Carton Price (₦)')
+                                        ->numeric()
+                                        ->prefix('₦')
+                                        ->minValue(0)
+                                        ->nullable()
+                                        ->helperText('Leave blank to use the system default, if one exists.'),
+                                ])
+                                ->default(fn (): array => collect($record->products ?? [])->map(function (array $product, int $index): array {
+                                    $productType = ProductType::where('name', $product['product_name'] ?? null)->first();
+
+                                    return [
+                                        'line_index' => $index,
+                                        'product' => ($product['product_name'] ?? 'Unknown')
+                                            .' ('.ProductType::formatGrammage($productType, (int) ($product['grammage'] ?? 0)).')',
+                                        'quantity' => $product['quantity'] ?? 0,
+                                        'carton_price' => $product['carton_price'] ?? null,
+                                    ];
+                                })->all())
+                                ->addable(false)
+                                ->deletable(false)
+                                ->reorderable(false),
+                        ];
+                    })
+                    ->action(function (SalesRecord $record, array $data): void {
+                        $prices = collect($data['prices'] ?? [])
+                            ->mapWithKeys(fn (array $line): array => [
+                                (int) ($line['line_index'] ?? 0) => $line['carton_price'] ?? null,
+                            ])
+                            ->all();
+
+                        try {
+                            SalesRecordService::updateCartonPrices($record, $prices, auth()->id());
+                        } catch (ValidationException $e) {
+                            Notification::make()
+                                ->danger()
+                                ->title('Carton prices could not be updated')
+                                ->body(collect($e->errors())->flatten()->implode(' '))
+                                ->send();
+
+                            return;
+                        }
+
+                        Notification::make()
+                            ->success()
+                            ->title('Carton prices updated')
+                            ->body('The sales record total has been recalculated.')
+                            ->send();
+                    })
+                    ->modalHeading('Adjust Carton Prices')
+                    ->modalDescription('Set a carton price for this transaction. This overrides the system-wide default for this sale only.')
+                    ->modalSubmitActionLabel('Save Carton Prices'),
+
                 // ACCOUNTANT: Approve (verify + confirm stock already deducted)
                 Action::make('approveByAccountant')
                     ->label('Approve (Accountant)')
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
-                    ->visible(fn (SalesRecord $record) => $record->status === 'pending' && auth()->user()->hasRole('accountant'))
+                    ->visible(fn (SalesRecord $record) => $record->status === 'pending' && (auth()->user()?->isFinanceViewer() ?? false))
                     ->form(function () {
                         return [
                             Textarea::make('accountant_notes')
@@ -258,7 +336,7 @@ class SalesRecordsTable
                     ->label('Reject (Accountant)')
                     ->icon('heroicon-o-x-circle')
                     ->color('danger')
-                    ->visible(fn (SalesRecord $record) => $record->status === 'pending' && auth()->user()->hasRole('accountant'))
+                    ->visible(fn (SalesRecord $record) => $record->status === 'pending' && (auth()->user()?->isFinanceViewer() ?? false))
                     ->form([
                         Textarea::make('rejection_reason')
                             ->label('Reason for Rejection')
@@ -379,7 +457,7 @@ class SalesRecordsTable
                         && $record->status === 'approved'
                         && $record->isOutstanding()
                         && $record->hasPaymentProof()
-                        && auth()->user()->hasRole('accountant'))
+                        && (auth()->user()?->isFinanceViewer() ?? false))
                     ->form([
                         Textarea::make('credit_notes')
                             ->label('Collection Notes'),
@@ -409,7 +487,7 @@ class SalesRecordsTable
                     ->icon('heroicon-o-photo')
                     ->color('info')
                     ->visible(fn (SalesRecord $record) => (bool) $record->receipt_path
-                        && (auth()->user()->hasAnyRole(['accountant', 'supervisor', 'admin'])
+                        && (auth()->user()->hasAnyRole(['accountant', 'general_accountant', 'supervisor', 'manager', 'general_manager', 'admin'])
                             || $record->agent_id === auth()->id()))
                     ->modalContent(fn (SalesRecord $record) => view('filament.sales-record-receipt', ['record' => $record]))
                     ->modalSubmitAction(false)

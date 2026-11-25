@@ -17,6 +17,7 @@ class DatabaseSeeder extends Seeder
         $this->call([
             NigeriaLocationSeeder::class,
             ProductTypeSeeder::class,
+            RetailPriceListSeeder::class,
         ]);
     }
 }

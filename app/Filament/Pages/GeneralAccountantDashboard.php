@@ -41,21 +41,31 @@ class GeneralAccountantDashboard extends BaseDashboard
 
     protected static ?string $navigationLabel = 'Dashboard';
 
-    protected static ?int $navigationSort = -1;
+    protected static ?int $navigationSort = 1;
 
     public static function shouldRegisterNavigation(): bool
     {
-        return auth()->check() && auth()->user()->hasRole('general_accountant');
+        return auth()->check() && auth()->user()->isFinanceViewer();
     }
 
     public static function canViewNavigation(): bool
     {
-        return auth()->check() && auth()->user()->hasRole('general_accountant');
+        return auth()->check() && auth()->user()->isFinanceViewer();
+    }
+
+    public static function canAccess(): bool
+    {
+        return auth()->check() && auth()->user()->isFinanceViewer();
+    }
+
+    public static function getNavigationLabel(): string
+    {
+        return auth()->user()?->hasRole('general_accountant') ? 'Dashboard' : 'General Accountant Dashboard';
     }
 
     public function mount()
     {
-        if (! auth()->check() || ! auth()->user()->hasRole('general_accountant')) {
+        if (! auth()->check() || ! auth()->user()->isFinanceViewer()) {
             return redirect()->to(Dashboard::getUrl([], isAbsolute: false, panel: 'admin'));
         }
     }

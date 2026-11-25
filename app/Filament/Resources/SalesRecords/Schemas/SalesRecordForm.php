@@ -6,10 +6,14 @@ use App\Models\Customer;
 use App\Models\ProductType;
 use App\Models\SalesRecord;
 use App\Rules\ProductGrammageVisibleToAgents;
+use App\Services\PriceResolver;
+use App\Support\ProductLinePricing;
+use App\Support\ProductPriceForm;
 use App\Support\ProductTypeOptions;
 use App\Support\WarehouseOptions;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
@@ -122,6 +126,7 @@ class SalesRecordForm
                                         $set('grammage', null);
                                         $set('cartons', 0);
                                         $set('pieces', 0);
+                                        $set('carton_price', null);
                                         self::recalculateQuantity($set, $get);
                                     }),
 
@@ -131,7 +136,11 @@ class SalesRecordForm
                                     ->rules([fn (Get $get): ProductGrammageVisibleToAgents => new ProductGrammageVisibleToAgents($get('product_name'))])
                                     ->required()
                                     ->live()
-                                    ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateQuantity($set, $get)),
+                                    ->afterStateUpdated(function (Set $set, Get $get): void {
+                                        ProductPriceForm::applyUnitPrice($set, $get);
+                                        $set('carton_price', null);
+                                        self::recalculateQuantity($set, $get);
+                                    }),
 
                                 TextInput::make('cartons')
                                     ->label(fn (Get $get): string => self::packagingPluralLabel($get))
@@ -140,7 +149,6 @@ class SalesRecordForm
                                     ->default(0)
                                     ->minValue(0)
                                     ->live()
-                                    ->dehydrated(false)
                                     ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateQuantity($set, $get)),
 
                                 TextInput::make('pieces')
@@ -149,9 +157,8 @@ class SalesRecordForm
                                     ->integer()
                                     ->default(0)
                                     ->minValue(0)
-                                    ->rules(fn (Get $get): array => ((int) $get('cartons') + (int) $get('pieces')) < 1 ? ['min:1'] : [])
+                                    ->rules(fn (Get $get): array => ((int) $get('cartons') + (int) $get('pieces')) < 1 && (int) ($get('quantity') ?? 0) < 1 ? ['min:1'] : [])
                                     ->live()
-                                    ->dehydrated(false)
                                     ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateQuantity($set, $get)),
 
                                 TextInput::make('quantity')
@@ -162,6 +169,9 @@ class SalesRecordForm
                                     ->default(1)
                                     ->minValue(1),
 
+                                Hidden::make('carton_quantity')
+                                    ->default(1),
+
                                 TextInput::make('price')
                                     ->label('Unit Price (₦)')
                                     ->numeric()
@@ -169,6 +179,27 @@ class SalesRecordForm
                                     ->required()
                                     ->minValue(0)
                                     ->live(onBlur: true)
+                                    ->helperText('Auto-filled from the default retail price list. Editable when a commercial arrangement applies.')
+                                    ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateLineTotal($set, $get)),
+
+                                TextInput::make('carton_price')
+                                    ->label('Carton Price (₦)')
+                                    ->numeric()
+                                    ->prefix('₦')
+                                    ->minValue(0)
+                                    ->nullable()
+                                    ->live(onBlur: true)
+                                    ->disabled(fn (): bool => ! (auth()->user()?->canSetTransactionCartonPrice() ?? false))
+                                    ->helperText(function (Get $get): string {
+                                        $default = PriceResolver::cartonPriceForName(
+                                            $get('product_name'),
+                                            (int) ($get('grammage') ?? 0),
+                                        );
+
+                                        return $default === null
+                                            ? 'Optional. If blank, the unit price applies to every piece.'
+                                            : 'System default: ₦'.number_format($default, 2).'. Leave blank to use it.';
+                                    })
                                     ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateLineTotal($set, $get)),
 
                                 TextInput::make('line_total')
@@ -179,7 +210,7 @@ class SalesRecordForm
                                     ->dehydrated(false)
                                     ->default(0),
                             ])
-                            ->columns(7)
+                            ->columns(8)
                             ->live()
                             ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateTotalPrice($set, $get))
                             ->deleteAction(fn ($action) => $action->after(fn (Set $set, Get $get) => self::recalculateTotalPrice($set, $get)))
@@ -248,27 +279,34 @@ class SalesRecordForm
     {
         $cartons = (int) ($get('cartons') ?? 0);
         $pieces = (int) ($get('pieces') ?? 0);
-        $set('quantity', $cartons * self::getCartonQuantity($get) + $pieces);
+        $cartonQuantity = self::getCartonQuantity($get);
+
+        $set('carton_quantity', $cartonQuantity);
+        $set('quantity', ProductLinePricing::quantityFromCartons($cartons, $pieces, $cartonQuantity));
         self::recalculateLineTotal($set, $get);
     }
 
     private static function recalculateLineTotal(Set $set, Get $get): void
     {
-        $quantity = (float) ($get('quantity') ?? 1);
-        $price = (float) ($get('price') ?? 0);
-        $set('line_total', $quantity * $price);
+        $lineTotal = ProductLinePricing::lineTotal([
+            'product_name' => $get('product_name'),
+            'grammage' => (int) ($get('grammage') ?? 0),
+            'quantity' => (int) ($get('quantity') ?? 0),
+            'cartons' => (int) ($get('cartons') ?? 0),
+            'pieces' => (int) ($get('pieces') ?? 0),
+            'carton_quantity' => (int) ($get('carton_quantity') ?? 0),
+            'price' => (float) ($get('price') ?? 0),
+            'carton_price' => $get('carton_price'),
+        ]);
+
+        $set('line_total', $lineTotal);
         self::recalculateTotalPrice($set, $get);
     }
 
     private static function recalculateTotalPrice(Set $set, Get $get): void
     {
         $products = $get('../../products') ?? [];
-        $total = 0;
-        foreach ($products as $product) {
-            $qty = (float) ($product['quantity'] ?? 1);
-            $price = (float) ($product['price'] ?? 0);
-            $total += $qty * $price;
-        }
+        $total = ProductLinePricing::total($products);
         $set('../../total_value', $total);
     }
 }

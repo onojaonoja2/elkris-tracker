@@ -25,15 +25,19 @@ use App\Models\StockTransfer;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Rules\ProductGrammageVisibleToAgents;
+use App\Services\PriceResolver;
 use App\Services\RawMaterialReceiptService;
 use App\Services\RawMaterialTransferService;
 use App\Services\RepackService;
 use App\Services\SalesRecordService;
 use App\Support\DashboardDateScope;
+use App\Support\ProductLinePricing;
+use App\Support\ProductPriceForm;
 use App\Support\ProductTypeOptions;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
@@ -43,6 +47,7 @@ use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Dashboard as BaseDashboard;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -474,7 +479,14 @@ class WarehouseManagerDashboard extends BaseDashboard
                             ->searchable()
                             ->required()
                             ->live()
-                            ->afterStateUpdated(fn ($set) => $set('grammage', null)),
+                            ->afterStateUpdated(function (Set $set): void {
+                                $set('grammage', null);
+                                $set('cartons', 0);
+                                $set('pieces', 0);
+                                $set('carton_price', null);
+                                $set('carton_quantity', 1);
+                                $set('quantity', 0);
+                            }),
                         Select::make('grammage')
                             ->label('Weight')
                             ->options(function (callable $get) {
@@ -492,18 +504,61 @@ class WarehouseManagerDashboard extends BaseDashboard
                                     : [];
                             })
                             ->required()
-                            ->live(),
-                        TextInput::make('quantity')
-                            ->label('Quantity')
+                            ->live()
+                            ->afterStateUpdated(function (Set $set, Get $get): void {
+                                ProductPriceForm::applyUnitPriceForProductType($set, $get);
+                                $set('carton_price', null);
+                                self::recalculateDirectSaleQuantity($set, $get);
+                            }),
+                        TextInput::make('cartons')
+                            ->label('Cartons')
                             ->numeric()
                             ->integer()
-                            ->minValue(1)
-                            ->required(),
+                            ->default(0)
+                            ->minValue(0)
+                            ->live()
+                            ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateDirectSaleQuantity($set, $get)),
+                        TextInput::make('pieces')
+                            ->label('Units')
+                            ->numeric()
+                            ->integer()
+                            ->default(1)
+                            ->minValue(0)
+                            ->rules(fn (Get $get): array => ((int) $get('cartons') + (int) $get('pieces')) < 1 && (int) ($get('quantity') ?? 0) < 1 ? ['min:1'] : [])
+                            ->live()
+                            ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateDirectSaleQuantity($set, $get)),
+                        TextInput::make('quantity')
+                            ->label('Total Pieces')
+                            ->numeric()
+                            ->integer()
+                            ->readOnly()
+                            ->default(1)
+                            ->minValue(1),
+                        Hidden::make('carton_quantity')
+                            ->default(1),
                         TextInput::make('price')
                             ->label('Unit Price (₦)')
                             ->numeric()
                             ->minValue(0)
-                            ->required(),
+                            ->required()
+                            ->helperText('Auto-filled from the default retail price list.'),
+                        TextInput::make('carton_price')
+                            ->label('Carton Price (₦)')
+                            ->numeric()
+                            ->prefix('₦')
+                            ->minValue(0)
+                            ->nullable()
+                            ->disabled(fn (): bool => ! (auth()->user()?->canSetTransactionCartonPrice() ?? false))
+                            ->helperText(function (Get $get): string {
+                                $default = PriceResolver::cartonPrice(
+                                    (int) ($get('product_type_id') ?? 0),
+                                    (int) ($get('grammage') ?? 0),
+                                );
+
+                                return $default === null
+                                    ? 'Optional. If blank, the unit price applies to every piece.'
+                                    : 'System default: ₦'.number_format($default, 2).'. Leave blank to use it.';
+                            }),
                     ])
                     ->addActionLabel('Add Item')
                     ->defaultItems(1)
@@ -529,12 +584,21 @@ class WarehouseManagerDashboard extends BaseDashboard
 
                 $products = collect($data['items'])->map(function (array $item) {
                     $pt = ProductType::find($item['product_type_id']);
+                    $cartonQuantity = (int) ($item['carton_quantity'] ?? 0);
+                    $cartonQuantity = $cartonQuantity > 0 ? $cartonQuantity : ($pt?->cartonQuantityFor((int) $item['grammage']) ?? 1);
+                    $cartonPrice = filled($item['carton_price'] ?? null)
+                        ? (float) $item['carton_price']
+                        : ($pt ? PriceResolver::cartonPrice($pt, (int) $item['grammage']) : null);
 
                     return [
                         'product_name' => $pt?->name ?? 'Unknown',
                         'grammage' => $item['grammage'],
                         'quantity' => (int) $item['quantity'],
+                        'cartons' => (int) ($item['cartons'] ?? 0),
+                        'pieces' => (int) ($item['pieces'] ?? 0),
+                        'carton_quantity' => $cartonQuantity,
                         'price' => (float) $item['price'],
+                        'carton_price' => $cartonPrice,
                     ];
                 })->all();
 
@@ -542,7 +606,7 @@ class WarehouseManagerDashboard extends BaseDashboard
                     SalesRecordService::submitWarehouseDirectSale([
                         'warehouse_id' => $data['warehouse_id'],
                         'products' => $products,
-                        'total_value' => collect($data['items'])->sum(fn (array $item) => (int) $item['quantity'] * (float) $item['price']),
+                        'total_value' => ProductLinePricing::total($products),
                         'receipt_path' => $data['receipt_path'] ?? null,
                         'customer_name' => $data['customer_name'] ?? null,
                         'customer_phone' => $data['customer_phone'] ?? null,
@@ -1105,5 +1169,18 @@ class WarehouseManagerDashboard extends BaseDashboard
         ])->value('quantity') ?? 0;
 
         return "Available: {$available} pcs";
+    }
+
+    private static function recalculateDirectSaleQuantity(Set $set, Get $get): void
+    {
+        $productType = ProductType::find($get('product_type_id'));
+        $cartonQuantity = $productType?->cartonQuantityFor((int) ($get('grammage') ?? 0)) ?? 1;
+
+        $set('carton_quantity', $cartonQuantity);
+        $set('quantity', ProductLinePricing::quantityFromCartons(
+            (int) ($get('cartons') ?? 0),
+            (int) ($get('pieces') ?? 0),
+            $cartonQuantity,
+        ));
     }
 }

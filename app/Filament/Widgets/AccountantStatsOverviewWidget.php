@@ -122,6 +122,6 @@ class AccountantStatsOverviewWidget extends BaseWidget
 
     public static function canView(): bool
     {
-        return auth()->user()->hasAnyRole(['accountant', 'general_accountant']);
+        return auth()->user()?->isFinanceViewer() ?? false;
     }
 }

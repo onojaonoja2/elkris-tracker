@@ -15,13 +15,14 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Laravel\Sanctum\HasApiTokens;
 use OwenIt\Auditing\Auditable as AuditableTrait;
 use OwenIt\Auditing\Contracts\Auditable;
 
 class User extends Authenticatable implements Auditable, FilamentUser
 {
     /** @use HasFactory<UserFactory> */
-    use AuditableTrait, HasCopilotChat, HasFactory, Notifiable;
+    use AuditableTrait, HasApiTokens, HasCopilotChat, HasFactory, Notifiable;
 
     protected $fillable = ['name', 'email', 'phone', 'password', 'role', 'additional_roles', 'my_id', 'lead_id', 'portfolio_agent_id', 'state_id', 'lga_id', 'assigned_cities', 'is_active', 'sms_notifications', 'suspended_at', 'suspension_reason'];
 
@@ -113,6 +114,37 @@ class User extends Authenticatable implements Auditable, FilamentUser
     public function isGeneralManager(): bool
     {
         return $this->hasRole(UserRole::GeneralManager->value);
+    }
+
+    public function isFinanceViewer(): bool
+    {
+        return $this->hasAnyRole(UserRole::financeViewers());
+    }
+
+    public function canSetUnitPrice(): bool
+    {
+        return $this->hasAnyRole(UserRole::unitPriceEditors());
+    }
+
+    public function canSetSystemCartonPrice(): bool
+    {
+        return $this->hasAnyRole(UserRole::systemCartonPriceEditors());
+    }
+
+    public function canSetTransactionCartonPrice(): bool
+    {
+        return $this->hasAnyRole(UserRole::transactionCartonPriceEditors());
+    }
+
+    public function isLogisticsManager(): bool
+    {
+        return $this->hasAnyRole(UserRole::logisticsManagers());
+    }
+
+    public function canViewCsrReconciliation(): bool
+    {
+        return $this->isFinanceViewer()
+            || $this->hasRole(UserRole::Supervisor->value);
     }
 
     public function isSuspended(): bool

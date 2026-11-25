@@ -73,6 +73,18 @@ class CsrAssignedOrdersWidget extends TableWidget
                     ->formatStateUsing(fn (bool $state): string => $state ? 'Uploaded' : 'Missing')
                     ->color(fn (bool $state): string => $state ? 'success' : 'danger'),
 
+                TextColumn::make('payment_verification_status')
+                    ->label('Payment Verification')
+                    ->badge()
+                    ->state(fn (Order $record): string => $this->paymentVerificationLabel($record))
+                    ->color(fn (string $state): string => match ($state) {
+                        'Verified' => 'success',
+                        'Rejected' => 'danger',
+                        'Pending Verification' => 'warning',
+                        'Awaiting Proof' => 'info',
+                        default => 'gray',
+                    }),
+
                 TextColumn::make('assignment_status')
                     ->label('Status')
                     ->badge()
@@ -252,7 +264,9 @@ class CsrAssignedOrdersWidget extends TableWidget
                     ->icon('heroicon-o-truck')
                     ->color('primary')
                     ->size('sm')
-                    ->visible(fn (Order $record): bool => $record->assignment_status === AssignmentStatus::Accepted && $record->hasPaymentProof())
+                    ->visible(fn (Order $record): bool => $record->assignment_status === AssignmentStatus::Accepted
+                        && $record->hasPaymentProof()
+                        && $record->isPaymentClearedForDelivery())
                     ->requiresConfirmation()
                     ->modalHeading('Confirm Delivery')
                     ->modalDescription('Confirm that this order has been delivered. Stock will be deducted from your inventory and the value attributed to you.')
@@ -287,6 +301,23 @@ class CsrAssignedOrdersWidget extends TableWidget
     private function canReplacePaymentProof(Order $record): bool
     {
         return $record->assignment_status === AssignmentStatus::Accepted && $record->hasPaymentProof();
+    }
+
+    private function paymentVerificationLabel(Order $record): string
+    {
+        if (! $record->requiresPaymentVerification()) {
+            return 'Not Required';
+        }
+
+        if (filled($record->payment_rejection_reason)) {
+            return 'Rejected';
+        }
+
+        if ($record->hasVerifiedPayment()) {
+            return 'Verified';
+        }
+
+        return $record->hasPaymentProof() ? 'Pending Verification' : 'Awaiting Proof';
     }
 
     private function makeReplacePaymentProofAction(string $name = 'replacePaymentProof'): Action

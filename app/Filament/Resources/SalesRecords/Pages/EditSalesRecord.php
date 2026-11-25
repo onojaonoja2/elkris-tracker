@@ -4,6 +4,9 @@ namespace App\Filament\Resources\SalesRecords\Pages;
 
 use App\Filament\Resources\SalesRecords\SalesRecordResource;
 use App\Models\ProductType;
+use App\Services\CustomerResolver;
+use App\Services\PriceResolver;
+use App\Support\ProductLinePricing;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Support\Facades\Storage;
@@ -23,16 +26,20 @@ class EditSalesRecord extends EditRecord
     protected function mutateFormDataBeforeFill(array $data): array
     {
         $data['products'] = array_map(function (array $product): array {
+            $productType = ProductType::where('name', $product['product_name'] ?? null)->first();
+            $cartonQuantity = $productType?->cartonQuantityFor((int) ($product['grammage'] ?? 0)) ?? 1;
+
             if (array_key_exists('cartons', $product) && array_key_exists('pieces', $product)) {
+                $product['carton_quantity'] = $product['carton_quantity'] ?? $cartonQuantity;
+
                 return $product;
             }
 
-            $productType = ProductType::where('name', $product['product_name'] ?? null)->first();
-            $cartonQuantity = $productType?->cartonQuantityFor((int) ($product['grammage'] ?? 0)) ?? 1;
             $quantity = (int) ($product['quantity'] ?? 0);
 
             $product['cartons'] = intdiv($quantity, $cartonQuantity);
             $product['pieces'] = $quantity % $cartonQuantity;
+            $product['carton_quantity'] = $product['carton_quantity'] ?? $cartonQuantity;
 
             return $product;
         }, $data['products'] ?? []);
@@ -42,6 +49,10 @@ class EditSalesRecord extends EditRecord
 
     protected function mutateFormDataBeforeSave(array $data): array
     {
+        $data['products'] = $this->normaliseCartonLines($data['products'] ?? []);
+        $data['total_value'] = round(ProductLinePricing::total($data['products']), 2);
+        $data = $this->linkCreditCustomer($data);
+
         if (($data['is_credit'] ?? false) && blank($this->record->credit_status)) {
             $data['credit_status'] = 'pending_payment';
         }
@@ -70,6 +81,62 @@ class EditSalesRecord extends EditRecord
         }
 
         return $data;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function linkCreditCustomer(array $data): array
+    {
+        if (empty($data['is_credit'])) {
+            return $data;
+        }
+
+        $customer = CustomerResolver::resolveForCreditSale(
+            isset($data['customer_id']) ? (int) $data['customer_id'] : null,
+            $data['customer_name'] ?? null,
+            $data['customer_phone'] ?? null,
+            auth()->id(),
+        );
+
+        if (! $customer) {
+            return $data;
+        }
+
+        $data['customer_id'] = $customer->id;
+        $data['customer_name'] = $customer->customer_name;
+        $data['customer_phone'] = $customer->phone_number;
+
+        return $data;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $products
+     * @return array<int, array<string, mixed>>
+     */
+    private function normaliseCartonLines(array $products): array
+    {
+        return array_map(function (array $product): array {
+            $productType = ProductType::where('name', $product['product_name'] ?? null)->first();
+            $cartonQuantity = $productType?->cartonQuantityFor((int) ($product['grammage'] ?? 0)) ?? 1;
+            $cartons = (int) ($product['cartons'] ?? 0);
+            $pieces = (int) ($product['pieces'] ?? 0);
+
+            $product['carton_quantity'] = $cartonQuantity;
+
+            if (blank($product['carton_price'] ?? null)) {
+                $product['carton_price'] = $productType
+                    ? PriceResolver::cartonPrice($productType, (int) ($product['grammage'] ?? 0))
+                    : null;
+            }
+
+            if (($cartons + $pieces) > 0) {
+                $product['quantity'] = ProductLinePricing::quantityFromCartons($cartons, $pieces, $cartonQuantity);
+            }
+
+            return $product;
+        }, $products);
     }
 
     protected function afterSave(): void

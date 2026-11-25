@@ -21,7 +21,7 @@ class AccountantStockLevelsWidget extends Widget
 
     public static function canView(): bool
     {
-        return auth()->user()->hasAnyRole(['accountant', 'general_accountant']);
+        return auth()->user()?->isFinanceViewer() ?? false;
     }
 
     protected function makeRow(array $data): object

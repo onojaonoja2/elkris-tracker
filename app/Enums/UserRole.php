@@ -97,4 +97,82 @@ enum UserRole: string implements HasLabel
     {
         return $this === self::GeneralManager;
     }
+
+    /**
+     * @return array<int, string>
+     */
+    public static function financeViewers(): array
+    {
+        return [
+            self::Accountant->value,
+            self::GeneralAccountant->value,
+            self::Manager->value,
+            self::GeneralManager->value,
+            self::Admin->value,
+        ];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public static function unitPriceEditors(): array
+    {
+        return [
+            self::Accountant->value,
+            self::GeneralAccountant->value,
+            self::Manager->value,
+            self::GeneralManager->value,
+            self::Admin->value,
+        ];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public static function systemCartonPriceEditors(): array
+    {
+        return [
+            self::Manager->value,
+            self::GeneralManager->value,
+            self::Admin->value,
+        ];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public static function transactionCartonPriceEditors(): array
+    {
+        return [
+            self::Accountant->value,
+            self::GeneralAccountant->value,
+            self::Manager->value,
+            self::GeneralManager->value,
+            self::Admin->value,
+        ];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public static function logisticsManagers(): array
+    {
+        return [
+            self::Admin->value,
+            self::GeneralManager->value,
+            self::Manager->value,
+            self::WarehouseManager->value,
+            self::Supervisor->value,
+        ];
+    }
+
+    public function isLogisticsManager(): bool
+    {
+        return in_array($this->value, self::logisticsManagers(), true);
+    }
+
+    public function isFinanceViewer(): bool
+    {
+        return in_array($this->value, self::financeViewers(), true);
+    }
 }

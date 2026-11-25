@@ -98,6 +98,10 @@ class StockTransferResource extends Resource
                 'label' => 'Transfer Items',
                 'columns' => ['productType.name', 'grammage', 'quantity', 'rejected_quantity'],
             ],
+            'deliveryStops' => [
+                'label' => 'Delivery Stops',
+                'columns' => ['sequence', 'status', 'recipient_name', 'delivered_at'],
+            ],
         ];
     }
 
