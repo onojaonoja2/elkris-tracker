@@ -9,6 +9,7 @@ use App\Models\Inventory;
 use App\Models\ProductType;
 use App\Models\PurchaseOrder;
 use App\Models\StockBatch;
+use App\Models\StockBatchMovement;
 use App\Models\StockTransaction;
 use App\Models\User;
 use App\Models\Warehouse;
@@ -157,7 +158,7 @@ class GoodsReceiptService
                     'warehouse_id' => $receipt->warehouse_id,
                 ]);
 
-                StockBatch::create([
+                $batch = StockBatch::create([
                     'warehouse_id' => $receipt->warehouse_id,
                     'product_type_id' => $item->product_type_id,
                     'grammage' => $item->grammage,
@@ -170,6 +171,23 @@ class GoodsReceiptService
                     'status' => $item->batch_status ?? StockBatchStatus::Available,
                     'supplier_id' => $receipt->supplier_id,
                     'goods_receipt_note_item_id' => $item->id,
+                ]);
+
+                StockBatchMovement::create([
+                    'stock_batch_id' => $batch->id,
+                    'warehouse_id' => $batch->warehouse_id,
+                    'product_type_id' => $batch->product_type_id,
+                    'grammage' => $batch->grammage,
+                    'batch_number' => $batch->batch_number,
+                    'movement_type' => 'in',
+                    'quantity' => $accepted,
+                    'unit_cost' => (float) $batch->unit_cost,
+                    'total_cost' => round($accepted * (float) $batch->unit_cost, 2),
+                    'reference_type' => GoodsReceiptNote::class,
+                    'reference_id' => $receipt->id,
+                    'reason' => 'Goods receipt',
+                    'user_id' => $actor->id,
+                    'occurred_at' => now(),
                 ]);
 
                 $orderItem->increment('quantity_received', $accepted);

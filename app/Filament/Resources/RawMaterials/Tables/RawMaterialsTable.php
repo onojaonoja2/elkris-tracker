@@ -36,6 +36,12 @@ class RawMaterialsTable
                     ->sortable()
                     ->toggleable(),
 
+                TextColumn::make('unit_cost')
+                    ->label('Unit Cost')
+                    ->money('NGN')
+                    ->sortable()
+                    ->toggleable(),
+
                 TextColumn::make('stock_status')
                     ->label('Status')
                     ->badge()

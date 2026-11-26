@@ -18,6 +18,7 @@ class RawMaterial extends Model implements Auditable
         'unit_of_measure',
         'quantity',
         'reorder_level',
+        'unit_cost',
         'is_active',
     ];
 
@@ -26,6 +27,7 @@ class RawMaterial extends Model implements Auditable
         return [
             'quantity' => 'decimal:4',
             'reorder_level' => 'decimal:4',
+            'unit_cost' => 'decimal:4',
             'is_active' => 'boolean',
         ];
     }

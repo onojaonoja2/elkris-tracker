@@ -9,6 +9,8 @@ return [
     'document_prefixes' => [
         'supplier' => 'SUP',
         'purchase_requisition' => 'PR',
+        'work_order' => 'WO',
+        'bill_of_material' => 'BOM',
         'purchase_order' => 'PO',
         'goods_receipt_note' => 'GRN',
         'shipment' => 'SHP',

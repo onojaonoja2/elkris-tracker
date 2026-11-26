@@ -200,6 +200,34 @@ enum UserRole: string implements HasLabel
     /**
      * @return array<int, string>
      */
+    public static function stockAdjustmentRequesters(): array
+    {
+        return [
+            self::Admin->value,
+            self::GeneralManager->value,
+            self::Manager->value,
+            self::WarehouseManager->value,
+            self::Supervisor->value,
+        ];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public static function stockAdjustmentApprovers(): array
+    {
+        return [
+            self::Admin->value,
+            self::GeneralManager->value,
+            self::Manager->value,
+            self::Accountant->value,
+            self::GeneralAccountant->value,
+        ];
+    }
+
+    /**
+     * @return array<int, string>
+     */
     public static function logisticsManagers(): array
     {
         return [

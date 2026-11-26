@@ -68,10 +68,19 @@ class StockBatch extends Model implements Auditable
         return $this->hasMany(LandedCostAllocation::class);
     }
 
+    public function movements(): HasMany
+    {
+        return $this->hasMany(StockBatchMovement::class);
+    }
+
     public function scopeAvailable(Builder $query): Builder
     {
         return $query->where('status', StockBatchStatus::Available->value)
-            ->where('quantity_remaining', '>', 0);
+            ->where('quantity_remaining', '>', 0)
+            ->where(function (Builder $query): void {
+                $query->whereNull('expiry_date')
+                    ->orWhereDate('expiry_date', '>=', today());
+            });
     }
 
     public function scopeFifo(Builder $query): Builder

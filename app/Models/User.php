@@ -156,6 +156,16 @@ class User extends Authenticatable implements Auditable, FilamentUser
         return $this->hasAnyRole(UserRole::procurementReceivers());
     }
 
+    public function canRequestStockAdjustment(): bool
+    {
+        return $this->hasAnyRole(UserRole::stockAdjustmentRequesters());
+    }
+
+    public function canApproveStockAdjustment(): bool
+    {
+        return $this->hasAnyRole(UserRole::stockAdjustmentApprovers());
+    }
+
     public function canViewCsrReconciliation(): bool
     {
         return $this->isFinanceViewer()

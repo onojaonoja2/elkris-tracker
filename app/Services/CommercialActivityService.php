@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Models\Account;
 use App\Models\AccountingPeriod;
 use App\Models\BankStatementLine;
+use App\Models\BillOfMaterial;
 use App\Models\CreditCollection;
 use App\Models\CreditNote;
 use App\Models\Customer;
@@ -20,11 +21,14 @@ use App\Models\Order;
 use App\Models\PaymentVoucher;
 use App\Models\PriceList;
 use App\Models\PriceListItem;
+use App\Models\ProductionRun;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequisition;
 use App\Models\SalesRecord;
 use App\Models\Shipment;
+use App\Models\StockAdjustment;
 use App\Models\StockBatch;
+use App\Models\StockBatchMovement;
 use App\Models\StockTransfer;
 use App\Models\Supplier;
 use App\Models\WarehouseReturn;
@@ -63,6 +67,10 @@ class CommercialActivityService
         Shipment::class => 'Shipment',
         LandedCost::class => 'Landed Cost',
         StockBatch::class => 'Stock Batch',
+        StockBatchMovement::class => 'Stock Batch Movement',
+        StockAdjustment::class => 'Stock Adjustment',
+        BillOfMaterial::class => 'Bill of Materials',
+        ProductionRun::class => 'Production Run',
     ];
 
     /**

@@ -2,9 +2,11 @@
 
 namespace App\Filament\Resources\ProductionRuns\Schemas;
 
+use App\Models\BillOfMaterial;
 use App\Models\ProductType;
 use App\Models\RawMaterial;
 use App\Models\Warehouse;
+use App\Services\BillOfMaterialService;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
@@ -20,6 +22,39 @@ class ProductionRunForm
     {
         return $schema
             ->components([
+                Select::make('bill_of_material_id')
+                    ->label('Bill of Materials')
+                    ->options(fn (): array => BillOfMaterial::query()->active()->orderBy('name')->pluck('name', 'id')->all())
+                    ->searchable()
+                    ->live()
+                    ->afterStateUpdated(function (Set $set, mixed $state): void {
+                        $bom = BillOfMaterial::query()->with('items.rawMaterial')->find($state);
+
+                        if (! $bom) {
+                            return;
+                        }
+
+                        $set('product_type_id', $bom->product_type_id);
+                        $set('grammage', $bom->grammage);
+                        $set('output_name', $bom->name);
+                        $set('output_quantity', (float) $bom->output_quantity);
+                        $set('output_unit', $bom->output_unit);
+                        $set('finished_quantity', (int) max(1, round((float) $bom->output_quantity)));
+                        $set('raw_materials', collect(BillOfMaterialService::materialsForRun($bom, (float) $bom->output_quantity))
+                            ->map(fn (array $material): array => [
+                                'raw_material_id' => $material['raw_material_id'],
+                                'quantity_used' => $material['quantity_used'],
+                            ])
+                            ->all());
+                    })
+                    ->helperText('Selecting a BOM pre-fills materials and output details. You can still adjust the actual quantities used.')
+                    ->columnSpanFull(),
+
+                TextInput::make('work_order_number')
+                    ->label('Work Order Number')
+                    ->helperText('Leave blank to generate automatically when a BOM is selected.')
+                    ->maxLength(50),
+
                 Repeater::make('raw_materials')
                     ->label('Raw Materials')
                     ->schema([

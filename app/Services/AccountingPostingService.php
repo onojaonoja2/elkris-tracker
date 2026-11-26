@@ -13,6 +13,7 @@ use App\Models\Invoice;
 use App\Models\JournalEntry;
 use App\Models\LandedCost;
 use App\Models\PaymentVoucher;
+use App\Models\ProductionRun;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -105,6 +106,97 @@ class AccountingPostingService
                 [
                     'account_id' => $grni->id,
                     'description' => 'Goods received not invoiced',
+                    'debit' => 0,
+                    'credit' => $total,
+                ],
+            ],
+        ], $actor);
+    }
+
+    public static function postProductionWip(ProductionRun $run, User $actor): ?JournalEntry
+    {
+        $wip = AccountingService::accountFor('work_in_progress');
+        $rawMaterials = AccountingService::accountFor('raw_materials_inventory');
+        $accruals = AccountingService::accountFor('accruals');
+
+        if (! $wip || ! $rawMaterials) {
+            return null;
+        }
+
+        $material = round((float) $run->actual_material_cost, 2);
+        $labour = round((float) $run->labor_cost, 2);
+        $overhead = round((float) $run->overhead_cost, 2);
+        $total = round($material + $labour + $overhead, 2);
+
+        if ($total <= 0) {
+            return null;
+        }
+
+        $lines = [
+            [
+                'account_id' => $wip->id,
+                'description' => 'Production work in progress',
+                'debit' => $total,
+                'credit' => 0,
+            ],
+        ];
+
+        if ($material > 0) {
+            $lines[] = [
+                'account_id' => $rawMaterials->id,
+                'description' => 'Raw materials consumed',
+                'debit' => 0,
+                'credit' => $material,
+            ];
+        }
+
+        if ($labour + $overhead > 0) {
+            if (! $accruals) {
+                return null;
+            }
+
+            $lines[] = [
+                'account_id' => $accruals->id,
+                'description' => 'Production labour and overhead accrued',
+                'debit' => 0,
+                'credit' => round($labour + $overhead, 2),
+            ];
+        }
+
+        return AccountingService::createEntry([
+            'entry_date' => $run->production_date,
+            'description' => 'Production run '.($run->work_order_number ?? '#'.$run->id).' materials issued',
+            'source_type' => ProductionRun::class,
+            'source_id' => $run->id,
+            'lines' => $lines,
+        ], $actor);
+    }
+
+    public static function postProductionCompletion(ProductionRun $run, User $actor): ?JournalEntry
+    {
+        $inventory = AccountingService::accountFor('inventory');
+        $wip = AccountingService::accountFor('work_in_progress');
+        $total = round((float) $run->total_cost, 2);
+
+        if (! $inventory || ! $wip || $total <= 0) {
+            return null;
+        }
+
+        return AccountingService::createEntry([
+            'entry_date' => $run->production_date,
+            'description' => 'Production run '.($run->work_order_number ?? '#'.$run->id).' finished goods',
+            'source_type' => ProductionRun::class,
+            'source_id' => $run->id,
+            'lines' => [
+                [
+                    'account_id' => $inventory->id,
+                    'description' => 'Finished goods received',
+                    'debit' => $total,
+                    'credit' => 0,
+                ],
+                [
+                    'account_id' => $wip->id,
+                    'description' => 'Work in progress cleared',
                     'debit' => 0,
                     'credit' => $total,
                 ],

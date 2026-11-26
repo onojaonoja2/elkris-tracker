@@ -19,6 +19,8 @@ class FinanceChartOfAccountsSeeder extends Seeder
             ['1100', 'Accounts Receivable', AccountType::Asset, false, CashFlowCategory::Operating, 'Amounts owed by customers.'],
             ['1150', 'VAT Receivable', AccountType::Asset, false, CashFlowCategory::Operating, 'Input VAT recoverable.'],
             ['1200', 'Inventory', AccountType::Asset, false, CashFlowCategory::Operating, 'Finished goods and trading stock.'],
+            ['1210', 'Raw Materials Inventory', AccountType::Asset, false, CashFlowCategory::Operating, 'Raw materials held for production.'],
+            ['1220', 'Work in Progress', AccountType::Asset, false, CashFlowCategory::Operating, 'Production work in progress.'],
             ['1300', 'Prepayments', AccountType::Asset, false, CashFlowCategory::Operating, 'Prepaid expenses.'],
             ['1500', 'Fixed Assets', AccountType::Asset, false, CashFlowCategory::Investing, 'Property, plant and equipment.'],
             ['1510', 'Accumulated Depreciation', AccountType::Asset, false, CashFlowCategory::Operating, 'Accumulated depreciation on fixed assets.'],

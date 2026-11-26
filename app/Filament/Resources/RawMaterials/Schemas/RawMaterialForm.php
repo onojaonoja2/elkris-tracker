@@ -39,6 +39,15 @@ class RawMaterialForm
                     ->step(0.0001)
                     ->rules(['nullable', 'decimal:0,4']),
 
+                TextInput::make('unit_cost')
+                    ->label('Standard Unit Cost')
+                    ->numeric()
+                    ->prefix('₦')
+                    ->minValue(0)
+                    ->default(0)
+                    ->step(0.0001)
+                    ->rules(['decimal:0,4']),
+
                 Toggle::make('is_active')
                     ->label('Active')
                     ->default(true),

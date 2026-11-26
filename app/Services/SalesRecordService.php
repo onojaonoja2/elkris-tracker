@@ -339,6 +339,18 @@ class SalesRecordService
 
                 $inventories[$key]->decrement('quantity', $line['quantity']);
 
+                StockBatchService::consume(
+                    $warehouseId,
+                    (int) $line['product_type_id'],
+                    (int) $line['grammage'],
+                    (float) $line['quantity'],
+                    'Warehouse direct sale',
+                    SalesRecord::class,
+                    null,
+                    User::find($sellerId),
+                    true,
+                );
+
                 StockTransaction::create([
                     'type' => 'disbursed',
                     'transaction_date' => now()->toDateString(),
@@ -922,6 +934,18 @@ class SalesRecordService
 
             if (! $alreadyDispatched) {
                 $inventories[$key]->decrement('quantity', $line['quantity']);
+
+                StockBatchService::consume(
+                    $warehouseId,
+                    (int) $line['product_type_id'],
+                    (int) $line['grammage'],
+                    (float) $line['quantity'],
+                    'Warehouse allocation to agent',
+                    SalesRecord::class,
+                    $record->id,
+                    auth()->user(),
+                    true,
+                );
             }
 
             AgentStock::firstOrCreate(
