@@ -412,6 +412,12 @@ class SalesRecordService
                     ? 'pending_payment'
                     : $record->credit_status,
             ]);
+
+            if (config('finance.auto_post', true)
+                && AccountingService::configured()
+                && AccountingService::periodIsOpenFor($record->created_at ?? now())) {
+                InvoiceService::createFromSalesRecord($record->fresh(), User::find($accountantId));
+            }
         });
     }
 
@@ -547,7 +553,7 @@ class SalesRecordService
                 ]);
             }
 
-            CreditCollection::create([
+            $collection = CreditCollection::create([
                 'sales_record_id' => $record->id,
                 'collected_amount' => $amount,
                 'collected_at' => now(),
@@ -555,6 +561,12 @@ class SalesRecordService
                 'payment_proof_path' => $data['payment_proof_path'] ?? null,
                 'notes' => $data['credit_notes'] ?? null,
             ]);
+
+            if (config('finance.auto_post', true)
+                && AccountingService::configured()
+                && AccountingService::periodIsOpenFor($collection->collected_at ?? now())) {
+                PaymentVoucherService::createFromCreditCollection($collection, User::find($collectorId));
+            }
 
             $remaining = $record->outstandingAmount();
 

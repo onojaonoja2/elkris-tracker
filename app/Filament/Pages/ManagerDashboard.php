@@ -8,6 +8,7 @@ use App\Filament\Resources\Users\UserResource;
 use App\Filament\Widgets\AgentCustomerViewWidget;
 use App\Filament\Widgets\CreditSalesOutstandingStatsWidget;
 use App\Filament\Widgets\DamagedReturnsBreakdownWidget;
+use App\Filament\Widgets\FinanceOverviewWidget;
 use App\Filament\Widgets\ManagerAgentManagementWidget;
 use App\Filament\Widgets\ManagerAnalyticsWidget;
 use App\Filament\Widgets\ManagerConversionWidget;
@@ -97,6 +98,7 @@ class ManagerDashboard extends BaseDashboard
         return [
             OfficeSalesStatsWidget::class,
             ManagerStatsWidget::class,
+            FinanceOverviewWidget::class,
             ProductionActivityWidget::class,
             CreditSalesOutstandingStatsWidget::class,
             OrderStatsWidget::class,

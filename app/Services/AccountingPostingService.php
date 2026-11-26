@@ -1,0 +1,384 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\DocumentStatus;
+use App\Enums\InvoiceStatus;
+use App\Enums\InvoiceType;
+use App\Enums\VoucherStatus;
+use App\Enums\VoucherType;
+use App\Models\CreditNote;
+use App\Models\Invoice;
+use App\Models\JournalEntry;
+use App\Models\PaymentVoucher;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class AccountingPostingService
+{
+    public static function postInvoice(Invoice $invoice, User $actor): JournalEntry
+    {
+        if ($invoice->journal_entry_id) {
+            throw ValidationException::withMessages([
+                'status' => 'This invoice has already been posted.',
+            ]);
+        }
+
+        if (! AccountingService::configured()) {
+            throw ValidationException::withMessages([
+                'status' => 'The chart of accounts is not configured. Seed the finance accounts first.',
+            ]);
+        }
+
+        $invoice->loadMissing('lines');
+
+        if ($invoice->lines->isEmpty()) {
+            throw ValidationException::withMessages([
+                'lines' => 'Add at least one line before posting this invoice.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($invoice, $actor): JournalEntry {
+            $lines = $invoice->type === InvoiceType::Sales
+                ? self::salesInvoiceLines($invoice)
+                : self::purchaseInvoiceLines($invoice);
+
+            $entry = AccountingService::createEntry([
+                'entry_date' => $invoice->invoice_date,
+                'description' => "{$invoice->type->getLabel()} {$invoice->number}",
+                'source_type' => Invoice::class,
+                'source_id' => $invoice->id,
+                'lines' => $lines,
+            ], $actor);
+
+            $invoice->update([
+                'journal_entry_id' => $entry->id,
+                'status' => InvoiceStatus::Posted,
+                'posted_at' => now(),
+                'posted_by' => $actor->id,
+            ]);
+
+            $invoice->syncFinancialState();
+
+            return $entry;
+        });
+    }
+
+    public static function postCreditNote(CreditNote $creditNote, User $actor): JournalEntry
+    {
+        if ($creditNote->journal_entry_id) {
+            throw ValidationException::withMessages([
+                'status' => 'This credit note has already been posted.',
+            ]);
+        }
+
+        if (! AccountingService::configured()) {
+            throw ValidationException::withMessages([
+                'status' => 'The chart of accounts is not configured. Seed the finance accounts first.',
+            ]);
+        }
+
+        $creditNote->loadMissing('lines');
+
+        if ($creditNote->lines->isEmpty()) {
+            throw ValidationException::withMessages([
+                'lines' => 'Add at least one line before posting this credit note.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($creditNote, $actor): JournalEntry {
+            $revenueAccount = AccountingService::accountFor('sales_revenue');
+            $receivable = AccountingService::accountFor('accounts_receivable');
+
+            if (! $revenueAccount || ! $receivable) {
+                throw ValidationException::withMessages([
+                    'status' => 'The sales revenue and receivable accounts are required.',
+                ]);
+            }
+
+            $lines = [];
+            $subtotal = 0.0;
+            $taxTotal = 0.0;
+
+            foreach ($creditNote->lines as $line) {
+                $amount = round((float) $line->line_total, 2);
+                $tax = round((float) $line->tax_amount, 2);
+                $subtotal += $amount;
+                $taxTotal += $tax;
+
+                $lines[] = [
+                    'account_id' => $line->account_id ?: $revenueAccount->id,
+                    'description' => $line->description,
+                    'debit' => $amount,
+                    'credit' => 0,
+                ];
+            }
+
+            if ($taxTotal > 0) {
+                $vatPayable = AccountingService::accountFor('vat_payable');
+
+                if (! $vatPayable) {
+                    throw ValidationException::withMessages([
+                        'status' => 'A VAT payable account is required for taxed credit notes.',
+                    ]);
+                }
+
+                $lines[] = [
+                    'account_id' => $vatPayable->id,
+                    'description' => 'VAT on credit note',
+                    'debit' => round($taxTotal, 2),
+                    'credit' => 0,
+                ];
+            }
+
+            $lines[] = [
+                'account_id' => $receivable->id,
+                'description' => 'Credit note receivable',
+                'debit' => 0,
+                'credit' => round($subtotal + $taxTotal, 2),
+                'party_type' => $creditNote->customer ? $creditNote->customer::class : null,
+                'party_id' => $creditNote->customer_id,
+            ];
+
+            $entry = AccountingService::createEntry([
+                'entry_date' => $creditNote->credit_note_date,
+                'description' => "Credit Note {$creditNote->number}",
+                'source_type' => CreditNote::class,
+                'source_id' => $creditNote->id,
+                'lines' => $lines,
+            ], $actor);
+
+            $creditNote->update([
+                'journal_entry_id' => $entry->id,
+                'status' => DocumentStatus::Posted,
+                'posted_at' => now(),
+                'posted_by' => $actor->id,
+            ]);
+
+            if ($creditNote->invoice) {
+                $invoice = $creditNote->invoice;
+                $invoice->update([
+                    'amount_credited' => round((float) $invoice->amount_credited + (float) $creditNote->total, 2),
+                ]);
+                $invoice->syncFinancialState();
+            }
+
+            return $entry;
+        });
+    }
+
+    public static function postVoucher(PaymentVoucher $voucher, User $actor): JournalEntry
+    {
+        if ($voucher->journal_entry_id) {
+            throw ValidationException::withMessages([
+                'status' => 'This voucher has already been posted.',
+            ]);
+        }
+
+        if (! AccountingService::configured()) {
+            throw ValidationException::withMessages([
+                'status' => 'The chart of accounts is not configured. Seed the finance accounts first.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($voucher, $actor): JournalEntry {
+            $bank = $voucher->bankAccount ?: AccountingService::accountFor('bank');
+            $receivable = AccountingService::accountFor('accounts_receivable');
+            $payable = AccountingService::accountFor('accounts_payable');
+
+            if (! $bank) {
+                throw ValidationException::withMessages([
+                    'bank_account_id' => 'Select a bank or cash account for this voucher.',
+                ]);
+            }
+
+            if ($voucher->type === VoucherType::Receipt) {
+                if (! $receivable) {
+                    throw ValidationException::withMessages([
+                        'status' => 'An accounts receivable account is required for receipts.',
+                    ]);
+                }
+
+                $lines = [
+                    [
+                        'account_id' => $bank->id,
+                        'description' => $voucher->party_name ?? 'Receipt',
+                        'debit' => round((float) $voucher->amount, 2),
+                        'credit' => 0,
+                    ],
+                    [
+                        'account_id' => $receivable->id,
+                        'description' => $voucher->party_name ?? 'Receipt',
+                        'debit' => 0,
+                        'credit' => round((float) $voucher->amount, 2),
+                        'party_type' => $voucher->party_type,
+                        'party_id' => $voucher->party_id,
+                    ],
+                ];
+            } else {
+                if (! $payable) {
+                    throw ValidationException::withMessages([
+                        'status' => 'An accounts payable account is required for payments.',
+                    ]);
+                }
+
+                $lines = [
+                    [
+                        'account_id' => $payable->id,
+                        'description' => $voucher->party_name ?? 'Payment',
+                        'debit' => round((float) $voucher->amount, 2),
+                        'credit' => 0,
+                        'party_type' => $voucher->party_type,
+                        'party_id' => $voucher->party_id,
+                    ],
+                    [
+                        'account_id' => $bank->id,
+                        'description' => $voucher->party_name ?? 'Payment',
+                        'debit' => 0,
+                        'credit' => round((float) $voucher->amount, 2),
+                    ],
+                ];
+            }
+
+            $entry = AccountingService::createEntry([
+                'entry_date' => $voucher->voucher_date,
+                'description' => "{$voucher->type->getLabel()} {$voucher->number}",
+                'source_type' => PaymentVoucher::class,
+                'source_id' => $voucher->id,
+                'lines' => $lines,
+            ], $actor);
+
+            $voucher->update([
+                'journal_entry_id' => $entry->id,
+                'status' => VoucherStatus::Posted,
+                'posted_at' => now(),
+                'posted_by' => $actor->id,
+            ]);
+
+            return $entry;
+        });
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private static function salesInvoiceLines(Invoice $invoice): array
+    {
+        $receivable = AccountingService::accountFor('accounts_receivable');
+        $revenue = AccountingService::accountFor('sales_revenue');
+
+        if (! $receivable || ! $revenue) {
+            throw ValidationException::withMessages([
+                'status' => 'The receivable and sales revenue accounts are required.',
+            ]);
+        }
+
+        $lines = [];
+        $subtotal = 0.0;
+        $taxTotal = 0.0;
+
+        foreach ($invoice->lines as $line) {
+            $amount = round((float) $line->line_total, 2);
+            $tax = round((float) $line->tax_amount, 2);
+            $subtotal += $amount;
+            $taxTotal += $tax;
+
+            $lines[] = [
+                'account_id' => $line->account_id ?: $revenue->id,
+                'description' => $line->description,
+                'debit' => 0,
+                'credit' => $amount,
+            ];
+        }
+
+        if ($taxTotal > 0) {
+            $vatPayable = AccountingService::accountFor('vat_payable');
+
+            if (! $vatPayable) {
+                throw ValidationException::withMessages([
+                    'status' => 'A VAT payable account is required for taxed invoices.',
+                ]);
+            }
+
+            $lines[] = [
+                'account_id' => $vatPayable->id,
+                'description' => 'VAT on sales',
+                'debit' => 0,
+                'credit' => round($taxTotal, 2),
+            ];
+        }
+
+        $lines[] = [
+            'account_id' => $receivable->id,
+            'description' => 'Accounts receivable',
+            'debit' => round($subtotal + $taxTotal, 2),
+            'credit' => 0,
+            'party_type' => $invoice->customer ? $invoice->customer::class : null,
+            'party_id' => $invoice->customer_id,
+        ];
+
+        return $lines;
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private static function purchaseInvoiceLines(Invoice $invoice): array
+    {
+        $payable = AccountingService::accountFor('accounts_payable');
+        $purchases = AccountingService::accountFor('purchases') ?: AccountingService::accountFor('operating_expenses');
+
+        if (! $payable || ! $purchases) {
+            throw ValidationException::withMessages([
+                'status' => 'The payable and purchase/expense accounts are required.',
+            ]);
+        }
+
+        $lines = [];
+        $subtotal = 0.0;
+        $taxTotal = 0.0;
+
+        foreach ($invoice->lines as $line) {
+            $amount = round((float) $line->line_total, 2);
+            $tax = round((float) $line->tax_amount, 2);
+            $subtotal += $amount;
+            $taxTotal += $tax;
+
+            $lines[] = [
+                'account_id' => $line->account_id ?: $purchases->id,
+                'description' => $line->description,
+                'debit' => $amount,
+                'credit' => 0,
+            ];
+        }
+
+        if ($taxTotal > 0) {
+            $vatReceivable = AccountingService::accountFor('vat_receivable');
+
+            if (! $vatReceivable) {
+                throw ValidationException::withMessages([
+                    'status' => 'A VAT receivable account is required for taxed purchase invoices.',
+                ]);
+            }
+
+            $lines[] = [
+                'account_id' => $vatReceivable->id,
+                'description' => 'VAT on purchases',
+                'debit' => round($taxTotal, 2),
+                'credit' => 0,
+            ];
+        }
+
+        $lines[] = [
+            'account_id' => $payable->id,
+            'description' => 'Accounts payable',
+            'debit' => 0,
+            'credit' => round($subtotal + $taxTotal, 2),
+            'party_type' => null,
+            'party_id' => null,
+        ];
+
+        return $lines;
+    }
+}

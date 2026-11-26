@@ -15,6 +15,7 @@ use App\Filament\Widgets\AccountantStockMovementsWidget;
 use App\Filament\Widgets\AccountantStockReceiveRequestsWidget;
 use App\Filament\Widgets\CreditSalesOutstandingStatsWidget;
 use App\Filament\Widgets\DamagedReturnsBreakdownWidget;
+use App\Filament\Widgets\FinanceOverviewWidget;
 use App\Filament\Widgets\GeneralAccountantStatsWidget;
 use App\Filament\Widgets\ManagerConversionWidget;
 use App\Filament\Widgets\ManagerCreditSalesWidget;
@@ -75,6 +76,7 @@ class GeneralAccountantDashboard extends BaseDashboard
         return [
             OfficeSalesStatsWidget::class,
             GeneralAccountantStatsWidget::class,
+            FinanceOverviewWidget::class,
             CreditSalesOutstandingStatsWidget::class,
             OrderStatsWidget::class,
             ProductionActivityWidget::class,

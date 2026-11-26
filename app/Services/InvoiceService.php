@@ -1,0 +1,314 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\InvoiceStatus;
+use App\Enums\InvoiceType;
+use App\Models\Customer;
+use App\Models\Invoice;
+use App\Models\ProductType;
+use App\Models\SalesRecord;
+use App\Models\User;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class InvoiceService
+{
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public static function create(array $data, User $actor): Invoice
+    {
+        $type = $data['type'] ?? InvoiceType::Sales->value;
+        $type = $type instanceof InvoiceType ? $type : InvoiceType::tryFrom((string) $type);
+
+        if (! $type) {
+            throw ValidationException::withMessages([
+                'type' => 'Select a valid invoice type.',
+            ]);
+        }
+
+        $lines = self::normaliseLines($data['lines'] ?? []);
+
+        if ($lines === []) {
+            throw ValidationException::withMessages([
+                'lines' => 'Add at least one invoice line.',
+            ]);
+        }
+
+        if ($type === InvoiceType::Sales && blank($data['customer_id'] ?? null)) {
+            throw ValidationException::withMessages([
+                'customer_id' => 'Select a customer for a sales invoice.',
+            ]);
+        }
+
+        if ($type === InvoiceType::Purchase && blank($data['vendor_name'] ?? null)) {
+            throw ValidationException::withMessages([
+                'vendor_name' => 'Enter the supplier name for a purchase invoice.',
+            ]);
+        }
+
+        $date = Carbon::parse($data['invoice_date'] ?? now());
+
+        return DB::transaction(function () use ($data, $actor, $type, $lines, $date): Invoice {
+            $invoice = Invoice::create([
+                'type' => $type,
+                'number' => $data['number'] ?? DocumentNumberService::next(
+                    $type === InvoiceType::Sales ? 'sales_invoice' : 'purchase_invoice',
+                    $date,
+                ),
+                'customer_id' => $type === InvoiceType::Sales ? ($data['customer_id'] ?? null) : null,
+                'vendor_name' => $type === InvoiceType::Purchase ? ($data['vendor_name'] ?? null) : null,
+                'sales_record_id' => $data['sales_record_id'] ?? null,
+                'invoice_date' => $date->toDateString(),
+                'due_date' => Carbon::parse($data['due_date'] ?? $date->copy()->addDays(30))->toDateString(),
+                'status' => InvoiceStatus::Draft,
+                'currency' => $data['currency'] ?? 'NGN',
+                'notes' => $data['notes'] ?? null,
+                'created_by' => $actor->id,
+            ]);
+
+            foreach ($lines as $line) {
+                $invoice->lines()->create($line);
+            }
+
+            $invoice->syncFinancialState();
+
+            return $invoice->fresh('lines');
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public static function update(Invoice $invoice, array $data, User $actor): Invoice
+    {
+        if (! $invoice->isDraft()) {
+            throw ValidationException::withMessages([
+                'status' => 'Only draft invoices can be edited.',
+            ]);
+        }
+
+        $lines = self::normaliseLines($data['lines'] ?? $invoice->lines->map(fn ($line): array => [
+            'account_id' => $line->account_id,
+            'product_type_id' => $line->product_type_id,
+            'description' => $line->description,
+            'quantity' => $line->quantity,
+            'unit_price' => $line->unit_price,
+            'discount' => $line->discount,
+            'tax_rate' => $line->tax_rate,
+        ])->all());
+
+        if ($lines === []) {
+            throw ValidationException::withMessages([
+                'lines' => 'Add at least one invoice line.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($invoice, $data, $lines): Invoice {
+            $invoice->update([
+                'customer_id' => $data['customer_id'] ?? $invoice->customer_id,
+                'vendor_name' => $data['vendor_name'] ?? $invoice->vendor_name,
+                'invoice_date' => Carbon::parse($data['invoice_date'] ?? $invoice->invoice_date)->toDateString(),
+                'due_date' => Carbon::parse($data['due_date'] ?? $invoice->due_date)->toDateString(),
+                'notes' => $data['notes'] ?? $invoice->notes,
+            ]);
+
+            $invoice->lines()->delete();
+
+            foreach ($lines as $line) {
+                $invoice->lines()->create($line);
+            }
+
+            $invoice->syncFinancialState();
+
+            return $invoice->fresh('lines');
+        });
+    }
+
+    public static function post(Invoice $invoice, User $actor): Invoice
+    {
+        AccountingPostingService::postInvoice($invoice, $actor);
+
+        return $invoice->fresh(['lines', 'journalEntry']);
+    }
+
+    public static function void(Invoice $invoice, User $actor, string $reason): Invoice
+    {
+        if (! $actor->hasAnyRole(['admin', 'manager', 'general_manager'])) {
+            throw ValidationException::withMessages([
+                'status' => 'Only management can void a posted invoice.',
+            ]);
+        }
+
+        $invoice->refresh()->load('journalEntry');
+
+        if (! $invoice->journalEntry) {
+            throw ValidationException::withMessages([
+                'status' => 'Only posted invoices can be voided.',
+            ]);
+        }
+
+        if ($invoice->status === InvoiceStatus::Void) {
+            throw ValidationException::withMessages([
+                'status' => 'This invoice has already been voided.',
+            ]);
+        }
+
+        if (trim($reason) === '') {
+            throw ValidationException::withMessages([
+                'reason' => 'A void reason is required.',
+            ]);
+        }
+
+        DB::transaction(function () use ($invoice, $actor, $reason): void {
+            AccountingService::reverse($invoice->journalEntry, $actor, $reason);
+
+            $invoice->update([
+                'status' => InvoiceStatus::Void,
+                'voided_at' => now(),
+                'voided_by' => $actor->id,
+                'void_reason' => $reason,
+                'balance' => 0,
+            ]);
+        });
+
+        return $invoice->fresh();
+    }
+
+    public static function createFromSalesRecord(SalesRecord $record, User $actor, bool $post = true): Invoice
+    {
+        $existing = Invoice::query()->where('sales_record_id', $record->id)->first();
+
+        if ($existing) {
+            return $existing;
+        }
+
+        $customer = self::customerFor($record);
+
+        $lines = collect($record->products ?? [])
+            ->map(function (array $product): array {
+                $quantity = max(0.01, (float) ($product['quantity'] ?? 0));
+                $unitPrice = (float) ($product['price'] ?? 0);
+
+                if ($unitPrice <= 0 && $quantity > 0) {
+                    $unitPrice = round((float) ($product['line_total'] ?? 0) / $quantity, 2);
+                }
+
+                return [
+                    'description' => trim(($product['product_name'] ?? 'Product').' '.($product['grammage'] ?? '')),
+                    'product_type_id' => ProductType::query()->where('name', $product['product_name'] ?? null)->value('id'),
+                    'quantity' => $quantity,
+                    'unit_price' => max(0, $unitPrice),
+                    'discount' => 0,
+                    'tax_rate' => 0,
+                ];
+            })
+            ->filter(fn (array $line): bool => $line['unit_price'] > 0)
+            ->values()
+            ->all();
+
+        if ($lines === []) {
+            $lines = [[
+                'description' => 'Credit sale SR-'.$record->id,
+                'quantity' => 1,
+                'unit_price' => (float) $record->total_value,
+                'discount' => 0,
+                'tax_rate' => 0,
+            ]];
+        }
+
+        $invoice = self::create([
+            'type' => InvoiceType::Sales->value,
+            'customer_id' => $customer?->id,
+            'sales_record_id' => $record->id,
+            'invoice_date' => $record->created_at?->toDateString() ?? now()->toDateString(),
+            'due_date' => $record->expected_collection_date?->toDateString() ?? now()->addDays(30)->toDateString(),
+            'lines' => $lines,
+            'notes' => 'Generated from sales record SR-'.$record->id,
+        ], $actor);
+
+        self::alignToSalesRecordTotal($invoice, (float) $record->total_value);
+
+        if ($post && config('finance.auto_post', true) && AccountingService::configured()) {
+            self::post($invoice, $actor);
+        }
+
+        return $invoice->fresh(['lines', 'journalEntry']);
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $lines
+     * @return array<int, array<string, mixed>>
+     */
+    private static function normaliseLines(array $lines): array
+    {
+        $normalised = [];
+
+        foreach ($lines as $line) {
+            $quantity = max(0, (float) ($line['quantity'] ?? 0));
+            $unitPrice = max(0, (float) ($line['unit_price'] ?? 0));
+
+            if ($quantity <= 0 || $unitPrice <= 0) {
+                continue;
+            }
+
+            $normalised[] = [
+                'account_id' => $line['account_id'] ?? null,
+                'product_type_id' => $line['product_type_id'] ?? null,
+                'description' => $line['description'] ?? 'Invoice line',
+                'quantity' => $quantity,
+                'unit_price' => $unitPrice,
+                'discount' => max(0, (float) ($line['discount'] ?? 0)),
+                'tax_rate' => max(0, (float) ($line['tax_rate'] ?? 0)),
+            ];
+        }
+
+        return $normalised;
+    }
+
+    private static function customerFor(SalesRecord $record): ?Customer
+    {
+        if ($record->customer_id) {
+            return $record->customer;
+        }
+
+        return CustomerResolver::resolveForCreditSale(
+            null,
+            filled($record->customer_name) ? $record->customer_name : 'Walk-in Customer',
+            $record->customer_phone,
+            $record->agent_id,
+        );
+    }
+
+    private static function alignToSalesRecordTotal(Invoice $invoice, float $targetTotal): void
+    {
+        $invoice->refresh()->load('lines');
+        $difference = round($targetTotal - (float) $invoice->total, 2);
+
+        if (abs($difference) < 0.005) {
+            return;
+        }
+
+        if ($difference < 0) {
+            $line = $invoice->lines->sortByDesc('line_total')->first();
+
+            if ($line) {
+                $line->update([
+                    'discount' => round((float) $line->discount + abs($difference), 2),
+                ]);
+            }
+        } else {
+            $invoice->lines()->create([
+                'description' => 'Price adjustment',
+                'quantity' => 1,
+                'unit_price' => $difference,
+                'discount' => 0,
+                'tax_rate' => 0,
+            ]);
+        }
+
+        $invoice->syncFinancialState();
+    }
+}

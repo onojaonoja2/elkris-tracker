@@ -248,6 +248,11 @@ class SalesRecord extends Model implements Auditable
         return $this->belongsTo(Customer::class, 'customer_id');
     }
 
+    public function invoice(): HasOne
+    {
+        return $this->hasOne(Invoice::class);
+    }
+
     public function warehouse(): BelongsTo
     {
         return $this->belongsTo(Warehouse::class, 'warehouse_id');

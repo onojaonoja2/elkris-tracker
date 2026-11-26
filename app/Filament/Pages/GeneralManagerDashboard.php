@@ -7,6 +7,7 @@ use App\Filament\Pages\Concerns\HasDashboardDateFilter;
 use App\Filament\Widgets\AgentCustomerViewWidget;
 use App\Filament\Widgets\CreditSalesOutstandingStatsWidget;
 use App\Filament\Widgets\DamagedReturnsBreakdownWidget;
+use App\Filament\Widgets\FinanceOverviewWidget;
 use App\Filament\Widgets\GeneralManagerStatsWidget;
 use App\Filament\Widgets\ManagerAnalyticsWidget;
 use App\Filament\Widgets\ManagerConversionWidget;
@@ -70,6 +71,7 @@ class GeneralManagerDashboard extends BaseDashboard
         return [
             OfficeSalesStatsWidget::class,
             GeneralManagerStatsWidget::class,
+            FinanceOverviewWidget::class,
             ManagerAnalyticsWidget::class,
             ProductionActivityWidget::class,
             CreditSalesOutstandingStatsWidget::class,

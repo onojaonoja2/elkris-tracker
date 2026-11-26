@@ -6,6 +6,7 @@ use App\Models\Concerns\HasSanitization;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class CreditCollection extends Model
 {
@@ -47,5 +48,10 @@ class CreditCollection extends Model
     public function collector(): BelongsTo
     {
         return $this->belongsTo(User::class, 'collected_by');
+    }
+
+    public function paymentVoucher(): HasOne
+    {
+        return $this->hasOne(PaymentVoucher::class);
     }
 }

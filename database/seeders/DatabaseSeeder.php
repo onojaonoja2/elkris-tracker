@@ -18,6 +18,7 @@ class DatabaseSeeder extends Seeder
             NigeriaLocationSeeder::class,
             ProductTypeSeeder::class,
             RetailPriceListSeeder::class,
+            FinanceChartOfAccountsSeeder::class,
         ]);
     }
 }

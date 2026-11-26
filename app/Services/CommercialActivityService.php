@@ -3,12 +3,19 @@
 namespace App\Services;
 
 use App\Enums\UserRole;
+use App\Models\Account;
+use App\Models\AccountingPeriod;
+use App\Models\BankStatementLine;
 use App\Models\CreditCollection;
+use App\Models\CreditNote;
 use App\Models\Customer;
 use App\Models\DamagedStockReturn;
 use App\Models\DeliveryRun;
 use App\Models\DeliveryStop;
+use App\Models\Invoice;
+use App\Models\JournalEntry;
 use App\Models\Order;
+use App\Models\PaymentVoucher;
 use App\Models\PriceList;
 use App\Models\PriceListItem;
 use App\Models\SalesRecord;
@@ -35,6 +42,13 @@ class CommercialActivityService
         CreditCollection::class => 'Credit Collection',
         WarehouseReturn::class => 'Warehouse Return',
         DamagedStockReturn::class => 'Damaged Return',
+        Account::class => 'Account',
+        AccountingPeriod::class => 'Accounting Period',
+        JournalEntry::class => 'Journal Entry',
+        Invoice::class => 'Invoice',
+        CreditNote::class => 'Credit Note',
+        PaymentVoucher::class => 'Payment Voucher',
+        BankStatementLine::class => 'Bank Statement Line',
     ];
 
     /**
