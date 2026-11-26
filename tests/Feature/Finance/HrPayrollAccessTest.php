@@ -168,6 +168,19 @@ class HrPayrollAccessTest extends TestCase
             ->assertActionHidden('pay');
     }
 
+    public function test_hr_can_download_the_payroll_summary(): void
+    {
+        Employee::factory()->create();
+        $hr = User::factory()->hr()->create();
+        $run = PayrollService::create([], $hr);
+
+        $this->actingAs($hr);
+
+        Livewire::test(ViewPayrollRun::class, ['record' => $run->id])
+            ->callAction('pdf')
+            ->assertFileDownloaded('payroll-'.$run->reference.'.pdf', null, 'application/pdf');
+    }
+
     public function test_the_hr_dashboard_loads(): void
     {
         Employee::factory()->create();

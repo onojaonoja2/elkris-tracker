@@ -3,6 +3,7 @@
 namespace Tests\Feature\Finance;
 
 use App\Enums\VoucherType;
+use App\Filament\Resources\Invoices\Pages\ViewInvoice;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\User;
@@ -12,6 +13,8 @@ use App\Services\InvoiceService;
 use App\Services\PaymentVoucherService;
 use Database\Seeders\FinanceChartOfAccountsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Tests\TestCase;
 
 class FinanceDocumentExporterTest extends TestCase
@@ -39,7 +42,18 @@ class FinanceDocumentExporterTest extends TestCase
 
         $this->assertSame(200, $response->getStatusCode());
         $this->assertStringContainsString('application/pdf', (string) $response->headers->get('content-type'));
-        $this->assertStringStartsWith('%PDF', (string) $response->getContent());
+        $this->assertStringStartsWith('%PDF', $this->streamedContent($response));
+    }
+
+    public function test_an_invoice_pdf_can_be_downloaded_from_the_view_page(): void
+    {
+        $invoice = InvoiceService::post($this->invoice(), $this->actor);
+
+        $this->actingAs($this->actor);
+
+        Livewire::test(ViewInvoice::class, ['record' => $invoice->id])
+            ->callAction('pdf')
+            ->assertFileDownloaded('invoice-'.$invoice->number.'.pdf', null, 'application/pdf');
     }
 
     public function test_a_credit_note_can_be_downloaded_as_pdf(): void
@@ -61,7 +75,7 @@ class FinanceDocumentExporterTest extends TestCase
         $response = FinanceDocumentExporter::creditNote($creditNote);
 
         $this->assertSame(200, $response->getStatusCode());
-        $this->assertStringStartsWith('%PDF', (string) $response->getContent());
+        $this->assertStringStartsWith('%PDF', $this->streamedContent($response));
     }
 
     public function test_a_payment_voucher_can_be_downloaded_as_pdf(): void
@@ -82,7 +96,16 @@ class FinanceDocumentExporterTest extends TestCase
         $response = FinanceDocumentExporter::voucher($voucher);
 
         $this->assertSame(200, $response->getStatusCode());
-        $this->assertStringStartsWith('%PDF', (string) $response->getContent());
+        $this->assertStringStartsWith('%PDF', $this->streamedContent($response));
+    }
+
+    private function streamedContent(StreamedResponse $response): string
+    {
+        ob_start();
+        $response->sendContent();
+        $content = ob_get_clean();
+
+        return is_string($content) ? $content : '';
     }
 
     private function invoice(): Invoice

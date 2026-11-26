@@ -44,7 +44,7 @@ class CustomerStatementExporterTest extends TestCase
 
         $this->assertSame(200, $pdf->getStatusCode());
         $this->assertStringContainsString('application/pdf', (string) $pdf->headers->get('content-type'));
-        $this->assertStringStartsWith('%PDF', (string) $pdf->getContent());
+        $this->assertStringStartsWith('%PDF', $this->streamedContent($pdf));
 
         $xlsx = CustomerStatementExporter::xlsx($statement);
 
@@ -73,7 +73,7 @@ class CustomerStatementExporterTest extends TestCase
 
         $pdf = CustomerStatementExporter::ageingPdf($rows, now());
         $this->assertSame(200, $pdf->getStatusCode());
-        $this->assertStringStartsWith('%PDF', (string) $pdf->getContent());
+        $this->assertStringStartsWith('%PDF', $this->streamedContent($pdf));
 
         $xlsx = CustomerStatementExporter::ageingXlsx($rows, now());
         $this->assertSame(200, $xlsx->getStatusCode());

@@ -13,6 +13,7 @@ use App\Services\PayrollService;
 use Database\Seeders\FinanceChartOfAccountsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Tests\TestCase;
 
 class PayrollProcessingTest extends TestCase
@@ -126,8 +127,19 @@ class PayrollProcessingTest extends TestCase
         $payslip = PayrollDocumentExporter::payslip($run->items()->firstOrFail());
         $summary = PayrollDocumentExporter::payrollSummary($run);
 
-        $this->assertStringStartsWith('%PDF', (string) $payslip->getContent());
-        $this->assertStringStartsWith('%PDF', (string) $summary->getContent());
+        $this->assertInstanceOf(StreamedResponse::class, $payslip);
+        $this->assertInstanceOf(StreamedResponse::class, $summary);
+        $this->assertStringStartsWith('%PDF', $this->streamedContent($payslip));
+        $this->assertStringStartsWith('%PDF', $this->streamedContent($summary));
+    }
+
+    private function streamedContent(StreamedResponse $response): string
+    {
+        ob_start();
+        $response->sendContent();
+        $content = ob_get_clean();
+
+        return is_string($content) ? $content : '';
     }
 
     public function test_a_draft_payroll_cannot_be_approved(): void

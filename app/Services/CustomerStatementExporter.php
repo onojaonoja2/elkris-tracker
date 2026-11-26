@@ -2,9 +2,9 @@
 
 namespace App\Services;
 
+use App\Support\PdfDownload;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\CarbonInterface;
-use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use OpenSpout\Common\Entity\Row;
@@ -16,15 +16,19 @@ class CustomerStatementExporter
     /**
      * @param  array<string, mixed>  $statement
      */
-    public static function pdf(array $statement): Response
+    public static function pdf(array $statement): StreamedResponse
     {
         $customer = $statement['customer'];
         $from = $statement['from'];
         $to = $statement['to'];
 
-        return Pdf::loadView('pdf.customer-statement', $statement)
-            ->setPaper('a4')
-            ->download("customer-statement-{$customer->id}-{$from->format('Ymd')}-{$to->format('Ymd')}.pdf");
+        $pdf = Pdf::loadView('pdf.customer-statement', $statement)
+            ->setPaper('a4');
+
+        return PdfDownload::stream(
+            $pdf,
+            "customer-statement-{$customer->id}-{$from->format('Ymd')}-{$to->format('Ymd')}.pdf",
+        );
     }
 
     /**
@@ -90,16 +94,19 @@ class CustomerStatementExporter
     /**
      * @param  Collection<int, array<string, mixed>>  $rows
      */
-    public static function ageingPdf(Collection $rows, CarbonInterface $asOf): Response
+    public static function ageingPdf(Collection $rows, CarbonInterface $asOf): StreamedResponse
     {
-        return Pdf::loadView('pdf.debtor-ageing', [
+        $pdf = Pdf::loadView('pdf.debtor-ageing', [
             'rows' => $rows,
             'asOf' => Carbon::parse($asOf),
             'totals' => self::ageingTotals($rows),
             'generatedAt' => now(),
-        ])
-            ->setPaper('a4', 'landscape')
-            ->download('debtor-ageing-'.Carbon::parse($asOf)->format('Ymd').'.pdf');
+        ])->setPaper('a4', 'landscape');
+
+        return PdfDownload::stream(
+            $pdf,
+            'debtor-ageing-'.Carbon::parse($asOf)->format('Ymd').'.pdf',
+        );
     }
 
     /**

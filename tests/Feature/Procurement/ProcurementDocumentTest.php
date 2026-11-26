@@ -11,6 +11,7 @@ use App\Services\GoodsReceiptService;
 use App\Services\PurchaseOrderService;
 use Database\Seeders\FinanceChartOfAccountsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Tests\TestCase;
 
 class ProcurementDocumentTest extends TestCase
@@ -46,7 +47,7 @@ class ProcurementDocumentTest extends TestCase
 
         $orderPdf = FinanceDocumentExporter::purchaseOrder($order->fresh(['items']));
         $this->assertSame(200, $orderPdf->getStatusCode());
-        $this->assertStringStartsWith('%PDF', (string) $orderPdf->getContent());
+        $this->assertStringStartsWith('%PDF', $this->streamedContent($orderPdf));
 
         $receipt = GoodsReceiptService::create([
             'purchase_order_id' => $order->id,
@@ -62,6 +63,15 @@ class ProcurementDocumentTest extends TestCase
 
         $receiptPdf = FinanceDocumentExporter::goodsReceiptNote($receipt);
         $this->assertSame(200, $receiptPdf->getStatusCode());
-        $this->assertStringStartsWith('%PDF', (string) $receiptPdf->getContent());
+        $this->assertStringStartsWith('%PDF', $this->streamedContent($receiptPdf));
+    }
+
+    private function streamedContent(StreamedResponse $response): string
+    {
+        ob_start();
+        $response->sendContent();
+        $content = ob_get_clean();
+
+        return is_string($content) ? $content : '';
     }
 }
