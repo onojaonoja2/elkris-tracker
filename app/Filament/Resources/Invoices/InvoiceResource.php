@@ -11,10 +11,14 @@ use App\Filament\Resources\Invoices\Pages\EditInvoice;
 use App\Filament\Resources\Invoices\Pages\ListInvoices;
 use App\Filament\Resources\Invoices\Pages\ViewInvoice;
 use App\Models\Account;
+use App\Models\GoodsReceiptNote;
 use App\Models\Invoice;
 use App\Models\ProductType;
+use App\Models\PurchaseOrder;
+use App\Models\Supplier;
 use App\Services\FinanceDocumentExporter;
 use App\Services\InvoiceService;
+use App\Services\SupplierInvoiceMatchingService;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -76,11 +80,39 @@ class InvoiceResource extends Resource
                 ->preload()
                 ->visible(fn (Get $get): bool => self::typeValue($get('type')) === InvoiceType::Sales->value)
                 ->required(fn (Get $get): bool => self::typeValue($get('type')) === InvoiceType::Sales->value),
-            TextInput::make('vendor_name')
+            Select::make('supplier_id')
                 ->label('Supplier')
+                ->options(fn (): array => Supplier::query()->active()->orderBy('name')->pluck('name', 'id')->all())
+                ->searchable()
                 ->visible(fn (Get $get): bool => self::typeValue($get('type')) === InvoiceType::Purchase->value)
-                ->required(fn (Get $get): bool => self::typeValue($get('type')) === InvoiceType::Purchase->value)
+                ->required(fn (Get $get): bool => self::typeValue($get('type')) === InvoiceType::Purchase->value),
+            TextInput::make('vendor_name')
+                ->label('Supplier Name (legacy / manual)')
+                ->visible(fn (Get $get): bool => self::typeValue($get('type')) === InvoiceType::Purchase->value)
                 ->maxLength(255),
+            TextInput::make('supplier_invoice_number')
+                ->label('Supplier Invoice No.')
+                ->visible(fn (Get $get): bool => self::typeValue($get('type')) === InvoiceType::Purchase->value)
+                ->maxLength(100),
+            Select::make('purchase_order_id')
+                ->label('Purchase Order')
+                ->options(fn (): array => PurchaseOrder::query()
+                    ->orderByDesc('order_date')
+                    ->pluck('number', 'id')
+                    ->all())
+                ->searchable()
+                ->live()
+                ->visible(fn (Get $get): bool => self::typeValue($get('type')) === InvoiceType::Purchase->value),
+            Select::make('goods_receipt_note_id')
+                ->label('Goods Receipt Note')
+                ->options(fn (Get $get): array => GoodsReceiptNote::query()
+                    ->where('status', 'posted')
+                    ->when($get('purchase_order_id'), fn ($query, $orderId) => $query->where('purchase_order_id', $orderId))
+                    ->orderByDesc('received_date')
+                    ->pluck('number', 'id')
+                    ->all())
+                ->searchable()
+                ->visible(fn (Get $get): bool => self::typeValue($get('type')) === InvoiceType::Purchase->value),
             DatePicker::make('invoice_date')
                 ->default(now())
                 ->native(false)
@@ -157,7 +189,13 @@ class InvoiceResource extends Resource
                     TextEntry::make('type')->badge(),
                     TextEntry::make('status')->badge(),
                     TextEntry::make('customer.customer_name')->label('Customer')->placeholder('—'),
-                    TextEntry::make('vendor_name')->label('Supplier')->placeholder('—'),
+                    TextEntry::make('supplier.name')->label('Supplier')->placeholder('—'),
+                    TextEntry::make('vendor_name')->label('Supplier Name (legacy)')->placeholder('—'),
+                    TextEntry::make('supplier_invoice_number')->label('Supplier Invoice No.')->placeholder('—'),
+                    TextEntry::make('purchaseOrder.number')->label('Purchase Order')->placeholder('—'),
+                    TextEntry::make('goodsReceiptNote.number')->label('Goods Receipt')->placeholder('—'),
+                    TextEntry::make('match_status')->label('Matching')->badge(),
+                    TextEntry::make('match_notes')->label('Matching Notes')->columnSpanFull()->placeholder('—'),
                     TextEntry::make('invoice_date')->date('d/m/Y'),
                     TextEntry::make('due_date')->date('d/m/Y')->placeholder('—'),
                     TextEntry::make('total')->money('NGN'),
@@ -196,10 +234,19 @@ class InvoiceResource extends Resource
                     ->placeholder('—')
                     ->searchable()
                     ->toggleable(),
-                TextColumn::make('vendor_name')
+                TextColumn::make('supplier.name')
                     ->label('Supplier')
                     ->placeholder('—')
                     ->searchable()
+                    ->toggleable(),
+                TextColumn::make('vendor_name')
+                    ->label('Supplier Name')
+                    ->placeholder('—')
+                    ->searchable()
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('supplier_invoice_number')
+                    ->label('Supplier Invoice')
+                    ->placeholder('—')
                     ->toggleable(),
                 TextColumn::make('invoice_date')
                     ->date('d/m/Y')
@@ -217,6 +264,11 @@ class InvoiceResource extends Resource
                 TextColumn::make('status')
                     ->badge()
                     ->sortable(),
+                TextColumn::make('match_status')
+                    ->label('Matching')
+                    ->badge()
+                    ->sortable()
+                    ->toggleable(),
             ])
             ->defaultSort('invoice_date', 'desc')
             ->recordActions([
@@ -228,6 +280,21 @@ class InvoiceResource extends Resource
                     ->action(fn (Invoice $record) => FinanceDocumentExporter::invoice($record)),
                 EditAction::make()
                     ->visible(fn (Invoice $record): bool => $record->isDraft()),
+                Action::make('match')
+                    ->label('Match')
+                    ->icon('heroicon-o-link')
+                    ->color('info')
+                    ->visible(fn (Invoice $record): bool => $record->type === InvoiceType::Purchase && $record->purchase_order_id !== null)
+                    ->requiresConfirmation()
+                    ->action(function (Invoice $record): void {
+                        $status = SupplierInvoiceMatchingService::match($record, auth()->user());
+
+                        Notification::make()
+                            ->{$status->value === 'matched' ? 'success' : 'warning'}()
+                            ->title('Matching '.$status->getLabel())
+                            ->body($record->fresh()->match_notes)
+                            ->send();
+                    }),
                 Action::make('post')
                     ->label('Post')
                     ->icon('heroicon-o-check-circle')

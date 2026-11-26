@@ -23,6 +23,7 @@ class FinanceChartOfAccountsSeeder extends Seeder
             ['1500', 'Fixed Assets', AccountType::Asset, false, CashFlowCategory::Investing, 'Property, plant and equipment.'],
             ['1510', 'Accumulated Depreciation', AccountType::Asset, false, CashFlowCategory::Operating, 'Accumulated depreciation on fixed assets.'],
             ['2000', 'Accounts Payable', AccountType::Liability, false, CashFlowCategory::Operating, 'Amounts owed to suppliers.'],
+            ['2050', 'Goods Received Not Invoiced', AccountType::Liability, false, CashFlowCategory::Operating, 'GRN accrual for goods received but not yet invoiced.'],
             ['2100', 'VAT Payable', AccountType::Liability, false, CashFlowCategory::Operating, 'Output VAT due to tax authorities.'],
             ['2200', 'Accruals', AccountType::Liability, false, CashFlowCategory::Operating, 'Accrued expenses.'],
             ['2300', 'Loans Payable', AccountType::Liability, false, CashFlowCategory::Financing, 'Bank and related-party loans.'],

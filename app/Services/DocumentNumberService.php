@@ -12,7 +12,9 @@ class DocumentNumberService
     public static function next(string $documentType, CarbonInterface|string|null $date = null): string
     {
         $date = $date ? Carbon::parse($date) : now();
-        $prefix = config("finance.document_prefixes.{$documentType}", 'DOC');
+        $prefix = config("finance.document_prefixes.{$documentType}")
+            ?? config("procurement.document_prefixes.{$documentType}")
+            ?? 'DOC';
         $year = (int) $date->format('Y');
 
         return DB::transaction(function () use ($documentType, $prefix, $year): string {

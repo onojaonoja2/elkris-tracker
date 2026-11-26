@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Filament\Pages\Concerns\HasDashboardBreakdownModals;
 use App\Filament\Pages\Concerns\HasDashboardDateFilter;
+use App\Filament\Widgets\ProcurementOverviewWidget;
 use App\Filament\Widgets\WarehouseCsrStockWidget;
 use App\Filament\Widgets\WarehouseDamagedReturnsWidget;
 use App\Filament\Widgets\WarehouseDirectSalesWidget;
@@ -85,6 +86,7 @@ class WarehouseManagerDashboard extends BaseDashboard
     {
         return [
             WarehouseManagerStatsWidget::class,
+            ProcurementOverviewWidget::class,
         ];
     }
 

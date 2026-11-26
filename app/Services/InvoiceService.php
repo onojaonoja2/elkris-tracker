@@ -8,6 +8,7 @@ use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\ProductType;
 use App\Models\SalesRecord;
+use App\Models\Supplier;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -43,24 +44,34 @@ class InvoiceService
             ]);
         }
 
-        if ($type === InvoiceType::Purchase && blank($data['vendor_name'] ?? null)) {
+        if ($type === InvoiceType::Purchase && blank($data['supplier_id'] ?? null) && blank($data['vendor_name'] ?? null)) {
             throw ValidationException::withMessages([
-                'vendor_name' => 'Enter the supplier name for a purchase invoice.',
+                'vendor_name' => 'Select a supplier or enter the supplier name for a purchase invoice.',
             ]);
         }
 
         $date = Carbon::parse($data['invoice_date'] ?? now());
 
         return DB::transaction(function () use ($data, $actor, $type, $lines, $date): Invoice {
+            $supplier = $type === InvoiceType::Purchase && filled($data['supplier_id'] ?? null)
+                ? Supplier::query()->find($data['supplier_id'])
+                : null;
+
             $invoice = Invoice::create([
                 'type' => $type,
                 'number' => $data['number'] ?? DocumentNumberService::next(
                     $type === InvoiceType::Sales ? 'sales_invoice' : 'purchase_invoice',
                     $date,
                 ),
+                'supplier_invoice_number' => $data['supplier_invoice_number'] ?? null,
                 'customer_id' => $type === InvoiceType::Sales ? ($data['customer_id'] ?? null) : null,
-                'vendor_name' => $type === InvoiceType::Purchase ? ($data['vendor_name'] ?? null) : null,
+                'supplier_id' => $type === InvoiceType::Purchase ? ($data['supplier_id'] ?? null) : null,
+                'vendor_name' => $type === InvoiceType::Purchase
+                    ? ($supplier?->name ?? $data['vendor_name'] ?? null)
+                    : null,
                 'sales_record_id' => $data['sales_record_id'] ?? null,
+                'purchase_order_id' => $type === InvoiceType::Purchase ? ($data['purchase_order_id'] ?? null) : null,
+                'goods_receipt_note_id' => $type === InvoiceType::Purchase ? ($data['goods_receipt_note_id'] ?? null) : null,
                 'invoice_date' => $date->toDateString(),
                 'due_date' => Carbon::parse($data['due_date'] ?? $date->copy()->addDays(30))->toDateString(),
                 'status' => InvoiceStatus::Draft,
@@ -107,9 +118,17 @@ class InvoiceService
         }
 
         return DB::transaction(function () use ($invoice, $data, $lines): Invoice {
+            $supplier = filled($data['supplier_id'] ?? null)
+                ? Supplier::query()->find($data['supplier_id'])
+                : null;
+
             $invoice->update([
                 'customer_id' => $data['customer_id'] ?? $invoice->customer_id,
-                'vendor_name' => $data['vendor_name'] ?? $invoice->vendor_name,
+                'supplier_id' => $data['supplier_id'] ?? $invoice->supplier_id,
+                'vendor_name' => $supplier?->name ?? $data['vendor_name'] ?? $invoice->vendor_name,
+                'supplier_invoice_number' => $data['supplier_invoice_number'] ?? $invoice->supplier_invoice_number,
+                'purchase_order_id' => $data['purchase_order_id'] ?? $invoice->purchase_order_id,
+                'goods_receipt_note_id' => $data['goods_receipt_note_id'] ?? $invoice->goods_receipt_note_id,
                 'invoice_date' => Carbon::parse($data['invoice_date'] ?? $invoice->invoice_date)->toDateString(),
                 'due_date' => Carbon::parse($data['due_date'] ?? $invoice->due_date)->toDateString(),
                 'notes' => $data['notes'] ?? $invoice->notes,
@@ -129,6 +148,10 @@ class InvoiceService
 
     public static function post(Invoice $invoice, User $actor): Invoice
     {
+        if ($invoice->type === InvoiceType::Purchase && $invoice->purchase_order_id) {
+            SupplierInvoiceMatchingService::assertMatch($invoice, $actor);
+        }
+
         AccountingPostingService::postInvoice($invoice, $actor);
 
         return $invoice->fresh(['lines', 'journalEntry']);

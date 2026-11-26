@@ -23,6 +23,7 @@ use App\Filament\Widgets\ManagerStockLevelsOverviewWidget;
 use App\Filament\Widgets\ManagerStockMovementsWidget;
 use App\Filament\Widgets\OfficeSalesStatsWidget;
 use App\Filament\Widgets\OrderStatsWidget;
+use App\Filament\Widgets\ProcurementOverviewWidget;
 use App\Filament\Widgets\ProductionActivityWidget;
 use App\Filament\Widgets\ProductionOutgoingTransfersWidget;
 use App\Filament\Widgets\ProductionRawMaterialsWidget;
@@ -99,6 +100,7 @@ class ManagerDashboard extends BaseDashboard
             OfficeSalesStatsWidget::class,
             ManagerStatsWidget::class,
             FinanceOverviewWidget::class,
+            ProcurementOverviewWidget::class,
             ProductionActivityWidget::class,
             CreditSalesOutstandingStatsWidget::class,
             OrderStatsWidget::class,

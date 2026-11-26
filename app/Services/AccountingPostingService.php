@@ -8,8 +8,10 @@ use App\Enums\InvoiceType;
 use App\Enums\VoucherStatus;
 use App\Enums\VoucherType;
 use App\Models\CreditNote;
+use App\Models\GoodsReceiptNote;
 use App\Models\Invoice;
 use App\Models\JournalEntry;
+use App\Models\LandedCost;
 use App\Models\PaymentVoucher;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -63,6 +65,90 @@ class AccountingPostingService
 
             return $entry;
         });
+    }
+
+    public static function postGoodsReceipt(GoodsReceiptNote $receipt, User $actor): ?JournalEntry
+    {
+        if ($receipt->journal_entry_id) {
+            return $receipt->journalEntry;
+        }
+
+        $inventory = AccountingService::accountFor('inventory');
+        $grni = AccountingService::accountFor('goods_received_not_invoiced');
+
+        if (! $inventory || ! $grni) {
+            return null;
+        }
+
+        $receipt->loadMissing('items');
+
+        $total = round((float) $receipt->items->sum(
+            fn ($item): float => max(0, (float) $item->quantity_received - (float) $item->quantity_rejected) * (float) $item->unit_cost
+        ), 2);
+
+        if ($total <= 0) {
+            return null;
+        }
+
+        return AccountingService::createEntry([
+            'entry_date' => $receipt->received_date,
+            'description' => "Goods receipt {$receipt->number}",
+            'source_type' => GoodsReceiptNote::class,
+            'source_id' => $receipt->id,
+            'lines' => [
+                [
+                    'account_id' => $inventory->id,
+                    'description' => 'Inventory received',
+                    'debit' => $total,
+                    'credit' => 0,
+                ],
+                [
+                    'account_id' => $grni->id,
+                    'description' => 'Goods received not invoiced',
+                    'debit' => 0,
+                    'credit' => $total,
+                ],
+            ],
+        ], $actor);
+    }
+
+    public static function postLandedCost(LandedCost $landedCost, User $actor): ?JournalEntry
+    {
+        if ($landedCost->journal_entry_id) {
+            return $landedCost->journalEntry;
+        }
+
+        $inventory = AccountingService::accountFor('inventory');
+        $payable = AccountingService::accountFor('accounts_payable');
+
+        if (! $inventory || ! $payable) {
+            return null;
+        }
+
+        if ((float) $landedCost->amount <= 0) {
+            return null;
+        }
+
+        return AccountingService::createEntry([
+            'entry_date' => $landedCost->cost_date,
+            'description' => "Landed cost {$landedCost->number} - {$landedCost->description}",
+            'source_type' => LandedCost::class,
+            'source_id' => $landedCost->id,
+            'lines' => [
+                [
+                    'account_id' => $inventory->id,
+                    'description' => 'Landed cost capitalised to inventory',
+                    'debit' => round((float) $landedCost->amount, 2),
+                    'credit' => 0,
+                ],
+                [
+                    'account_id' => $payable->id,
+                    'description' => 'Landed cost payable',
+                    'debit' => 0,
+                    'credit' => round((float) $landedCost->amount, 2),
+                ],
+            ],
+        ], $actor);
     }
 
     public static function postCreditNote(CreditNote $creditNote, User $actor): JournalEntry
@@ -328,10 +414,12 @@ class AccountingPostingService
     {
         $payable = AccountingService::accountFor('accounts_payable');
         $purchases = AccountingService::accountFor('purchases') ?: AccountingService::accountFor('operating_expenses');
+        $grni = AccountingService::accountFor('goods_received_not_invoiced');
+        $useGrni = $invoice->purchase_order_id !== null || $invoice->goods_receipt_note_id !== null;
 
-        if (! $payable || ! $purchases) {
+        if (! $payable || ! $purchases || ($useGrni && ! $grni)) {
             throw ValidationException::withMessages([
-                'status' => 'The payable and purchase/expense accounts are required.',
+                'status' => 'The payable, purchase/expense and GRN accrual accounts are required.',
             ]);
         }
 
@@ -346,7 +434,7 @@ class AccountingPostingService
             $taxTotal += $tax;
 
             $lines[] = [
-                'account_id' => $line->account_id ?: $purchases->id,
+                'account_id' => $useGrni ? $grni->id : ($line->account_id ?: $purchases->id),
                 'description' => $line->description,
                 'debit' => $amount,
                 'credit' => 0,
@@ -375,8 +463,8 @@ class AccountingPostingService
             'description' => 'Accounts payable',
             'debit' => 0,
             'credit' => round($subtotal + $taxTotal, 2),
-            'party_type' => null,
-            'party_id' => null,
+            'party_type' => $invoice->supplier ? $invoice->supplier::class : null,
+            'party_id' => $invoice->supplier_id,
         ];
 
         return $lines;

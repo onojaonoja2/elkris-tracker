@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\InvoiceStatus;
 use App\Enums\InvoiceType;
+use App\Enums\SupplierInvoiceMatchStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -20,12 +21,20 @@ class Invoice extends Model implements Auditable
     protected $fillable = [
         'type',
         'number',
+        'supplier_invoice_number',
         'customer_id',
+        'supplier_id',
         'vendor_name',
         'sales_record_id',
+        'purchase_order_id',
+        'goods_receipt_note_id',
         'invoice_date',
         'due_date',
         'status',
+        'match_status',
+        'matched_at',
+        'matched_by',
+        'match_notes',
         'subtotal',
         'discount_total',
         'tax_total',
@@ -49,9 +58,11 @@ class Invoice extends Model implements Auditable
         return [
             'type' => InvoiceType::class,
             'status' => InvoiceStatus::class,
+            'match_status' => SupplierInvoiceMatchStatus::class,
             'invoice_date' => 'date',
             'due_date' => 'date',
             'posted_at' => 'datetime',
+            'matched_at' => 'datetime',
             'voided_at' => 'datetime',
             'subtotal' => 'decimal:2',
             'discount_total' => 'decimal:2',
@@ -68,9 +79,29 @@ class Invoice extends Model implements Auditable
         return $this->belongsTo(Customer::class);
     }
 
+    public function supplier(): BelongsTo
+    {
+        return $this->belongsTo(Supplier::class);
+    }
+
     public function salesRecord(): BelongsTo
     {
         return $this->belongsTo(SalesRecord::class);
+    }
+
+    public function purchaseOrder(): BelongsTo
+    {
+        return $this->belongsTo(PurchaseOrder::class);
+    }
+
+    public function goodsReceiptNote(): BelongsTo
+    {
+        return $this->belongsTo(GoodsReceiptNote::class);
+    }
+
+    public function matchedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'matched_by');
     }
 
     public function lines(): HasMany

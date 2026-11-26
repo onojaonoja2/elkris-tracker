@@ -12,14 +12,21 @@ use App\Models\Customer;
 use App\Models\DamagedStockReturn;
 use App\Models\DeliveryRun;
 use App\Models\DeliveryStop;
+use App\Models\GoodsReceiptNote;
 use App\Models\Invoice;
 use App\Models\JournalEntry;
+use App\Models\LandedCost;
 use App\Models\Order;
 use App\Models\PaymentVoucher;
 use App\Models\PriceList;
 use App\Models\PriceListItem;
+use App\Models\PurchaseOrder;
+use App\Models\PurchaseRequisition;
 use App\Models\SalesRecord;
+use App\Models\Shipment;
+use App\Models\StockBatch;
 use App\Models\StockTransfer;
+use App\Models\Supplier;
 use App\Models\WarehouseReturn;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
@@ -49,6 +56,13 @@ class CommercialActivityService
         CreditNote::class => 'Credit Note',
         PaymentVoucher::class => 'Payment Voucher',
         BankStatementLine::class => 'Bank Statement Line',
+        Supplier::class => 'Supplier',
+        PurchaseRequisition::class => 'Purchase Requisition',
+        PurchaseOrder::class => 'Purchase Order',
+        GoodsReceiptNote::class => 'Goods Receipt Note',
+        Shipment::class => 'Shipment',
+        LandedCost::class => 'Landed Cost',
+        StockBatch::class => 'Stock Batch',
     ];
 
     /**
@@ -92,6 +106,7 @@ class CommercialActivityService
             UserRole::Accountant->value => 'Accountant',
             UserRole::GeneralAccountant->value => 'General Accountant',
             UserRole::Supervisor->value => 'Supervisor',
+            UserRole::WarehouseManager->value => 'Warehouse Manager',
         ];
     }
 
