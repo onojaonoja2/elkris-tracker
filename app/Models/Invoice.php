@@ -38,6 +38,8 @@ class Invoice extends Model implements Auditable
         'subtotal',
         'discount_total',
         'tax_total',
+        'wht_rate',
+        'wht_amount',
         'total',
         'amount_paid',
         'amount_credited',
@@ -67,6 +69,8 @@ class Invoice extends Model implements Auditable
             'subtotal' => 'decimal:2',
             'discount_total' => 'decimal:2',
             'tax_total' => 'decimal:2',
+            'wht_rate' => 'decimal:2',
+            'wht_amount' => 'decimal:2',
             'total' => 'decimal:2',
             'amount_paid' => 'decimal:2',
             'amount_credited' => 'decimal:2',
@@ -186,6 +190,10 @@ class Invoice extends Model implements Auditable
         $discountTotal = round((float) $this->lines->sum('discount'), 2);
         $taxTotal = round((float) $this->lines->sum('tax_amount'), 2);
         $total = round($subtotal + $taxTotal, 2);
+        $whtRate = $this->type === InvoiceType::Purchase
+            ? min(100, max(0, (float) $this->wht_rate))
+            : 0.0;
+        $whtAmount = round($subtotal * $whtRate / 100, 2);
         $balance = max(0.0, round($total - (float) $this->amount_paid - (float) $this->amount_credited, 2));
 
         $status = $this->status;
@@ -202,6 +210,8 @@ class Invoice extends Model implements Auditable
             'subtotal' => $subtotal,
             'discount_total' => $discountTotal,
             'tax_total' => $taxTotal,
+            'wht_rate' => $whtRate,
+            'wht_amount' => $whtAmount,
             'total' => $total,
             'balance' => $balance,
             'status' => $status,

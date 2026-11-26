@@ -21,6 +21,7 @@ enum UserRole: string implements HasLabel
     case GeneralAccountant = 'general_accountant';
     case GeneralManager = 'general_manager';
     case ProductionManagement = 'production_management';
+    case Hr = 'hr';
 
     public function getLabel(): string
     {
@@ -40,6 +41,7 @@ enum UserRole: string implements HasLabel
             self::GeneralAccountant => 'General Accountant',
             self::GeneralManager => 'General Manager',
             self::ProductionManagement => 'Production Management',
+            self::Hr => 'HR',
         };
     }
 
@@ -61,6 +63,7 @@ enum UserRole: string implements HasLabel
             self::GeneralAccountant => 'primary',
             self::GeneralManager => 'danger',
             self::ProductionManagement => 'warning',
+            self::Hr => 'info',
         };
     }
 
@@ -110,6 +113,25 @@ enum UserRole: string implements HasLabel
             self::GeneralManager->value,
             self::Admin->value,
         ];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public static function payrollViewers(): array
+    {
+        return [
+            self::Hr->value,
+            ...self::financeViewers(),
+        ];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public static function payrollApprovers(): array
+    {
+        return self::financeViewers();
     }
 
     /**

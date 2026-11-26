@@ -69,4 +69,22 @@ class ReportDataServiceTest extends TestCase
         $this->assertCount(1, $production['rows']);
         $this->assertSame('Inventory Valuation', $inventory['title']);
     }
+
+    public function test_payroll_and_tax_reports_build(): void
+    {
+        $from = now()->startOfMonth();
+        $to = now();
+
+        foreach ([
+            ReportType::PayrollSummary,
+            ReportType::VatReturn,
+            ReportType::WhtSchedule,
+            ReportType::FixedAssetRegister,
+        ] as $type) {
+            $data = ReportDataService::build($type, $from, $to);
+
+            $this->assertSame($type->getLabel(), $data['title']);
+            $this->assertNotEmpty($data['headers']);
+        }
+    }
 }

@@ -37,6 +37,7 @@ class Dashboard extends BaseDashboard
             'warehouse_manager',
             'accountant',
             'production_management',
+            'hr',
         ]);
     }
 
@@ -106,6 +107,10 @@ class Dashboard extends BaseDashboard
 
         if ($role === 'production_management') {
             return redirect()->to(ProductionDashboard::getUrl([], isAbsolute: false, panel: 'admin'));
+        }
+
+        if ($role === 'hr') {
+            return redirect()->to(HrDashboard::getUrl([], isAbsolute: false, panel: 'admin'));
         }
     }
 

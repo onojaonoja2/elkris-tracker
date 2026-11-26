@@ -7,12 +7,14 @@ use App\Enums\InvoiceStatus;
 use App\Enums\InvoiceType;
 use App\Enums\VoucherStatus;
 use App\Enums\VoucherType;
+use App\Models\Account;
 use App\Models\CreditNote;
 use App\Models\GoodsReceiptNote;
 use App\Models\Invoice;
 use App\Models\JournalEntry;
 use App\Models\LandedCost;
 use App\Models\PaymentVoucher;
+use App\Models\PayrollRun;
 use App\Models\ProductionRun;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -109,6 +111,99 @@ class AccountingPostingService
                     'debit' => 0,
                     'credit' => $total,
                 ],
+            ],
+        ], $actor);
+    }
+
+    public static function postPayroll(PayrollRun $run, User $actor): JournalEntry
+    {
+        $accounts = [
+            'salaries' => AccountingService::accountFor('salaries_and_wages'),
+            'employer' => AccountingService::accountFor('employer_statutory_expense'),
+            'paye' => AccountingService::accountFor('paye_payable'),
+            'pension' => AccountingService::accountFor('pension_payable'),
+            'nhf' => AccountingService::accountFor('nhf_payable'),
+            'nsitf' => AccountingService::accountFor('nsitf_payable'),
+            'itf' => AccountingService::accountFor('itf_payable'),
+            'net' => AccountingService::accountFor('net_pay_payable'),
+            'other' => AccountingService::accountFor('other_payroll_deductions'),
+        ];
+
+        if (in_array(null, $accounts, true)) {
+            throw ValidationException::withMessages([
+                'status' => 'The payroll ledger accounts are not fully configured.',
+            ]);
+        }
+
+        $gross = round((float) $run->gross_total, 2);
+        $employerCost = round((float) $run->pension_employer_total + (float) $run->nsitf_total + (float) $run->itf_total, 2);
+
+        $lines = [
+            ['account_id' => $accounts['salaries']->id, 'description' => 'Gross salaries', 'debit' => $gross, 'credit' => 0],
+        ];
+
+        if ($employerCost > 0) {
+            $lines[] = ['account_id' => $accounts['employer']->id, 'description' => 'Employer statutory contributions', 'debit' => $employerCost, 'credit' => 0];
+        }
+
+        $credits = [
+            'paye' => (float) $run->paye_total,
+            'pension' => (float) $run->pension_employee_total + (float) $run->pension_employer_total,
+            'nhf' => (float) $run->nhf_total,
+            'nsitf' => (float) $run->nsitf_total,
+            'itf' => (float) $run->itf_total,
+            'net' => (float) $run->net_total,
+            'other' => (float) $run->other_deductions_total,
+        ];
+
+        foreach ($credits as $key => $amount) {
+            if ($amount <= 0) {
+                continue;
+            }
+
+            $lines[] = [
+                'account_id' => $accounts[$key]->id,
+                'description' => match ($key) {
+                    'paye' => 'PAYE payable',
+                    'pension' => 'Pension payable',
+                    'nhf' => 'NHF payable',
+                    'nsitf' => 'NSITF payable',
+                    'itf' => 'ITF payable',
+                    'other' => 'Other payroll deductions',
+                    default => 'Net pay payable',
+                },
+                'debit' => 0,
+                'credit' => round($amount, 2),
+            ];
+        }
+
+        return AccountingService::createEntry([
+            'entry_date' => $run->period_end,
+            'description' => 'Payroll run '.$run->reference,
+            'source_type' => PayrollRun::class,
+            'source_id' => $run->id,
+            'lines' => $lines,
+        ], $actor);
+    }
+
+    public static function postPayrollPayment(PayrollRun $run, Account $bankAccount, User $actor): JournalEntry
+    {
+        $netPayable = AccountingService::accountFor('net_pay_payable');
+
+        if (! $netPayable) {
+            throw ValidationException::withMessages([
+                'status' => 'The net pay payable account is not configured.',
+            ]);
+        }
+
+        return AccountingService::createEntry([
+            'entry_date' => $run->pay_date ?? now()->toDateString(),
+            'description' => 'Payroll payment '.$run->reference,
+            'source_type' => PayrollRun::class,
+            'source_id' => $run->id,
+            'lines' => [
+                ['account_id' => $netPayable->id, 'description' => 'Net pay cleared', 'debit' => round((float) $run->net_total, 2), 'credit' => 0],
+                ['account_id' => $bankAccount->id, 'description' => 'Payroll bank payment', 'debit' => 0, 'credit' => round((float) $run->net_total, 2)],
             ],
         ], $actor);
     }
@@ -401,11 +496,15 @@ class AccountingPostingService
                     ]);
                 }
 
+                $amount = round((float) $voucher->amount, 2);
+                $whtAmount = round(min($amount, (float) $voucher->wht_amount), 2);
+                $cashPaid = round($amount - $whtAmount, 2);
+
                 $lines = [
                     [
                         'account_id' => $payable->id,
                         'description' => $voucher->party_name ?? 'Payment',
-                        'debit' => round((float) $voucher->amount, 2),
+                        'debit' => $amount,
                         'credit' => 0,
                         'party_type' => $voucher->party_type,
                         'party_id' => $voucher->party_id,
@@ -414,9 +513,26 @@ class AccountingPostingService
                         'account_id' => $bank->id,
                         'description' => $voucher->party_name ?? 'Payment',
                         'debit' => 0,
-                        'credit' => round((float) $voucher->amount, 2),
+                        'credit' => $cashPaid,
                     ],
                 ];
+
+                if ($whtAmount > 0) {
+                    $whtPayable = AccountingService::accountFor('wht_payable');
+
+                    if (! $whtPayable) {
+                        throw ValidationException::withMessages([
+                            'status' => 'A withholding tax payable account is required for WHT payments.',
+                        ]);
+                    }
+
+                    $lines[] = [
+                        'account_id' => $whtPayable->id,
+                        'description' => 'Withholding tax withheld',
+                        'debit' => 0,
+                        'credit' => $whtAmount,
+                    ];
+                }
             }
 
             $entry = AccountingService::createEntry([

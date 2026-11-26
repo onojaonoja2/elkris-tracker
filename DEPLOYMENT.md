@@ -1,5 +1,7 @@
 # Elkris Foods DFAS - Deployment Guide
 
+> For the Sprint 12-14 go-live checklist, opening-balance import, security review, performance checks, and UAT scenarios, see [`docs/production-runbook.md`](docs/production-runbook.md).
+
 ## Overview
 Deploying the new Laravel/Filament application to VPS at `/www/wwwroot/dfasdemo.elkrisfoods.com`
 

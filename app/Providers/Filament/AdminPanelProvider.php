@@ -12,6 +12,7 @@ use App\Filament\Pages\Dashboard;
 use App\Filament\Pages\FieldAgentDashboard;
 use App\Filament\Pages\GeneralAccountantDashboard;
 use App\Filament\Pages\GeneralManagerDashboard;
+use App\Filament\Pages\HrDashboard;
 use App\Filament\Pages\LeadDashboard;
 use App\Filament\Pages\ManagerDashboard;
 use App\Filament\Pages\OrderSettings;
@@ -75,6 +76,7 @@ class AdminPanelProvider extends PanelProvider
                 AccountantDashboard::class,
                 GeneralAccountantDashboard::class,
                 GeneralManagerDashboard::class,
+                HrDashboard::class,
                 ProductionDashboard::class,
                 SystemMaintenance::class,
                 OrderSettings::class,

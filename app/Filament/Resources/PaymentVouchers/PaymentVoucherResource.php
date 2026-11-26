@@ -81,10 +81,26 @@ class PaymentVoucherResource extends Resource
                 ->visible(fn (Get $get): bool => self::typeValue($get('type')) === VoucherType::Payment->value)
                 ->required(fn (Get $get): bool => self::typeValue($get('type')) === VoucherType::Payment->value),
             TextInput::make('amount')
+                ->label('Gross Amount')
                 ->numeric()
                 ->prefix('₦')
                 ->minValue(0.01)
                 ->required(),
+            TextInput::make('wht_base')
+                ->label('WHT Base (excl. VAT)')
+                ->numeric()
+                ->prefix('₦')
+                ->minValue(0)
+                ->helperText('Leave blank to use the gross amount.')
+                ->visible(fn (Get $get): bool => self::typeValue($get('type')) === VoucherType::Payment->value),
+            TextInput::make('wht_rate')
+                ->label('WHT Rate (%)')
+                ->numeric()
+                ->default(0)
+                ->minValue(0)
+                ->maxValue(100)
+                ->helperText('Deducted from the WHT base and posted to WHT payable.')
+                ->visible(fn (Get $get): bool => self::typeValue($get('type')) === VoucherType::Payment->value),
             Select::make('bank_account_id')
                 ->label('Bank / Cash Account')
                 ->options(fn (): array => Account::query()
@@ -143,8 +159,10 @@ class PaymentVoucherResource extends Resource
                     TextEntry::make('status')->badge(),
                     TextEntry::make('voucher_date')->date('d/m/Y'),
                     TextEntry::make('party_name')->label('Party')->placeholder('—'),
-                    TextEntry::make('amount')->money('NGN'),
-                    TextEntry::make('payment_method')->placeholder('—'),
+                    TextEntry::make('amount')->label('Gross Amount')->money('NGN'),
+                    TextEntry::make('wht_base')->label('WHT Base')->money('NGN')->placeholder('-'),
+                    TextEntry::make('wht_amount')->label('WHT Withheld')->money('NGN'),
+                    TextEntry::make('payment_method')->placeholder('-'),
                     TextEntry::make('reference')->placeholder('—'),
                     TextEntry::make('bankAccount.name')->label('Bank Account')->placeholder('—'),
                     TextEntry::make('notes')->columnSpanFull()->placeholder('—'),
@@ -168,8 +186,9 @@ class PaymentVoucherResource extends Resource
                 TextColumn::make('type')->badge()->sortable(),
                 TextColumn::make('voucher_date')->date('d/m/Y')->sortable(),
                 TextColumn::make('party_name')->label('Party')->placeholder('—')->searchable(),
-                TextColumn::make('amount')->money('NGN')->sortable(),
-                TextColumn::make('bankAccount.name')->label('Bank Account')->placeholder('—')->toggleable(),
+                TextColumn::make('amount')->label('Gross Amount')->money('NGN')->sortable(),
+                TextColumn::make('wht_amount')->label('WHT')->money('NGN')->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('bankAccount.name')->label('Bank Account')->placeholder('-')->toggleable(),
                 TextColumn::make('status')->badge()->sortable(),
             ])
             ->defaultSort('voucher_date', 'desc')

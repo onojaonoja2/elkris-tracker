@@ -75,6 +75,7 @@ class InvoiceService
                 'invoice_date' => $date->toDateString(),
                 'due_date' => Carbon::parse($data['due_date'] ?? $date->copy()->addDays(30))->toDateString(),
                 'status' => InvoiceStatus::Draft,
+                'wht_rate' => $type === InvoiceType::Purchase ? max(0, min(100, (float) ($data['wht_rate'] ?? 0))) : 0,
                 'currency' => $data['currency'] ?? 'NGN',
                 'notes' => $data['notes'] ?? null,
                 'created_by' => $actor->id,
@@ -131,6 +132,7 @@ class InvoiceService
                 'goods_receipt_note_id' => $data['goods_receipt_note_id'] ?? $invoice->goods_receipt_note_id,
                 'invoice_date' => Carbon::parse($data['invoice_date'] ?? $invoice->invoice_date)->toDateString(),
                 'due_date' => Carbon::parse($data['due_date'] ?? $invoice->due_date)->toDateString(),
+                'wht_rate' => $invoice->type === InvoiceType::Purchase ? max(0, min(100, (float) ($data['wht_rate'] ?? $invoice->wht_rate ?? 0))) : 0,
                 'notes' => $data['notes'] ?? $invoice->notes,
             ]);
 

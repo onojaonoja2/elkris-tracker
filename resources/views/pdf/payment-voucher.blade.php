@@ -44,9 +44,19 @@
             <td>{{ $voucher->reference ?? '—' }}</td>
         </tr>
         <tr>
-            <td>Amount</td>
+            <td>Gross Amount</td>
             <td colspan="3" class="amount">&#8358;{{ number_format((float) $voucher->amount, 2) }}</td>
         </tr>
+        @if ((float) $voucher->wht_amount > 0)
+            <tr>
+                <td>WHT Withheld ({{ number_format((float) $voucher->wht_rate, 2) }}%)</td>
+                <td colspan="3">&#8358;{{ number_format((float) $voucher->wht_amount, 2) }}</td>
+            </tr>
+            <tr>
+                <td>Net Cash Paid</td>
+                <td colspan="3"><strong>&#8358;{{ number_format((float) $voucher->amount - (float) $voucher->wht_amount, 2) }}</strong></td>
+            </tr>
+        @endif
     </table>
 
     @if ($voucher->allocations->isNotEmpty())

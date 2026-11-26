@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\ReportFrequency;
 use App\Enums\ReportType;
 use App\Models\DeliveryRun;
+use App\Models\FixedAsset;
 use App\Models\ProductionRun;
 use App\Models\PurchaseOrder;
 use App\Models\SalesRecord;
@@ -28,7 +29,122 @@ class ReportDataService
             ReportType::OpenPurchaseOrders => self::openPurchaseOrders(),
             ReportType::DeliveryPerformance => self::deliveryPerformance($from, $to),
             ReportType::ProductionVariance => self::productionVariance($from, $to),
+            ReportType::PayrollSummary => self::payrollSummary($from, $to),
+            ReportType::VatReturn => self::vatReturn($from, $to),
+            ReportType::WhtSchedule => self::whtSchedule($from, $to),
+            ReportType::FixedAssetRegister => self::fixedAssetRegister(),
         };
+    }
+
+    /**
+     * @return array{title: string, headers: array<int, string>, rows: array<int, array<int, mixed>>}
+     */
+    private static function fixedAssetRegister(): array
+    {
+        $assets = FixedAsset::query()
+            ->with('custodian')
+            ->orderBy('code')
+            ->get();
+
+        return [
+            'title' => 'Fixed Asset Register',
+            'headers' => ['Code', 'Asset', 'Category', 'Acquisition Date', 'Cost', 'Accumulated Depreciation', 'Net Book Value', 'Status', 'Custodian', 'Location'],
+            'rows' => $assets->map(fn (FixedAsset $asset): array => [
+                $asset->code,
+                $asset->name,
+                $asset->category,
+                $asset->acquisition_date?->format('d/m/Y'),
+                (float) $asset->cost,
+                (float) $asset->accumulated_depreciation,
+                $asset->netBookValue(),
+                $asset->status->getLabel(),
+                $asset->custodian?->name,
+                $asset->location,
+            ])->all(),
+        ];
+    }
+
+    /**
+     * @return array{title: string, headers: array<int, string>, rows: array<int, array<int, mixed>>}
+     */
+    private static function payrollSummary(CarbonInterface $from, CarbonInterface $to): array
+    {
+        $summary = TaxStatutoryService::payrollSummary($from, $to);
+
+        $rows = $summary['runs']->map(fn ($run): array => [
+            $run->reference,
+            $run->period_start?->format('d/m/Y'),
+            $run->period_end?->format('d/m/Y'),
+            $run->status->getLabel(),
+            (float) $run->gross_total,
+            (float) $run->paye_total,
+            (float) $run->pension_employee_total + (float) $run->pension_employer_total,
+            (float) $run->nhf_total,
+            (float) $run->nsitf_total,
+            (float) $run->itf_total,
+            (float) $run->net_total,
+        ])->all();
+
+        return [
+            'title' => 'Payroll Summary',
+            'headers' => ['Run', 'Period Start', 'Period End', 'Status', 'Gross', 'PAYE', 'Pension', 'NHF', 'NSITF', 'ITF', 'Net Pay'],
+            'rows' => $rows,
+        ];
+    }
+
+    /**
+     * @return array{title: string, headers: array<int, string>, rows: array<int, array<int, mixed>>}
+     */
+    private static function vatReturn(CarbonInterface $from, CarbonInterface $to): array
+    {
+        $summary = TaxStatutoryService::vatSummary($from, $to);
+        $rows = [
+            ['Output VAT', '', '', '', '', $summary['output_vat']],
+            ['Input VAT', '', '', '', '', $summary['input_vat']],
+            ['Net VAT Payable', '', '', '', '', $summary['net_vat']],
+        ];
+
+        foreach ($summary['sales'] as $invoice) {
+            $rows[] = ['Sales', $invoice->number, $invoice->customer?->customer_name ?? $invoice->vendor_name, $invoice->invoice_date?->format('d/m/Y'), (float) $invoice->tax_total, (float) $invoice->total];
+        }
+
+        foreach ($summary['purchases'] as $invoice) {
+            $rows[] = ['Purchase', $invoice->number, $invoice->supplier?->name ?? $invoice->vendor_name, $invoice->invoice_date?->format('d/m/Y'), (float) $invoice->tax_total, (float) $invoice->total];
+        }
+
+        return [
+            'title' => 'VAT Return',
+            'headers' => ['Type', 'Invoice', 'Party', 'Date', 'VAT', 'Total'],
+            'rows' => $rows,
+        ];
+    }
+
+    /**
+     * @return array{title: string, headers: array<int, string>, rows: array<int, array<int, mixed>>}
+     */
+    private static function whtSchedule(CarbonInterface $from, CarbonInterface $to): array
+    {
+        $summary = TaxStatutoryService::whtSummary($from, $to);
+        $rows = [
+            ['Expected WHT', '', '', '', '', '', $summary['expected_wht']],
+            ['Withheld WHT', '', '', '', '', '', $summary['withheld_wht']],
+            ['Remitted WHT', '', '', '', '', '', $summary['remitted_wht']],
+            ['Outstanding WHT', '', '', '', '', '', $summary['outstanding_wht']],
+        ];
+
+        foreach ($summary['purchase_invoices'] as $invoice) {
+            $rows[] = ['Purchase Invoice', $invoice->number, $invoice->supplier?->name ?? $invoice->vendor_name, $invoice->invoice_date?->format('d/m/Y'), (float) $invoice->subtotal, (float) $invoice->wht_rate, (float) $invoice->wht_amount];
+        }
+
+        foreach ($summary['vouchers'] as $voucher) {
+            $rows[] = ['Payment Voucher', $voucher->number, $voucher->party_name, $voucher->voucher_date?->format('d/m/Y'), (float) $voucher->amount, (float) $voucher->wht_rate, (float) $voucher->wht_amount];
+        }
+
+        return [
+            'title' => 'WHT Schedule',
+            'headers' => ['Type', 'Reference', 'Party', 'Date', 'Base', 'Rate', 'WHT'],
+            'rows' => $rows,
+        ];
     }
 
     /**

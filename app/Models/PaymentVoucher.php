@@ -24,6 +24,9 @@ class PaymentVoucher extends Model implements Auditable
         'party_id',
         'party_name',
         'amount',
+        'wht_rate',
+        'wht_base',
+        'wht_amount',
         'payment_method',
         'reference',
         'bank_account_id',
@@ -44,6 +47,9 @@ class PaymentVoucher extends Model implements Auditable
             'voucher_date' => 'date',
             'posted_at' => 'datetime',
             'amount' => 'decimal:2',
+            'wht_rate' => 'decimal:2',
+            'wht_base' => 'decimal:2',
+            'wht_amount' => 'decimal:2',
         ];
     }
 

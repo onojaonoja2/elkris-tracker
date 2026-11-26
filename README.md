@@ -64,6 +64,7 @@ php artisan test --filter=TestName
 - **Sales Rep**: Personal stats, pending assignments, follow-ups
 - **Manager**: Team analytics, conversion tracking, agent portfolios
 - **Supervisor**: Stock management, trial order metrics
+- **HR**: Employee records and payroll preparation; Finance approves and pays
 - **Admin**: Full system access via User resource
 
 ## License

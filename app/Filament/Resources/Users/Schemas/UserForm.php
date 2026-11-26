@@ -190,6 +190,7 @@ class UserForm
             'warehouse_manager' => 'Warehouse Manager',
             'accountant' => 'Accountant',
             'production_management' => 'Production Management',
+            'hr' => 'HR',
         ];
     }
 }

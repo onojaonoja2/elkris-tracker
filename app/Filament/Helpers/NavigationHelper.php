@@ -22,6 +22,7 @@ class NavigationHelper
             'general_accountant' => '/admin/general-accountant-dashboard',
             'general_manager' => '/admin/general-manager-dashboard',
             'production_management' => '/admin/production-dashboard',
+            'hr' => '/admin/hr-dashboard',
             'admin', 'manager' => '/admin/manager-dashboard',
             default => '/admin',
         };
@@ -49,6 +50,7 @@ class NavigationHelper
             'general_accountant' => 'General Accountant Dashboard',
             'general_manager' => 'General Manager Dashboard',
             'production_management' => 'Production Dashboard',
+            'hr' => 'HR Dashboard',
             default => 'Dashboard',
         };
     }

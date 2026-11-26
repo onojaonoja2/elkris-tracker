@@ -130,4 +130,11 @@ class UserFactory extends Factory
             'role' => UserRole::GeneralManager->value,
         ]);
     }
+
+    public function hr(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => UserRole::Hr->value,
+        ]);
+    }
 }

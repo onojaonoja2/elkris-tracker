@@ -55,6 +55,21 @@
                 <p class="mt-1 text-2xl font-bold {{ $summary['production_variance'] > 0 ? 'text-danger-600' : 'text-success-600' }}">₦{{ number_format($summary['production_variance'], 2) }}</p>
                 <p class="text-xs text-gray-500">Actual vs standard cost</p>
             </button>
+            <button type="button" wire:click="setTab('payroll')" class="rounded-xl border border-gray-200 bg-white p-5 text-left shadow-sm transition hover:border-primary-300">
+                <p class="text-sm text-gray-500">Payroll Cost</p>
+                <p class="mt-1 text-2xl font-bold text-gray-900">₦{{ number_format($summary['payroll_cost'], 2) }}</p>
+                <p class="text-xs text-gray-500">Approved payroll in period</p>
+            </button>
+            <button type="button" wire:click="setTab('payroll')" class="rounded-xl border border-gray-200 bg-white p-5 text-left shadow-sm transition hover:border-primary-300">
+                <p class="text-sm text-gray-500">Statutory Outstanding</p>
+                <p class="mt-1 text-2xl font-bold text-warning-600">₦{{ number_format($summary['statutory_outstanding'], 2) }}</p>
+                <p class="text-xs text-gray-500">PAYE, pension, NHF, NSITF, ITF, WHT</p>
+            </button>
+            <button type="button" wire:click="setTab('assets')" class="rounded-xl border border-gray-200 bg-white p-5 text-left shadow-sm transition hover:border-primary-300">
+                <p class="text-sm text-gray-500">Fixed Asset NBV</p>
+                <p class="mt-1 text-2xl font-bold text-gray-900">₦{{ number_format($summary['fixed_asset_value'], 2) }}</p>
+                <p class="text-xs text-gray-500">Non-disposed assets</p>
+            </button>
         </div>
 
         <div class="flex flex-wrap gap-2">
@@ -67,6 +82,8 @@
                 'inventory' => 'Inventory',
                 'logistics' => 'Logistics',
                 'production' => 'Production',
+                'payroll' => 'Payroll',
+                'assets' => 'Fixed Assets',
             ] as $key => $label)
                 <button type="button" wire:click="setTab('{{ $key }}')" class="rounded-lg px-4 py-2 text-sm font-semibold {{ $tab === $key ? 'bg-primary-600 text-white' : 'bg-gray-100 text-gray-700' }}">{{ $label }}</button>
             @endforeach
@@ -208,6 +225,54 @@
                                 <td class="px-4 py-3 text-right">{{ $run->stops->filter(fn ($stop) => $stop->isDelivered())->count() }}</td>
                             </tr>
                         @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+
+        @if ($tab === 'payroll')
+            <div class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+                <table class="w-full text-left text-sm">
+                    <thead class="bg-gray-50 text-xs uppercase tracking-wide text-gray-500"><tr><th class="px-4 py-3">Run</th><th class="px-4 py-3">Period</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Employees</th><th class="px-4 py-3 text-right">Gross</th><th class="px-4 py-3 text-right">PAYE</th><th class="px-4 py-3 text-right">Statutory</th><th class="px-4 py-3 text-right">Net Pay</th></tr></thead>
+                    <tbody class="divide-y divide-gray-100">
+                        @forelse ($this->payrollRuns() as $run)
+                            <tr>
+                                <td class="px-4 py-3 font-medium">{{ $run->reference }}</td>
+                                <td class="px-4 py-3 text-gray-600">{{ $run->period_start?->format('d/m/Y') }} - {{ $run->period_end?->format('d/m/Y') }}</td>
+                                <td class="px-4 py-3">{{ $run->status->getLabel() }}</td>
+                                <td class="px-4 py-3 text-right">{{ $run->items_count }}</td>
+                                <td class="px-4 py-3 text-right">₦{{ number_format((float) $run->gross_total, 2) }}</td>
+                                <td class="px-4 py-3 text-right">₦{{ number_format((float) $run->paye_total, 2) }}</td>
+                                <td class="px-4 py-3 text-right">₦{{ number_format((float) $run->pension_employee_total + (float) $run->pension_employer_total + (float) $run->nhf_total + (float) $run->nsitf_total + (float) $run->itf_total, 2) }}</td>
+                                <td class="px-4 py-3 text-right font-semibold">₦{{ number_format((float) $run->net_total, 2) }}</td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="8" class="px-4 py-10 text-center text-gray-500">No payroll runs in this period.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        @endif
+
+        @if ($tab === 'assets')
+            <div class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+                <table class="w-full text-left text-sm">
+                    <thead class="bg-gray-50 text-xs uppercase tracking-wide text-gray-500"><tr><th class="px-4 py-3">Code</th><th class="px-4 py-3">Asset</th><th class="px-4 py-3">Category</th><th class="px-4 py-3 text-right">Cost</th><th class="px-4 py-3 text-right">Accumulated</th><th class="px-4 py-3 text-right">NBV</th><th class="px-4 py-3">Status</th><th class="px-4 py-3">Custodian</th></tr></thead>
+                    <tbody class="divide-y divide-gray-100">
+                        @forelse ($this->fixedAssets() as $asset)
+                            <tr>
+                                <td class="px-4 py-3 font-medium">{{ $asset->code }}</td>
+                                <td class="px-4 py-3 text-gray-700">{{ $asset->name }}</td>
+                                <td class="px-4 py-3 text-gray-600">{{ $asset->category ?? '—' }}</td>
+                                <td class="px-4 py-3 text-right">₦{{ number_format((float) $asset->cost, 2) }}</td>
+                                <td class="px-4 py-3 text-right">₦{{ number_format((float) $asset->accumulated_depreciation, 2) }}</td>
+                                <td class="px-4 py-3 text-right font-semibold">₦{{ number_format($asset->netBookValue(), 2) }}</td>
+                                <td class="px-4 py-3">{{ $asset->status->getLabel() }}</td>
+                                <td class="px-4 py-3 text-gray-700">{{ $asset->custodian?->name ?? '—' }}</td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="8" class="px-4 py-10 text-center text-gray-500">No fixed assets registered.</td></tr>
+                        @endforelse
                     </tbody>
                 </table>
             </div>

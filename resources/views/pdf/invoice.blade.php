@@ -81,6 +81,12 @@
                 <td colspan="5" class="right">Tax</td>
                 <td class="right">&#8358;{{ number_format((float) $invoice->tax_total, 2) }}</td>
             </tr>
+            @if ((float) $invoice->wht_amount > 0)
+                <tr>
+                    <td colspan="5" class="right">Withholding Tax ({{ number_format((float) $invoice->wht_rate, 2) }}%, deducted at payment)</td>
+                    <td class="right">&#8358;{{ number_format((float) $invoice->wht_amount, 2) }}</td>
+                </tr>
+            @endif
             <tr class="total-row">
                 <td colspan="5" class="right">Total</td>
                 <td class="right">&#8358;{{ number_format((float) $invoice->total, 2) }}</td>

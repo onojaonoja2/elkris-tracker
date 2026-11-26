@@ -52,7 +52,7 @@ class UserResource extends Resource
         }
 
         if ($user->hasRole('general_manager')) {
-            return $query->whereIn('role', ['admin', 'supervisor', 'lead', 'rep', 'community_sales_representative', 'open_market', 'retail_market', 'sales', 'manager', 'accountant', 'warehouse_manager']);
+            return $query->whereIn('role', ['admin', 'supervisor', 'lead', 'rep', 'community_sales_representative', 'open_market', 'retail_market', 'sales', 'manager', 'accountant', 'warehouse_manager', 'hr']);
         }
 
         if ($user->hasRole('lead')) {

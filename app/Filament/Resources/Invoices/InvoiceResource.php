@@ -121,6 +121,14 @@ class InvoiceResource extends Resource
             DatePicker::make('due_date')
                 ->native(false)
                 ->displayFormat('d/m/Y'),
+            TextInput::make('wht_rate')
+                ->label('WHT Rate (%)')
+                ->numeric()
+                ->default(0)
+                ->minValue(0)
+                ->maxValue(100)
+                ->helperText('Withholding tax deducted when this purchase invoice is paid.')
+                ->visible(fn (Get $get): bool => self::typeValue($get('type')) === InvoiceType::Purchase->value),
             Textarea::make('notes')
                 ->rows(2)
                 ->columnSpanFull(),
@@ -198,6 +206,8 @@ class InvoiceResource extends Resource
                     TextEntry::make('match_notes')->label('Matching Notes')->columnSpanFull()->placeholder('—'),
                     TextEntry::make('invoice_date')->date('d/m/Y'),
                     TextEntry::make('due_date')->date('d/m/Y')->placeholder('—'),
+                    TextEntry::make('wht_rate')->label('WHT Rate (%)')->placeholder('-'),
+                    TextEntry::make('wht_amount')->label('WHT')->money('NGN'),
                     TextEntry::make('total')->money('NGN'),
                     TextEntry::make('amount_paid')->money('NGN'),
                     TextEntry::make('amount_credited')->money('NGN'),
@@ -255,6 +265,10 @@ class InvoiceResource extends Resource
                     ->date('d/m/Y')
                     ->placeholder('—')
                     ->toggleable(),
+                TextColumn::make('wht_amount')
+                    ->label('WHT')
+                    ->money('NGN')
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('total')
                     ->money('NGN')
                     ->sortable(),

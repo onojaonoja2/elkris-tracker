@@ -37,6 +37,7 @@ trait HasRoleBasedNavigationGroup
             'general_accountant' => 'General Accountant',
             'warehouse_manager' => 'Warehouse',
             'production_management' => 'Production',
+            'hr' => 'HR',
         ];
     }
 

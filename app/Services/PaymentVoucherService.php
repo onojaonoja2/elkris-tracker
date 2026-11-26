@@ -39,8 +39,21 @@ class PaymentVoucherService
         }
 
         $date = Carbon::parse($data['voucher_date'] ?? now());
+        $whtRate = $type === VoucherType::Payment
+            ? max(0, min(100, (float) ($data['wht_rate'] ?? 0)))
+            : 0.0;
+        $whtBase = $type === VoucherType::Payment
+            ? max(0, round((float) ($data['wht_base'] ?? $amount), 2))
+            : 0.0;
+        $whtAmount = round(min($amount, $whtBase) * $whtRate / 100, 2);
 
-        return DB::transaction(function () use ($data, $actor, $type, $amount, $date): PaymentVoucher {
+        if ($whtAmount > $amount) {
+            throw ValidationException::withMessages([
+                'wht_rate' => 'Withholding tax cannot exceed the voucher amount.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($data, $actor, $type, $amount, $date, $whtRate, $whtBase, $whtAmount): PaymentVoucher {
             $bankAccountId = $data['bank_account_id'] ?? AccountingService::accountFor('bank')?->id;
 
             if (! $bankAccountId) {
@@ -60,6 +73,9 @@ class PaymentVoucherService
                 'party_id' => $data['party_id'] ?? null,
                 'party_name' => $data['party_name'] ?? null,
                 'amount' => $amount,
+                'wht_rate' => $whtRate,
+                'wht_base' => $whtBase > 0 ? $whtBase : null,
+                'wht_amount' => $whtAmount,
                 'payment_method' => $data['payment_method'] ?? 'bank_transfer',
                 'reference' => $data['reference'] ?? null,
                 'bank_account_id' => $bankAccountId,

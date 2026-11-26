@@ -14,6 +14,10 @@ enum ReportType: string implements HasLabel
     case OpenPurchaseOrders = 'open_purchase_orders';
     case DeliveryPerformance = 'delivery_performance';
     case ProductionVariance = 'production_variance';
+    case PayrollSummary = 'payroll_summary';
+    case VatReturn = 'vat_return';
+    case WhtSchedule = 'wht_schedule';
+    case FixedAssetRegister = 'fixed_asset_register';
 
     public function getLabel(): string
     {
@@ -26,6 +30,10 @@ enum ReportType: string implements HasLabel
             self::OpenPurchaseOrders => 'Open Purchase Orders',
             self::DeliveryPerformance => 'Delivery Performance',
             self::ProductionVariance => 'Production Variance',
+            self::PayrollSummary => 'Payroll Summary',
+            self::VatReturn => 'VAT Return',
+            self::WhtSchedule => 'WHT Schedule',
+            self::FixedAssetRegister => 'Fixed Asset Register',
         };
     }
 

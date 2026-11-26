@@ -2,14 +2,17 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\PayrollRunStatus;
 use App\Enums\ReportFormat;
 use App\Enums\ReportType;
 use App\Filament\Navigation\HasRoleBasedNavigationGroup;
 use App\Filament\Resources\ReportSubscriptions\ReportSubscriptionResource;
 use App\Models\Account;
 use App\Models\DeliveryRun;
+use App\Models\FixedAsset;
 use App\Models\Invoice;
 use App\Models\Order;
+use App\Models\PayrollRun;
 use App\Models\ProductionRun;
 use App\Models\PurchaseOrder;
 use App\Models\SalesRecord;
@@ -17,6 +20,7 @@ use App\Services\AccountingService;
 use App\Services\CommercialActivityService;
 use App\Services\InventoryValuationService;
 use App\Services\ReportExportService;
+use App\Services\TaxStatutoryService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Pages\Page;
@@ -73,7 +77,7 @@ class ExecutiveDashboard extends Page
 
     public function setTab(string $tab): void
     {
-        $this->tab = in_array($tab, ['overview', 'sales', 'orders', 'finance', 'procurement', 'inventory', 'logistics', 'production'], true)
+        $this->tab = in_array($tab, ['overview', 'sales', 'orders', 'finance', 'procurement', 'inventory', 'logistics', 'production', 'payroll', 'assets'], true)
             ? $tab
             : 'overview';
     }
@@ -124,6 +128,19 @@ class ExecutiveDashboard extends Page
             ->whereBetween('production_date', [$period['from']->toDateString(), $period['to']->toDateString()])
             ->sum('variance');
 
+        $payrollCost = (float) PayrollRun::query()
+            ->whereIn('status', [PayrollRunStatus::Approved->value, PayrollRunStatus::Paid->value])
+            ->whereDate('period_start', '<=', $period['to']->toDateString())
+            ->whereDate('period_end', '>=', $period['from']->toDateString())
+            ->sum('gross_total');
+
+        $statutoryOutstanding = array_sum(TaxStatutoryService::outstandingStatutoryBalances());
+
+        $fixedAssetValue = (float) FixedAsset::query()
+            ->where('status', '!=', 'disposed')
+            ->selectRaw('COALESCE(SUM(cost - accumulated_depreciation), 0) as value')
+            ->value('value');
+
         return [
             'sales_revenue' => round($salesRevenue, 2),
             'net_profit' => round((float) $profit['net_profit'], 2),
@@ -134,6 +151,9 @@ class ExecutiveDashboard extends Page
             'open_order_count' => (clone $openOrders)->count(),
             'open_order_value' => round((float) (clone $openOrders)->sum('total'), 2),
             'production_variance' => round($productionVariance, 2),
+            'payroll_cost' => round($payrollCost, 2),
+            'statutory_outstanding' => round($statutoryOutstanding, 2),
+            'fixed_asset_value' => round($fixedAssetValue, 2),
         ];
     }
 
@@ -226,6 +246,35 @@ class ExecutiveDashboard extends Page
     }
 
     /**
+     * @return Collection<int, PayrollRun>
+     */
+    public function payrollRuns(): Collection
+    {
+        $period = $this->period();
+
+        return PayrollRun::query()
+            ->whereDate('period_start', '<=', $period['to']->toDateString())
+            ->whereDate('period_end', '>=', $period['from']->toDateString())
+            ->withCount('items')
+            ->latest('period_end')
+            ->limit(50)
+            ->get();
+    }
+
+    /**
+     * @return Collection<int, FixedAsset>
+     */
+    public function fixedAssets(): Collection
+    {
+        return FixedAsset::query()
+            ->where('status', '!=', 'disposed')
+            ->with('custodian')
+            ->orderBy('code')
+            ->limit(50)
+            ->get();
+    }
+
+    /**
      * @return Collection<int, Audit>
      */
     public function recentActivity(): Collection
@@ -283,6 +332,8 @@ class ExecutiveDashboard extends Page
             'inventory' => ReportType::InventoryValuation,
             'logistics' => ReportType::DeliveryPerformance,
             'production' => ReportType::ProductionVariance,
+            'payroll' => ReportType::PayrollSummary,
+            'assets' => ReportType::FixedAssetRegister,
             default => null,
         };
     }

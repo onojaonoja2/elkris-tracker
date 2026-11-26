@@ -52,7 +52,7 @@ class ExecutiveDashboardTest extends TestCase
 
         $page = Livewire::test(ExecutiveDashboard::class)->assertOk();
 
-        foreach (['sales', 'orders', 'finance', 'procurement', 'inventory', 'logistics', 'production', 'overview'] as $tab) {
+        foreach (['sales', 'orders', 'finance', 'procurement', 'inventory', 'logistics', 'production', 'payroll', 'assets', 'overview'] as $tab) {
             $page->call('setTab', $tab)->assertSet('tab', $tab);
         }
     }
