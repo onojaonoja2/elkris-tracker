@@ -103,11 +103,21 @@ class RepOrderAssignmentWidget extends TableWidget
                             return;
                         }
 
-                        OrderAssignmentService::assignToCsr(
-                            $record,
-                            $csr,
-                            $data['notes'] ?? null
-                        );
+                        try {
+                            OrderAssignmentService::assignToCsr(
+                                $record,
+                                $csr,
+                                $data['notes'] ?? null
+                            );
+                        } catch (ValidationException $exception) {
+                            Notification::make()
+                                ->title('Order cannot be assigned')
+                                ->body(collect($exception->errors())->flatten()->implode(' '))
+                                ->danger()
+                                ->send();
+
+                            return;
+                        }
 
                         Notification::make()
                             ->title('Order assigned')

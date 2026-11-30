@@ -74,7 +74,7 @@ class SalesRecordResource extends Resource
 
     public static function canDeleteRecord(SalesRecord $record): bool
     {
-        return ! $record->isLocked() && self::canDeleteAny();
+        return self::canDeleteAny();
     }
 
     public static function getEloquentQuery(): Builder

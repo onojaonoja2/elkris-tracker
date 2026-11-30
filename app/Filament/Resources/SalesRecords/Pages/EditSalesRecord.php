@@ -6,10 +6,14 @@ use App\Filament\Resources\SalesRecords\SalesRecordResource;
 use App\Models\ProductType;
 use App\Services\CustomerResolver;
 use App\Services\PriceResolver;
+use App\Services\SalesRecordDeletionService;
 use App\Support\ProductLinePricing;
-use Filament\Actions\DeleteAction;
+use Filament\Actions\Action;
+use Filament\Forms\Components\Textarea;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 class EditSalesRecord extends EditRecord
 {
@@ -18,8 +22,41 @@ class EditSalesRecord extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            DeleteAction::make()
-                ->visible(fn () => ! $this->getRecord()->isLocked()),
+            Action::make('deleteSalesRecord')
+                ->label('Delete')
+                ->icon('heroicon-o-trash')
+                ->color('danger')
+                ->visible(fn (): bool => auth()->user()?->hasRole('admin') ?? false)
+                ->form([
+                    Textarea::make('reason')
+                        ->label('Reason for deletion')
+                        ->helperText('This is recorded on the reversal entries and related financial documents.')
+                        ->required()
+                        ->rows(3),
+                ])
+                ->modalHeading('Permanently delete this sales record')
+                ->modalDescription('Stock, agent balances, invoices, vouchers, collections and uploaded files will be reversed or removed. This cannot be undone.')
+                ->modalSubmitActionLabel('Delete Sales Record')
+                ->action(function (array $data): void {
+                    try {
+                        SalesRecordDeletionService::delete($this->getRecord(), auth()->id(), $data['reason']);
+                    } catch (ValidationException $exception) {
+                        Notification::make()
+                            ->danger()
+                            ->title('Sales record could not be deleted')
+                            ->body(collect($exception->errors())->flatten()->implode(' '))
+                            ->send();
+
+                        return;
+                    }
+
+                    Notification::make()
+                        ->success()
+                        ->title('Sales record deleted')
+                        ->send();
+
+                    $this->redirect(SalesRecordResource::getUrl('index'));
+                }),
         ];
     }
 

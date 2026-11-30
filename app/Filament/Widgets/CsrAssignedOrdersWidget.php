@@ -90,6 +90,19 @@ class CsrAssignedOrdersWidget extends TableWidget
                     ->badge()
                     ->color(fn ($state): string => $state->color()),
 
+                TextColumn::make('stock_ready')
+                    ->label('Stock')
+                    ->badge()
+                    ->state(function (Order $record): ?bool {
+                        if (! in_array($record->assignment_status, [AssignmentStatus::Assigned, AssignmentStatus::Accepted], true)) {
+                            return null;
+                        }
+
+                        return OrderAssignmentService::hasSufficientStock(auth()->user(), $record);
+                    })
+                    ->formatStateUsing(fn (?bool $state): string => $state === null ? '—' : ($state ? 'Ready' : 'Awaiting stock'))
+                    ->color(fn (?bool $state): string => $state === null ? 'gray' : ($state ? 'success' : 'warning')),
+
                 TextColumn::make('assigned_at')
                     ->label('Assigned At')
                     ->dateTime()
@@ -171,12 +184,23 @@ class CsrAssignedOrdersWidget extends TableWidget
                     ->icon('heroicon-o-check')
                     ->color('success')
                     ->size('sm')
-                    ->visible(fn (Order $record): bool => $record->assignment_status === AssignmentStatus::Assigned)
+                    ->visible(fn (Order $record): bool => $record->assignment_status === AssignmentStatus::Assigned
+                        && OrderAssignmentService::hasSufficientStock(auth()->user(), $record))
                     ->requiresConfirmation()
                     ->modalHeading('Accept Assignment')
                     ->modalDescription('Accept this order assignment? You will then need to confirm delivery.')
                     ->action(function (Order $record) {
-                        OrderAssignmentService::acceptAssignment($record);
+                        try {
+                            OrderAssignmentService::acceptAssignment($record);
+                        } catch (ValidationException $exception) {
+                            Notification::make()
+                                ->title('Assignment cannot be accepted')
+                                ->body(collect($exception->errors())->flatten()->implode(' '))
+                                ->danger()
+                                ->send();
+
+                            return;
+                        }
 
                         Notification::make()
                             ->title('Assignment accepted')

@@ -334,6 +334,20 @@ class SalesRecordService
                 ]);
             }
 
+            $isCredit = ! empty($data['is_credit']);
+
+            $record = SalesRecord::create(array_merge($data, [
+                'agent_id' => $sellerId,
+                'agent_type' => 'warehouse_manager',
+                'warehouse_id' => $warehouseId,
+                'status' => 'pending',
+                'stock_source' => 'warehouse',
+                'stock_deducted_at' => now(),
+                'total_value' => self::computeTotalValue($products),
+                'is_credit' => $isCredit,
+                'credit_status' => $isCredit ? 'pending_payment' : null,
+            ]));
+
             foreach ($lines as $line) {
                 $key = "{$warehouseId}-{$line['product_type_id']}-{$line['grammage']}";
 
@@ -346,7 +360,7 @@ class SalesRecordService
                     (float) $line['quantity'],
                     'Warehouse direct sale',
                     SalesRecord::class,
-                    null,
+                    $record->id,
                     User::find($sellerId),
                     true,
                 );
@@ -358,25 +372,13 @@ class SalesRecordService
                     'product_name' => $line['product_name'],
                     'grammage' => $line['grammage'],
                     'quantity' => $line['quantity'],
-                    'disbursed_to' => "Warehouse direct sale by User #{$sellerId} (pending approval)",
+                    'disbursed_to' => "Warehouse direct sale (Sales #{$record->id})",
                     'user_id' => $sellerId,
                     'warehouse_id' => $warehouseId,
                 ]);
             }
 
-            $isCredit = ! empty($data['is_credit']);
-
-            return SalesRecord::create(array_merge($data, [
-                'agent_id' => $sellerId,
-                'agent_type' => 'warehouse_manager',
-                'warehouse_id' => $warehouseId,
-                'status' => 'pending',
-                'stock_source' => 'warehouse',
-                'stock_deducted_at' => now(),
-                'total_value' => self::computeTotalValue($products),
-                'is_credit' => $isCredit,
-                'credit_status' => $isCredit ? 'pending_payment' : null,
-            ]));
+            return $record;
         });
     }
 

@@ -17,6 +17,11 @@ A comprehensive management system for ElkrisFoods to streamline diabetic food cu
 - **Export Tools**: Export trial orders and stockist data for reporting
 - **AI-Powered Tools**: Copilot integrations for quick customer lookups and list management
 
+## Documentation
+
+- [User Guide & Training Manual](docs/user-guide/README.md) — role guides, module guides, sample data, workflows and training exercises
+- [Production Runbook](docs/production-runbook.md) — deployment, UAT and rollback guidance
+
 ## Installation
 
 1. Clone the repository:

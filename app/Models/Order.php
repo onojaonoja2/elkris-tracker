@@ -3,8 +3,10 @@
 namespace App\Models;
 
 use App\Enums\AssignmentStatus;
+use App\Enums\DocumentKind;
 use App\Enums\OrderStatus;
 use App\Models\Concerns\HasSanitization;
+use App\Models\Concerns\TracksUploadedDocuments;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -17,7 +19,7 @@ use OwenIt\Auditing\Contracts\Auditable;
 
 class Order extends Model implements Auditable
 {
-    use AuditableTrait, HasFactory, HasSanitization;
+    use AuditableTrait, HasFactory, HasSanitization, TracksUploadedDocuments;
 
     protected $fillable = [
         'customer_id',
@@ -167,6 +169,26 @@ class Order extends Model implements Auditable
         'delivery_details',
         'assignment_notes',
     ];
+
+    /**
+     * @return array<string, DocumentKind>
+     */
+    public function documentUploads(): array
+    {
+        return [
+            'payment_proof_path' => DocumentKind::OrderPaymentProof,
+        ];
+    }
+
+    public function documentOwnerId(string $field): ?int
+    {
+        return $this->assigned_to ?? $this->user_id;
+    }
+
+    public function documentUploaderId(string $field): ?int
+    {
+        return $this->payment_proof_uploaded_by ?? auth()->id() ?? $this->user_id;
+    }
 
     protected static function booted(): void
     {

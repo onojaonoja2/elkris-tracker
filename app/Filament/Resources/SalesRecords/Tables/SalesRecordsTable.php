@@ -5,8 +5,10 @@ namespace App\Filament\Resources\SalesRecords\Tables;
 use App\Filament\Resources\SalesRecords\SalesRecordResource;
 use App\Models\ProductType;
 use App\Models\SalesRecord;
+use App\Services\SalesRecordDeletionService;
 use App\Services\SalesRecordService;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Hidden;
@@ -19,6 +21,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\ValidationException;
 
 class SalesRecordsTable
@@ -520,6 +523,92 @@ class SalesRecordsTable
                     ]),
 
                 self::makeReplaceCreditAuthorizationAction(),
+
+                Action::make('deleteSalesRecord')
+                    ->label('Delete')
+                    ->icon('heroicon-o-trash')
+                    ->color('danger')
+                    ->visible(fn (): bool => auth()->user()?->hasRole('admin') ?? false)
+                    ->form([
+                        Textarea::make('reason')
+                            ->label('Reason for deletion')
+                            ->helperText('This is recorded on the reversal entries and related financial documents.')
+                            ->required()
+                            ->rows(3),
+                    ])
+                    ->modalHeading('Permanently delete this sales record')
+                    ->modalDescription('Stock, agent balances, invoices, vouchers, collections and uploaded files will be reversed or removed. This cannot be undone.')
+                    ->modalSubmitActionLabel('Delete Sales Record')
+                    ->action(function (SalesRecord $record, array $data): void {
+                        try {
+                            SalesRecordDeletionService::delete($record, auth()->id(), $data['reason']);
+                        } catch (ValidationException $exception) {
+                            Notification::make()
+                                ->danger()
+                                ->title('Sales record could not be deleted')
+                                ->body(collect($exception->errors())->flatten()->implode(' '))
+                                ->send();
+
+                            return;
+                        }
+
+                        Notification::make()
+                            ->success()
+                            ->title('Sales record deleted')
+                            ->body('Sales record #SR-'.str_pad((string) $record->id, 6, '0', STR_PAD_LEFT).' and its effects were reversed.')
+                            ->send();
+                    }),
+            ])
+            ->toolbarActions([
+                BulkAction::make('deleteSalesRecords')
+                    ->label('Delete Sales Records')
+                    ->icon('heroicon-o-trash')
+                    ->color('danger')
+                    ->visible(fn (): bool => auth()->user()?->hasRole('admin') ?? false)
+                    ->form([
+                        Textarea::make('reason')
+                            ->label('Reason for deletion')
+                            ->helperText('The same reason is recorded for every selected sales record.')
+                            ->required()
+                            ->rows(3),
+                    ])
+                    ->requiresConfirmation()
+                    ->modalHeading('Permanently delete selected sales records')
+                    ->modalDescription('Every selected sale, its stock movements, financial documents and files will be reversed or removed. This cannot be undone.')
+                    ->deselectRecordsAfterCompletion()
+                    ->action(function (Collection $records, array $data): void {
+                        $deleted = 0;
+                        $failures = [];
+
+                        foreach ($records as $record) {
+                            if (! $record instanceof SalesRecord) {
+                                continue;
+                            }
+
+                            try {
+                                SalesRecordDeletionService::delete($record, auth()->id(), $data['reason']);
+                                $deleted++;
+                            } catch (ValidationException $exception) {
+                                $failures[] = 'SR-'.str_pad((string) $record->id, 6, '0', STR_PAD_LEFT).': '
+                                    .collect($exception->errors())->flatten()->implode(' ');
+                            }
+                        }
+
+                        if ($deleted > 0) {
+                            Notification::make()
+                                ->success()
+                                ->title("{$deleted} sales record(s) deleted")
+                                ->send();
+                        }
+
+                        if ($failures !== []) {
+                            Notification::make()
+                                ->danger()
+                                ->title('Some sales records were not deleted')
+                                ->body(implode(PHP_EOL, $failures))
+                                ->send();
+                        }
+                    }),
             ]);
     }
 

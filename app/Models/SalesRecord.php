@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Enums\DocumentKind;
 use App\Models\Concerns\HasSanitization;
+use App\Models\Concerns\TracksUploadedDocuments;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -16,7 +18,7 @@ use OwenIt\Auditing\Contracts\Auditable;
 
 class SalesRecord extends Model implements Auditable
 {
-    use AuditableTrait, HasFactory, HasSanitization;
+    use AuditableTrait, HasFactory, HasSanitization, TracksUploadedDocuments;
 
     protected array $sanitizableFields = [
         'vendor_name',
@@ -88,6 +90,32 @@ class SalesRecord extends Model implements Auditable
         static::saving(function (SalesRecord $salesRecord) {
             $salesRecord->sanitizeFields($salesRecord->sanitizableFields);
         });
+    }
+
+    /**
+     * @return array<string, DocumentKind>
+     */
+    public function documentUploads(): array
+    {
+        return [
+            'receipt_path' => DocumentKind::SalesReceipt,
+            'payment_proof_path' => DocumentKind::SalesPaymentProof,
+            'credit_authorization_path' => DocumentKind::SalesCreditAuthorization,
+        ];
+    }
+
+    public function documentOwnerId(string $field): ?int
+    {
+        return $this->agent_id ?? auth()->id();
+    }
+
+    public function documentUploaderId(string $field): ?int
+    {
+        if ($field === 'payment_proof_path') {
+            return $this->payment_proof_uploaded_by ?? auth()->id() ?? $this->agent_id;
+        }
+
+        return auth()->id() ?? $this->agent_id;
     }
 
     public function isLocked(): bool

@@ -283,6 +283,47 @@ class StockBatchService
     }
 
     /**
+     * Restore batches consumed under a given source record.
+     */
+    public static function restoreByReference(
+        string $referenceType,
+        int $referenceId,
+        string $reason,
+        ?User $actor = null,
+    ): void {
+        $movements = StockBatchMovement::query()
+            ->where('reference_type', $referenceType)
+            ->where('reference_id', $referenceId)
+            ->where('movement_type', 'out')
+            ->get()
+            ->groupBy('stock_batch_id');
+
+        foreach ($movements as $batchId => $batchMovements) {
+            $quantity = round((float) $batchMovements->sum('quantity'), 4);
+
+            if ($quantity <= 0) {
+                continue;
+            }
+
+            $batch = StockBatch::query()->lockForUpdate()->find($batchId);
+
+            if (! $batch) {
+                continue;
+            }
+
+            $batch->increment('quantity_remaining', $quantity);
+
+            self::recordMovement($batch, 'in', $quantity, [
+                'reference_type' => $referenceType,
+                'reference_id' => $referenceId,
+                'reason' => $reason,
+                'user_id' => $actor?->id,
+                'occurred_at' => now(),
+            ]);
+        }
+    }
+
+    /**
      * @param  array<string, mixed>  $extra
      */
     private static function recordMovement(StockBatch $batch, string $type, float $quantity, array $extra = []): void

@@ -4,7 +4,9 @@ namespace Tests\Feature\Filament;
 
 use App\Enums\OrderStatus;
 use App\Filament\Widgets\RepOrderAssignmentWidget;
+use App\Models\AgentStock;
 use App\Models\Order;
+use App\Models\ProductType;
 use App\Models\User;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -54,6 +56,24 @@ class RepOrderAssignmentWidgetTest extends TestCase
             'user_id' => $rep->id,
             'status' => 'pending',
             'assigned_to' => null,
+        ]);
+
+        $productType = ProductType::factory()->create();
+
+        $order->products()->create([
+            'product_type_id' => $productType->id,
+            'product_name' => $productType->name,
+            'grammage' => 500,
+            'quantity' => 2,
+            'price' => 2500,
+        ]);
+
+        AgentStock::factory()->create([
+            'user_id' => $csr->id,
+            'product_type_id' => $productType->id,
+            'product_name' => $productType->name,
+            'grammage' => 500,
+            'quantity' => 5,
         ]);
 
         Livewire::test(RepOrderAssignmentWidget::class)

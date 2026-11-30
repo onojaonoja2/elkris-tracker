@@ -13,6 +13,7 @@ use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\On;
 
 class LeadOrderAssignmentWidget extends TableWidget
@@ -106,11 +107,21 @@ class LeadOrderAssignmentWidget extends TableWidget
                             return;
                         }
 
-                        OrderAssignmentService::assignToCsr(
-                            $record,
-                            $csr,
-                            $data['notes'] ?? null
-                        );
+                        try {
+                            OrderAssignmentService::assignToCsr(
+                                $record,
+                                $csr,
+                                $data['notes'] ?? null
+                            );
+                        } catch (ValidationException $exception) {
+                            Notification::make()
+                                ->title('Order cannot be assigned')
+                                ->body(collect($exception->errors())->flatten()->implode(' '))
+                                ->danger()
+                                ->send();
+
+                            return;
+                        }
 
                         Notification::make()
                             ->title('Order assigned')
