@@ -42,6 +42,7 @@ class TaxStatutory extends Page
         'manager',
         'accountant',
         'general_accountant',
+        'auditor',
     ];
 
     protected string $view = 'filament.pages.tax-statutory';

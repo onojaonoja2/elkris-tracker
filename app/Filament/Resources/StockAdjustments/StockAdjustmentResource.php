@@ -53,6 +53,7 @@ class StockAdjustmentResource extends Resource
         'supervisor',
         'accountant',
         'general_accountant',
+        'auditor',
     ];
 
     public static function form(Schema $schema): Schema
@@ -174,7 +175,10 @@ class StockAdjustmentResource extends Resource
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
                     ->visible(fn (StockAdjustment $record): bool => $record->isPending()
-                        && (auth()->user()?->canApproveStockAdjustment() ?? false))
+                        && (auth()->user()?->canApproveStockAdjustment() ?? false)
+                        && ((auth()->user()?->isSeniorFinanceApprover() ?? false)
+                            || (float) config('finance.stock_adjustment_approval_threshold', 0) <= 0
+                            || $record->totalCost() <= (float) config('finance.stock_adjustment_approval_threshold', 0)))
                     ->requiresConfirmation()
                     ->modalDescription('Approving applies the stock movement, valued batches and ledger posting.')
                     ->action(function (StockAdjustment $record): void {

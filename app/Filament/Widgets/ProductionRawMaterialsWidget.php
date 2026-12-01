@@ -32,6 +32,7 @@ class ProductionRawMaterialsWidget extends TableWidget
             'general_manager',
             'accountant',
             'general_accountant',
+            'auditor',
         ]);
     }
 

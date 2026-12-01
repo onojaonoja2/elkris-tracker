@@ -51,6 +51,7 @@ class OfficeSalesStatsWidget extends StatsOverviewWidget
             'general_manager',
             'accountant',
             'general_accountant',
+            'auditor',
         ]);
     }
 }

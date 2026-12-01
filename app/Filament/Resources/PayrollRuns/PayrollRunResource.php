@@ -48,6 +48,7 @@ class PayrollRunResource extends Resource
         'manager',
         'accountant',
         'general_accountant',
+        'auditor',
         'hr',
     ];
 
@@ -155,7 +156,10 @@ class PayrollRunResource extends Resource
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
                     ->visible(fn (PayrollRun $record): bool => (auth()->user()?->isPayrollApprover() ?? false)
-                        && $record->status === PayrollRunStatus::Calculated)
+                        && $record->status === PayrollRunStatus::Calculated
+                        && ((auth()->user()?->isSeniorFinanceApprover() ?? false)
+                            || (float) config('finance.payroll_approval_threshold', 0) <= 0
+                            || (float) $record->gross_total <= (float) config('finance.payroll_approval_threshold', 0)))
                     ->requiresConfirmation()
                     ->action(function (PayrollRun $record): void {
                         try {
@@ -173,7 +177,10 @@ class PayrollRunResource extends Resource
                     ->icon('heroicon-o-banknotes')
                     ->color('success')
                     ->visible(fn (PayrollRun $record): bool => (auth()->user()?->isPayrollApprover() ?? false)
-                        && $record->status === PayrollRunStatus::Approved)
+                        && $record->status === PayrollRunStatus::Approved
+                        && ((auth()->user()?->isSeniorFinanceApprover() ?? false)
+                            || (float) config('finance.payroll_approval_threshold', 0) <= 0
+                            || (float) $record->gross_total <= (float) config('finance.payroll_approval_threshold', 0)))
                     ->form([
                         Select::make('bank_account_id')
                             ->label('Bank / Cash Account')

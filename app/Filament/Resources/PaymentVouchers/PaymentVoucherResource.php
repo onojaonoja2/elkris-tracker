@@ -55,6 +55,7 @@ class PaymentVoucherResource extends Resource
         'manager',
         'accountant',
         'general_accountant',
+        'auditor',
     ];
 
     public static function form(Schema $schema): Schema
@@ -203,7 +204,10 @@ class PaymentVoucherResource extends Resource
                     ->label('Post')
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
-                    ->visible(fn (PaymentVoucher $record): bool => $record->status === VoucherStatus::Draft)
+                    ->visible(fn (PaymentVoucher $record): bool => $record->status === VoucherStatus::Draft
+                        && ((auth()->user()?->isSeniorFinanceApprover() ?? false)
+                            || (float) config('finance.payment_voucher_approval_threshold', 0) <= 0
+                            || (float) $record->amount <= (float) config('finance.payment_voucher_approval_threshold', 0)))
                     ->requiresConfirmation()
                     ->action(function (PaymentVoucher $record): void {
                         try {

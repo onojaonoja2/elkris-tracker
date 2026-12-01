@@ -1,6 +1,6 @@
 # Procurement
 
-> **Who uses this:** Warehouse Manager, Supervisor, Manager, General Manager, Accountant, General Accountant, Admin
+> **Who uses this:** Procurement Officer, Warehouse Manager, Supervisor, Manager, General Manager, Accountant, General Accountant, Auditor, Admin
 > **Last verified:** 27 November 2026
 
 Procurement follows this chain:
@@ -35,7 +35,7 @@ A requisition is an internal request to buy.
 | **Reject** | Requires a reason |
 | **Convert** | Creates a purchase order from the approved requisition |
 
-Approvers: Manager, General Manager, Admin.
+Approvers: Manager, Accountant, General Accountant, Auditor, General Manager, Admin.
 
 ---
 
@@ -48,7 +48,7 @@ Path: **Purchase Orders**
 3. Add items: product, quantity, unit price, tax rate.
 4. Save as **Draft**.
 5. Click **Submit**.
-6. An approver clicks **Approve**.
+6. An approver clicks **Approve**. Orders above the procurement threshold require a General Accountant, Auditor, General Manager or Admin.
 7. Click **Send** when the PO has been sent to the supplier.
 
 ### PO statuses
@@ -187,7 +187,7 @@ Path: **Payment Vouchers → Create**
 
 | Error | Cause | Fix |
 |---|---|---|
-| Cannot approve PO | You are not a procurement approver | Ask Manager/GM/Admin |
+| Cannot approve PO | You are not a procurement approver | Ask Manager/Accountant/General Accountant/Auditor/GM/Admin |
 | Cannot receive | PO not approved/sent | Check PO status |
 | GRN does not match PO | Wrong PO line/quantity | Correct before posting |
 | Invoice match fails | Quantity/price differs from PO/GRN | Resolve the difference or update the invoice |

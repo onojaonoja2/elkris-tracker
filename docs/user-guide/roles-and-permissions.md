@@ -29,15 +29,17 @@ The system uses **roles**, not individual permissions. A user has one **Primary 
 | Call logs & follow-ups | ✅ | ✅ | — | ✅ | — | — | — | — | — |
 | Stock requests/transfers | ✅ | ✅ | ✅ ✔ | — | CSR/Open/Retail: ✍; Sales: request only | ✅ ✔ | — | 👁 ✔ | — |
 | Stock counts/adjustments | ✅ | ✅ ✔ | ✅ ✔ | — | Counts via dashboard | ✅ ✔ | — | ✔ adjustments | — |
-| Procurement | ✅ | ✅ ✔ | 👁 ✔ receive | — | — | 👁 ✔ receive | — | 👁 | — |
+| Procurement | ✅ | ✅ ✔ | 👁 ✔ receive | — | — | 👁 ✔ receive | — | 👁 ✔ POs | — |
 | Production | ✅ | 👁 | — | — | — | — | ✅ | 👁 | — |
 | Logistics/delivery | ✅ | ✅ | ✅ | — | — | ✅ | — | — | — |
 | Finance & accounts | ✅ | ✅ | — | — | — | — | 👁 costing | ✅ | — |
 | Payroll | ✅ | ✅ ✔ | — | — | — | — | — | ✅ ✔ | ✅ prepare |
 | Reports & exports | ✅ | ✅ | ✅ | Dashboards/exports | Dashboards/exports | Dashboard | Dashboard | ✅ | HR dashboard |
-| Users | ✅ | GM ✅; Manager limited | ✍ add CSR | — | — | — | — | General Accountant limited | — |
+| Users | ✅ | GM ✅; Manager limited | ✍ add CSR | — | — | — | — | General Accountant/Auditor limited | — |
 | Settings / Upload Audit | ✅ | — | — | — | — | — | — | — | — |
 | Audit Trail | ✅ | ✅ | — | — | — | — | — | — | — |
+
+> **Auditor exception:** The Auditor also has full create access to Chart of Accounts, Accounting Periods, suppliers, purchase orders, goods received notes, bills of materials and stock adjustments.
 
 > **Important:** Navigation is role-based. A module may be visible under a different sidebar group name for each role. If a screen is not in your sidebar, you may still reach it through your dashboard. Do not share direct links with users who do not have the role.
 
@@ -144,6 +146,24 @@ The system uses **roles**, not individual permissions. A user has one **Primary 
 - **Cannot access:** System Maintenance, Order Settings, Upload Audit.
 - **Key approvals:** same as Accountant, plus finance setup and user creation within the finance scope.
 
+### Auditor
+
+- **Lands on:** Auditor Dashboard
+- **Can access:** everything an Accountant and General Accountant can access, plus the **Audit Trail**.
+- **Can create:** Chart of Accounts, Accounting Periods, suppliers, purchase orders, goods received notes, bills of materials and stock adjustments.
+- **Cannot access:** System Maintenance, Order Settings, Upload Audit.
+- **Key oversight:** reviews finance activity, approvals and audit history; the role is a full finance superset, not a read-only audit role.
+- **Creation and promotion:** an Administrator or General Manager can create an Auditor user directly, or promote an existing Accountant or General Accountant to Auditor from the user record. Accountants and General Accountants cannot promote themselves.
+
+### Procurement Officer
+
+- **Lands on:** Procurement Reports
+- **Can access:** suppliers, purchase requisitions, purchase orders, shipments, landed costs, goods received notes (view) and procurement reports.
+- **Can create:** suppliers, purchase requisitions, purchase orders, shipments and landed costs.
+- **Can submit and send** purchase orders after approval.
+- **Cannot approve** purchase orders, post goods received notes, or access finance, payroll, stock adjustments or settings.
+- **Approvals:** Manager, Accountant, General Accountant, Auditor, General Manager and Admin approve purchase orders. Orders above the configured threshold require a General Accountant, Auditor, General Manager or Admin.
+
 ### Production Management
 
 - **Lands on:** Production Dashboard
@@ -167,12 +187,12 @@ The system uses **roles**, not individual permissions. A user has one **Primary 
 | Customer assignment acceptance | Rep or Team Lead |
 | Team Lead customer rejection/replacement | Team Lead |
 | Order assignment acceptance | CSR |
-| CSR sales record | Supervisor first, then Accountant/General Accountant |
-| Non-CSR sales record | Accountant/General Accountant |
-| Stock request/transfer | Supervisor, then Accountant where required; Warehouse Manager dispatches |
-| Stock adjustment | Manager/GM/Admin/Accountant approves |
-| Purchase requisition | Manager/GM/Admin |
-| Purchase order | Manager/GM/Admin |
+| CSR sales record | Supervisor first, then Accountant/General Accountant/Auditor |
+| Non-CSR sales record | Accountant/General Accountant/Auditor |
+| Stock request/transfer | Supervisor, then Accountant/Auditor where required; Warehouse Manager dispatches |
+| Stock adjustment | Manager/GM/Admin/Accountant/General Accountant/Auditor approves |
+| Purchase requisition | Manager/GM/Admin/Accountant/General Accountant/Auditor |
+| Purchase order | Manager/GM/Admin/Accountant/General Accountant/Auditor; above threshold requires General Accountant, Auditor, GM or Admin |
 | Goods receipt | Warehouse Manager, Supervisor, Manager, GM or Admin |
 | Invoice | Finance posts; management can void |
 | Payment voucher | Finance posts |
@@ -191,6 +211,8 @@ A user can have more than one role. Examples:
 - A **Warehouse Manager** who also covers **Sales**.
 - A **Production Manager** who also manages a warehouse.
 - A **General Accountant** who also acts as **Accountant**.
+- An **Accountant** or **General Accountant** promoted to **Auditor**.
+- A **Warehouse Manager** or **Manager** who also covers **Procurement Officer** duties.
 
 When a user has additional roles, the system checks all of them for access. The **primary role** still determines the dashboard they land on.
 

@@ -105,7 +105,7 @@ class ImportOpeningBalances extends Command
         }
 
         return User::query()
-            ->whereIn('role', ['admin', 'general_manager', 'accountant'])
+            ->whereIn('role', ['admin', 'general_manager', 'accountant', 'auditor'])
             ->orderBy('id')
             ->first();
     }

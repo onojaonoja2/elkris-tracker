@@ -54,6 +54,9 @@ Path: **Users** (Administration group)
 | Rep | Reports To (Team Lead) |
 | Field Agent | State, LGA, Assigned Cities |
 | Accountant | State/LGA optional |
+| General Accountant | State/LGA optional |
+| Auditor | State/LGA optional; promote from an Accountant or General Accountant |
+| Procurement Officer | State/LGA optional |
 | Warehouse Manager | State/LGA optional; assign the warehouse separately |
 
 ### Suspend, reactivate and delete
@@ -66,6 +69,8 @@ Path: **Users** (Administration group)
 | **Swap users data** | Moves records from one user to another. Use when a staff member is replaced. |
 
 > **Admin only:** Suspending a user does not reassign their customers or orders. Reassign those records first.
+
+> **Auditor access:** Only an Administrator or General Manager can create an Auditor user directly, or promote an existing Accountant or General Accountant to Auditor. The Auditor role carries all finance access plus the Audit Trail.
 
 > **Common mistake:** Creating a second account for the same person instead of reactivating or swapping data. This splits their history.
 

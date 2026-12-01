@@ -24,7 +24,7 @@ class GoodsReceiptService
      */
     public static function create(array $data, User $actor): GoodsReceiptNote
     {
-        self::assertReceiver($actor);
+        self::assertCreator($actor);
 
         $order = PurchaseOrder::query()->with(['supplier', 'items'])->find($data['purchase_order_id'] ?? null);
 
@@ -264,6 +264,15 @@ class GoodsReceiptService
         }
 
         return $normalised;
+    }
+
+    private static function assertCreator(User $actor): void
+    {
+        if (! $actor->canCreateGoodsReceipts()) {
+            throw ValidationException::withMessages([
+                'status' => 'You are not authorised to create goods receipt notes.',
+            ]);
+        }
     }
 
     private static function assertReceiver(User $actor): void

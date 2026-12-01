@@ -113,13 +113,13 @@ class SalesRecordsTable
                     ->state(fn (SalesRecord $record): bool => $record->hasPaymentProof())
                     ->formatStateUsing(fn (bool $state): string => $state ? 'Uploaded' : 'Missing')
                     ->color(fn (bool $state): string => $state ? 'success' : 'danger')
-                    ->visible(fn (): bool => auth()->user()->hasAnyRole(['accountant', 'general_accountant', 'supervisor', 'admin'])),
+                    ->visible(fn (): bool => auth()->user()->hasAnyRole(['accountant', 'general_accountant', 'auditor', 'supervisor', 'admin'])),
                 TextColumn::make('proof_review_status')
                     ->label('Proof Review')
                     ->badge()
                     ->state(fn (SalesRecord $record): string => $record->hasPendingProofReview() ? 'Pending' : 'Not Requested')
                     ->color(fn (SalesRecord $record): string => $record->hasPendingProofReview() ? 'danger' : 'gray')
-                    ->visible(fn (): bool => auth()->user()->hasAnyRole(['accountant', 'general_accountant', 'supervisor', 'admin'])),
+                    ->visible(fn (): bool => auth()->user()->hasAnyRole(['accountant', 'general_accountant', 'auditor', 'supervisor', 'admin'])),
                 TextColumn::make('credit_authorization_status')
                     ->label('Credit Auth')
                     ->badge()
@@ -131,7 +131,7 @@ class SalesRecordsTable
                         'Missing' => 'danger',
                         default => 'gray',
                     })
-                    ->visible(fn (): bool => auth()->user()->hasAnyRole(['supervisor', 'manager', 'accountant', 'general_accountant', 'admin'])),
+                    ->visible(fn (): bool => auth()->user()->hasAnyRole(['supervisor', 'manager', 'accountant', 'general_accountant', 'auditor', 'admin'])),
                 TextColumn::make('status')
                     ->badge()
                     ->color(fn (string $state): string => match ($state) {
@@ -406,7 +406,7 @@ class SalesRecordsTable
                     ->icon('heroicon-o-photo')
                     ->color('info')
                     ->visible(fn (SalesRecord $record): bool => (bool) $record->payment_proof_path
-                        && (auth()->user()->hasAnyRole(['accountant', 'general_accountant', 'supervisor', 'admin', 'sales'])
+                        && (auth()->user()->hasAnyRole(['accountant', 'general_accountant', 'auditor', 'supervisor', 'admin', 'sales'])
                             || $record->agent_id === auth()->id()))
                     ->modalContent(fn (SalesRecord $record) => view('filament.payment-proof', ['record' => $record]))
                     ->modalSubmitAction(false)
@@ -490,7 +490,7 @@ class SalesRecordsTable
                     ->icon('heroicon-o-photo')
                     ->color('info')
                     ->visible(fn (SalesRecord $record) => (bool) $record->receipt_path
-                        && (auth()->user()->hasAnyRole(['accountant', 'general_accountant', 'supervisor', 'manager', 'general_manager', 'admin'])
+                        && (auth()->user()->hasAnyRole(['accountant', 'general_accountant', 'auditor', 'supervisor', 'manager', 'general_manager', 'admin'])
                             || $record->agent_id === auth()->id()))
                     ->modalContent(fn (SalesRecord $record) => view('filament.sales-record-receipt', ['record' => $record]))
                     ->modalSubmitAction(false)
@@ -620,7 +620,7 @@ class SalesRecordsTable
             return false;
         }
 
-        if ($user->hasAnyRole(['admin', 'supervisor', 'accountant', 'general_accountant', 'sales'])) {
+        if ($user->hasAnyRole(['admin', 'supervisor', 'accountant', 'general_accountant', 'auditor', 'sales'])) {
             return true;
         }
 
@@ -728,7 +728,7 @@ class SalesRecordsTable
             return false;
         }
 
-        if ($user->hasAnyRole(['supervisor', 'manager', 'accountant', 'general_accountant', 'admin'])) {
+        if ($user->hasAnyRole(['supervisor', 'manager', 'accountant', 'general_accountant', 'auditor', 'admin'])) {
             return true;
         }
 

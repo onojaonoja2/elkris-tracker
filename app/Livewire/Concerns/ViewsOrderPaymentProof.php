@@ -11,6 +11,7 @@ trait ViewsOrderPaymentProof
     private const array PAYMENT_PROOF_VIEWER_ROLES = [
         'accountant',
         'general_accountant',
+        'auditor',
         'supervisor',
         'admin',
         'manager',

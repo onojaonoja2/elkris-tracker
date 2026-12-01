@@ -30,6 +30,7 @@ class CommercialTimeline extends BaseDashboard
         'manager',
         'accountant',
         'general_accountant',
+        'auditor',
         'supervisor',
     ];
 

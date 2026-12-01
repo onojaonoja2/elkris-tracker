@@ -34,6 +34,7 @@ class FinancialReports extends Page
         'manager',
         'accountant',
         'general_accountant',
+        'auditor',
     ];
 
     protected string $view = 'filament.pages.financial-reports';

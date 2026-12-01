@@ -19,6 +19,8 @@ enum UserRole: string implements HasLabel
     case WarehouseManager = 'warehouse_manager';
     case Accountant = 'accountant';
     case GeneralAccountant = 'general_accountant';
+    case Auditor = 'auditor';
+    case ProcurementOfficer = 'procurement_officer';
     case GeneralManager = 'general_manager';
     case ProductionManagement = 'production_management';
     case Hr = 'hr';
@@ -39,6 +41,8 @@ enum UserRole: string implements HasLabel
             self::WarehouseManager => 'Warehouse Manager',
             self::Accountant => 'Accountant',
             self::GeneralAccountant => 'General Accountant',
+            self::Auditor => 'Auditor',
+            self::ProcurementOfficer => 'Procurement Officer',
             self::GeneralManager => 'General Manager',
             self::ProductionManagement => 'Production Management',
             self::Hr => 'HR',
@@ -61,6 +65,8 @@ enum UserRole: string implements HasLabel
             self::WarehouseManager => 'info',
             self::Accountant => 'primary',
             self::GeneralAccountant => 'primary',
+            self::Auditor => 'warning',
+            self::ProcurementOfficer => 'info',
             self::GeneralManager => 'danger',
             self::ProductionManagement => 'warning',
             self::Hr => 'info',
@@ -101,6 +107,16 @@ enum UserRole: string implements HasLabel
         return $this === self::GeneralManager;
     }
 
+    public function isAuditor(): bool
+    {
+        return $this === self::Auditor;
+    }
+
+    public function isProcurementOfficer(): bool
+    {
+        return $this === self::ProcurementOfficer;
+    }
+
     /**
      * @return array<int, string>
      */
@@ -109,6 +125,7 @@ enum UserRole: string implements HasLabel
         return [
             self::Accountant->value,
             self::GeneralAccountant->value,
+            self::Auditor->value,
             self::Manager->value,
             self::GeneralManager->value,
             self::Admin->value,
@@ -142,6 +159,7 @@ enum UserRole: string implements HasLabel
         return [
             self::Accountant->value,
             self::GeneralAccountant->value,
+            self::Auditor->value,
             self::Manager->value,
             self::GeneralManager->value,
             self::Admin->value,
@@ -168,6 +186,7 @@ enum UserRole: string implements HasLabel
         return [
             self::Accountant->value,
             self::GeneralAccountant->value,
+            self::Auditor->value,
             self::Manager->value,
             self::GeneralManager->value,
             self::Admin->value,
@@ -186,8 +205,10 @@ enum UserRole: string implements HasLabel
             self::Admin->value,
             self::GeneralManager->value,
             self::Manager->value,
+            self::ProcurementOfficer->value,
             self::Accountant->value,
             self::GeneralAccountant->value,
+            self::Auditor->value,
             self::WarehouseManager->value,
             self::Supervisor->value,
         ];
@@ -196,7 +217,36 @@ enum UserRole: string implements HasLabel
     /**
      * @return array<int, string>
      */
+    public static function procurementCreators(): array
+    {
+        return [
+            self::Admin->value,
+            self::GeneralManager->value,
+            self::Manager->value,
+            self::ProcurementOfficer->value,
+            self::Auditor->value,
+        ];
+    }
+
+    /**
+     * @return array<int, string>
+     */
     public static function procurementApprovers(): array
+    {
+        return [
+            self::Admin->value,
+            self::GeneralManager->value,
+            self::Manager->value,
+            self::Accountant->value,
+            self::GeneralAccountant->value,
+            self::Auditor->value,
+        ];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public static function procurementManagers(): array
     {
         return [
             self::Admin->value,
@@ -230,6 +280,7 @@ enum UserRole: string implements HasLabel
             self::Manager->value,
             self::WarehouseManager->value,
             self::Supervisor->value,
+            self::Auditor->value,
         ];
     }
 
@@ -244,6 +295,7 @@ enum UserRole: string implements HasLabel
             self::Manager->value,
             self::Accountant->value,
             self::GeneralAccountant->value,
+            self::Auditor->value,
         ];
     }
 

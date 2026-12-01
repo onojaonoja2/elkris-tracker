@@ -65,6 +65,13 @@ class StockAdjustment extends Model implements Auditable
         return $this->belongsTo(JournalEntry::class);
     }
 
+    public function totalCost(): float
+    {
+        return (float) $this->items->sum(
+            fn (StockAdjustmentItem $item): float => (float) $item->quantity * (float) $item->unit_cost,
+        );
+    }
+
     public function isPending(): bool
     {
         return $this->status === StockAdjustmentStatus::Pending;

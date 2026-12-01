@@ -21,7 +21,7 @@ class NotificationBellWidget extends Widget
 
     public static function canView(): bool
     {
-        $allowedRoles = ['admin', 'manager', 'lead', 'rep', 'sales', 'supervisor', 'field_agent', 'community_sales_representative', 'open_market', 'retail_market', 'general_manager', 'general_accountant'];
+        $allowedRoles = ['admin', 'manager', 'lead', 'rep', 'sales', 'supervisor', 'field_agent', 'community_sales_representative', 'open_market', 'retail_market', 'general_manager', 'general_accountant', 'auditor', 'procurement_officer'];
 
         return auth()->user()->hasAnyRole($allowedRoles);
     }

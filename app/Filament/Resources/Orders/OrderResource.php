@@ -54,7 +54,7 @@ class OrderResource extends Resource
 {
     use HasRoleBasedNavigationGroup, HasViewModal;
 
-    protected static array $navigationRoles = ['admin', 'manager', 'general_manager', 'sales', 'rep', 'lead', 'accountant', 'general_accountant'];
+    protected static array $navigationRoles = ['admin', 'manager', 'general_manager', 'sales', 'rep', 'lead', 'accountant', 'general_accountant', 'auditor'];
 
     protected static ?string $model = Order::class;
 
@@ -64,12 +64,12 @@ class OrderResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return auth()->user()->hasAnyRole(['admin', 'sales', 'rep', 'lead', 'manager', 'accountant', 'general_accountant']);
+        return auth()->user()->hasAnyRole(['admin', 'sales', 'rep', 'lead', 'manager', 'accountant', 'general_accountant', 'auditor']);
     }
 
     public static function canCreate(): bool
     {
-        return ! auth()->user()->hasAnyRole(['accountant', 'general_accountant']);
+        return ! auth()->user()->hasAnyRole(['accountant', 'general_accountant', 'auditor']);
     }
 
     public static function canDeleteAny(): bool
@@ -912,7 +912,7 @@ class OrderResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         $user = auth()->user();
-        if (auth()->user()->hasAnyRole(['admin', 'sales', 'accountant', 'general_accountant'])) {
+        if (auth()->user()->hasAnyRole(['admin', 'sales', 'accountant', 'general_accountant', 'auditor'])) {
             return parent::getEloquentQuery();
         }
 

@@ -44,6 +44,7 @@ class EmployeeResource extends Resource
         'manager',
         'accountant',
         'general_accountant',
+        'auditor',
         'hr',
     ];
 

@@ -54,6 +54,8 @@ class PurchaseRequisitionResource extends Resource
         'manager',
         'accountant',
         'general_accountant',
+        'auditor',
+        'procurement_officer',
         'warehouse_manager',
         'supervisor',
     ];
@@ -193,7 +195,7 @@ class PurchaseRequisitionResource extends Resource
                     ->icon('heroicon-o-shopping-cart')
                     ->color('primary')
                     ->visible(fn (PurchaseRequisition $record): bool => $record->isApproved()
-                        && (auth()->user()?->isProcurementApprover() ?? false))
+                        && (auth()->user()?->isProcurementCreator() ?? false))
                     ->form([
                         Select::make('supplier_id')
                             ->label('Supplier')

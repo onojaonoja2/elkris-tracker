@@ -21,6 +21,7 @@ class RepSalesBreakdownTable extends Component
     private const array ALLOWED_ROLES = [
         'accountant',
         'general_accountant',
+        'auditor',
     ];
 
     private const array COUNTED_ORDER_STATUSES = [

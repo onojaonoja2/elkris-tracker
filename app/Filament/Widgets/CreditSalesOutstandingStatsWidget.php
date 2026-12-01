@@ -23,6 +23,7 @@ class CreditSalesOutstandingStatsWidget extends BaseWidget
             'supervisor',
             'accountant',
             'general_accountant',
+            'auditor',
             'manager',
             'general_manager',
             'admin',

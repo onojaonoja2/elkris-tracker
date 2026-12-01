@@ -31,7 +31,7 @@ class UserResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return auth()->user()->hasAnyRole(['admin', 'supervisor', 'general_manager', 'general_accountant', 'manager']);
+        return auth()->user()->hasAnyRole(['admin', 'supervisor', 'general_manager', 'general_accountant', 'auditor', 'manager']);
     }
 
     public static function getEloquentQuery(): Builder
@@ -51,8 +51,12 @@ class UserResource extends Resource
             return $query->whereIn('role', ['accountant', 'warehouse_manager']);
         }
 
+        if ($user->hasRole('auditor')) {
+            return $query->whereIn('role', ['accountant', 'warehouse_manager']);
+        }
+
         if ($user->hasRole('general_manager')) {
-            return $query->whereIn('role', ['admin', 'supervisor', 'lead', 'rep', 'community_sales_representative', 'open_market', 'retail_market', 'sales', 'manager', 'accountant', 'warehouse_manager', 'hr']);
+            return $query->whereIn('role', ['admin', 'supervisor', 'lead', 'rep', 'community_sales_representative', 'open_market', 'retail_market', 'sales', 'manager', 'accountant', 'general_accountant', 'auditor', 'procurement_officer', 'warehouse_manager', 'hr']);
         }
 
         if ($user->hasRole('lead')) {
@@ -64,7 +68,7 @@ class UserResource extends Resource
 
     public static function canCreate(): bool
     {
-        return auth()->user()->hasAnyRole(['admin', 'supervisor', 'general_manager', 'general_accountant', 'manager']);
+        return auth()->user()->hasAnyRole(['admin', 'supervisor', 'general_manager', 'general_accountant', 'auditor', 'manager']);
     }
 
     public static function canEditAny(): bool
@@ -100,7 +104,7 @@ class UserResource extends Resource
             'admin', 'general_manager' => true,
             'supervisor' => in_array($targetRole, ['field_agent', 'community_sales_representative', 'open_market', 'retail_market'], true),
             'manager' => in_array($targetRole, ['community_sales_representative', 'open_market', 'retail_market'], true),
-            'general_accountant' => in_array($targetRole, ['accountant', 'warehouse_manager'], true),
+            'general_accountant', 'auditor' => in_array($targetRole, ['accountant', 'warehouse_manager'], true),
             default => false,
         };
     }

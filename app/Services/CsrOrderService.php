@@ -147,7 +147,7 @@ class CsrOrderService
             }
 
             NotificationService::notifyRoles(
-                ['admin', 'accountant', 'general_accountant', 'manager'],
+                ['admin', 'accountant', 'general_accountant', 'auditor', 'manager'],
                 'csr_order_payment_verification',
                 'CSR order awaiting payment verification',
                 "Order #{$order->id} for {$customer->customer_name} is awaiting payment verification.",

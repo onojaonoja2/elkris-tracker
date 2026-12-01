@@ -29,6 +29,7 @@ class DebtorAgeing extends BaseDashboard
         'manager',
         'accountant',
         'general_accountant',
+        'auditor',
     ];
 
     public static function shouldRegisterNavigation(): bool

@@ -20,6 +20,7 @@ A comprehensive management system for ElkrisFoods to streamline diabetic food cu
 ## Documentation
 
 - [User Guide & Training Manual](docs/user-guide/README.md) — role guides, module guides, sample data, workflows and training exercises
+- [User Guide & Training Manual (PDF)](Elkris-DFAS-User-Guide.pdf) — printable PDF of the full guide
 - [Production Runbook](docs/production-runbook.md) — deployment, UAT and rollback guidance
 
 ## Installation

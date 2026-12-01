@@ -1,6 +1,6 @@
 # Role Guide — Finance & HR
 
-> **Covers:** Accountant, General Accountant, HR
+> **Covers:** Accountant, General Accountant, Auditor, HR
 > **Last verified:** 27 November 2026
 
 ---
@@ -26,7 +26,7 @@
 
 - Approve sales records and stock transfers where required.
 - Create/post invoices, payment vouchers and credit notes.
-- Manage the chart of accounts, journals and accounting periods.
+- Review the chart of accounts and accounting periods.
 - Reconcile bank statements and review debtors.
 - View procurement and production for costing.
 - Approve payroll and record statutory remittances.
@@ -100,8 +100,11 @@ The deletion voids the invoice, cancels/reverses payment vouchers, reverses cred
 ### What you can do
 
 - Everything the Accountant can do.
+- Create and edit Chart of Accounts and Accounting Periods.
+- Close and reopen accounting periods.
+- Approve purchase requisitions and purchase orders, including orders above the procurement threshold.
+- Approve high-value stock adjustments, payment vouchers and payroll runs.
 - Create Accountant and Warehouse Manager users.
-- Oversee finance setup and period control.
 - Review management reports and executive finance data.
 
 ### Sample task — review the trial balance
@@ -137,6 +140,47 @@ The deletion voids the invoice, cancels/reverses payment vouchers, reverses cred
 - **General Manager** for high-value or policy decisions.
 - **Administrator** for system settings and access.
 - **HR** for employee data.
+
+---
+
+## Auditor
+
+### You land on
+
+**Auditor Dashboard**.
+
+### Your daily routine
+
+1. Review the finance overview, procurement overview and outstanding credit.
+2. Review the approval queue: requisitions, purchase orders, stock adjustments and calculated payroll.
+3. Review sales records, credit sales, stock levels and stock movements.
+4. Review the **Audit Trail** for changes made by finance and operations users.
+5. Review management reports and exceptions.
+
+### What you can do
+
+- Everything an Accountant and General Accountant can do.
+- Open the Audit Trail and review audit history.
+- Review the Auditor Dashboard and the finance approval queue.
+- Create Chart of Accounts, Accounting Periods, suppliers, purchase orders, goods received notes, bills of materials and stock adjustments.
+- Create Accountant and Warehouse Manager users.
+- Access the same finance, procurement and production screens as the General Accountant.
+
+### What you cannot do
+
+- Access System Maintenance, Order Settings or Upload Audit.
+- Promote another user to Auditor. Only an Administrator or General Manager can do that.
+
+### Promotion
+
+An Administrator or General Manager can create an Auditor user directly, or promote an existing Accountant or General Accountant to Auditor from the user record. The Auditor role carries all Accountant and General Accountant access, plus the Audit Trail.
+
+> **Important:** The Auditor is a full finance superset, not a read-only audit role. The role can create and approve finance records; it is not an independent external auditor.
+
+### Escalate to
+
+- **General Manager** for policy or high-value decisions.
+- **Administrator** for system settings, role changes and access.
 
 ---
 

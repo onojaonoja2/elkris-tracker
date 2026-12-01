@@ -72,9 +72,9 @@
                         <td>{{ $line['date']->format('d/m/Y') }}</td>
                         <td>{{ $line['reference'] }}</td>
                         <td>{{ $line['description'] }}</td>
-                        <td class="right">{{ $line['debit'] > 0 ? '&#8358;'.number_format($line['debit'], 2) : '-' }}</td>
-                        <td class="right">{{ $line['credit'] > 0 ? '&#8358;'.number_format($line['credit'], 2) : '-' }}</td>
-                        <td class="right">{{ '&#8358;'.number_format($line['balance'], 2) }}</td>
+                        <td class="right">{{ $line['debit'] > 0 ? '₦'.number_format($line['debit'], 2) : '-' }}</td>
+                        <td class="right">{{ $line['credit'] > 0 ? '₦'.number_format($line['credit'], 2) : '-' }}</td>
+                        <td class="right">{{ '₦'.number_format($line['balance'], 2) }}</td>
                     </tr>
                 @endforeach
                 <tr class="total-row">

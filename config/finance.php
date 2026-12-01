@@ -17,6 +17,23 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Finance Approval Thresholds
+    |--------------------------------------------------------------------------
+    |
+    | Accountants can approve or post finance records up to these values.
+    | Above the threshold the action requires a General Accountant, Auditor,
+    | General Manager or Admin.
+    |
+    */
+
+    'stock_adjustment_approval_threshold' => env('FINANCE_STOCK_ADJUSTMENT_APPROVAL_THRESHOLD', 1000000),
+
+    'payment_voucher_approval_threshold' => env('FINANCE_PAYMENT_VOUCHER_APPROVAL_THRESHOLD', 1000000),
+
+    'payroll_approval_threshold' => env('FINANCE_PAYROLL_APPROVAL_THRESHOLD', 5000000),
+
+    /*
+    |--------------------------------------------------------------------------
     | Default Account Mapping
     |--------------------------------------------------------------------------
     |

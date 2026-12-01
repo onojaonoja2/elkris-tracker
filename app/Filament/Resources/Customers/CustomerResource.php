@@ -33,7 +33,7 @@ class CustomerResource extends Resource implements CopilotResource
 
     public static function canCreate(): bool
     {
-        return ! auth()->user()->hasAnyRole(['sales', 'supervisor', 'accountant', 'warehouse_manager', 'general_accountant']);
+        return ! auth()->user()->hasAnyRole(['sales', 'supervisor', 'accountant', 'warehouse_manager', 'general_accountant', 'auditor']);
     }
 
     public static function shouldRegisterNavigation(): bool
@@ -82,7 +82,7 @@ class CustomerResource extends Resource implements CopilotResource
     {
         $user = auth()->user();
 
-        if ($user->hasAnyRole(['admin', 'manager', 'accountant', 'general_manager', 'general_accountant'])) {
+        if ($user->hasAnyRole(['admin', 'manager', 'accountant', 'general_manager', 'general_accountant', 'auditor'])) {
             return parent::getEloquentQuery();
         }
 

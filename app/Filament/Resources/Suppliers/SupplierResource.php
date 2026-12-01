@@ -40,6 +40,8 @@ class SupplierResource extends Resource
         'manager',
         'accountant',
         'general_accountant',
+        'auditor',
+        'procurement_officer',
         'warehouse_manager',
         'supervisor',
     ];
@@ -117,12 +119,12 @@ class SupplierResource extends Resource
 
     public static function canCreate(): bool
     {
-        return auth()->user()?->isProcurementApprover() ?? false;
+        return auth()->user()?->isProcurementCreator() ?? false;
     }
 
     public static function canEdit(Model $record): bool
     {
-        return auth()->user()?->isProcurementApprover() ?? false;
+        return auth()->user()?->isProcurementCreator() ?? false;
     }
 
     public static function canDelete(Model $record): bool

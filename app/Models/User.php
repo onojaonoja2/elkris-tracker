@@ -116,6 +116,38 @@ class User extends Authenticatable implements Auditable, FilamentUser
         return $this->hasRole(UserRole::GeneralManager->value);
     }
 
+    public function isAuditor(): bool
+    {
+        return $this->hasRole(UserRole::Auditor->value);
+    }
+
+    public function isProcurementOfficer(): bool
+    {
+        return $this->hasRole(UserRole::ProcurementOfficer->value);
+    }
+
+    public function canManageFinanceSetup(): bool
+    {
+        return $this->hasAnyRole([
+            UserRole::Admin->value,
+            UserRole::GeneralManager->value,
+            UserRole::Manager->value,
+            UserRole::GeneralAccountant->value,
+            UserRole::Auditor->value,
+        ]);
+    }
+
+    public function isSeniorFinanceApprover(): bool
+    {
+        return $this->hasAnyRole([
+            UserRole::Admin->value,
+            UserRole::GeneralManager->value,
+            UserRole::Manager->value,
+            UserRole::GeneralAccountant->value,
+            UserRole::Auditor->value,
+        ]);
+    }
+
     public function isFinanceViewer(): bool
     {
         return $this->hasAnyRole(UserRole::financeViewers());
@@ -161,14 +193,29 @@ class User extends Authenticatable implements Auditable, FilamentUser
         return $this->hasAnyRole(UserRole::procurementViewers());
     }
 
+    public function isProcurementCreator(): bool
+    {
+        return $this->hasAnyRole(UserRole::procurementCreators());
+    }
+
     public function isProcurementApprover(): bool
     {
         return $this->hasAnyRole(UserRole::procurementApprovers());
     }
 
+    public function isProcurementManager(): bool
+    {
+        return $this->hasAnyRole(UserRole::procurementManagers());
+    }
+
     public function isProcurementReceiver(): bool
     {
         return $this->hasAnyRole(UserRole::procurementReceivers());
+    }
+
+    public function canCreateGoodsReceipts(): bool
+    {
+        return $this->isProcurementReceiver() || $this->isAuditor();
     }
 
     public function canRequestStockAdjustment(): bool

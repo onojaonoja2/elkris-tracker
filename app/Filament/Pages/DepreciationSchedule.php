@@ -37,6 +37,7 @@ class DepreciationSchedule extends Page
         'manager',
         'accountant',
         'general_accountant',
+        'auditor',
     ];
 
     protected string $view = 'filament.pages.depreciation-schedule';

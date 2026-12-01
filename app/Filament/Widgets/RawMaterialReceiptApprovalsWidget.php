@@ -32,7 +32,7 @@ class RawMaterialReceiptApprovalsWidget extends BaseWidget
 
     public static function canView(): bool
     {
-        return auth()->user()?->hasAnyRole(['accountant', 'general_accountant', 'manager', 'admin', 'general_manager']) ?? false;
+        return auth()->user()?->hasAnyRole(['accountant', 'general_accountant', 'auditor', 'manager', 'admin', 'general_manager']) ?? false;
     }
 
     public function table(Table $table): Table

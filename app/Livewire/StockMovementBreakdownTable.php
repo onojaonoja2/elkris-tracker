@@ -25,6 +25,7 @@ class StockMovementBreakdownTable extends Component
     private const array ALLOWED_ROLES = [
         'accountant',
         'general_accountant',
+        'auditor',
         'warehouse_manager',
         'manager',
         'admin',

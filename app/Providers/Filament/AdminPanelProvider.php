@@ -7,6 +7,7 @@ use App\Filament\Http\Middleware\Authenticate;
 use App\Filament\Pages\AccountantDashboard;
 use App\Filament\Pages\AdminCustomerSearch;
 use App\Filament\Pages\AgentDashboard;
+use App\Filament\Pages\AuditorDashboard;
 use App\Filament\Pages\CsrDashboard;
 use App\Filament\Pages\Dashboard;
 use App\Filament\Pages\FieldAgentDashboard;
@@ -75,6 +76,7 @@ class AdminPanelProvider extends PanelProvider
                 WarehouseManagerDashboard::class,
                 AccountantDashboard::class,
                 GeneralAccountantDashboard::class,
+                AuditorDashboard::class,
                 GeneralManagerDashboard::class,
                 HrDashboard::class,
                 ProductionDashboard::class,

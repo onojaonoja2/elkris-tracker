@@ -31,12 +31,64 @@ class EditUser extends EditRecord
             abort(403, 'You are not permitted to assign this role.');
         }
 
+        if (($data['role'] ?? null) === 'auditor') {
+            abort_unless(
+                auth()->user()->hasAnyRole(['admin', 'general_manager']),
+                403,
+                'Only an Administrator or General Manager can assign the Auditor role.',
+            );
+        }
+
+        if (in_array('auditor', $data['additional_roles'] ?? [], true)) {
+            abort_unless(
+                auth()->user()->hasAnyRole(['admin', 'general_manager']),
+                403,
+                'Only an Administrator or General Manager can assign the Auditor role.',
+            );
+
+            abort_unless(
+                in_array($data['role'] ?? $this->getRecord()->role, ['accountant', 'general_accountant', 'auditor'], true),
+                403,
+                'The Auditor role can only be added to an Accountant or General Accountant.',
+            );
+        }
+
         return $data;
     }
 
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('promoteToAuditor')
+                ->label('Promote to Auditor')
+                ->icon('heroicon-o-shield-check')
+                ->color('warning')
+                ->visible(fn (): bool => auth()->user()->hasAnyRole(['admin', 'general_manager'])
+                    && in_array($this->getRecord()->role, ['accountant', 'general_accountant'], true))
+                ->requiresConfirmation()
+                ->modalHeading('Promote to Auditor')
+                ->modalDescription('This gives the user full Accountant and General Accountant finance access, plus read-only access to the Audit Trail. Continue?')
+                ->modalSubmitActionLabel('Promote to Auditor')
+                ->action(function (): void {
+                    $user = $this->getRecord();
+                    $additionalRoles = collect($user->additional_roles ?? [])
+                        ->reject(fn (string $role): bool => in_array($role, ['accountant', 'general_accountant', 'auditor'], true))
+                        ->values()
+                        ->all();
+
+                    $user->update([
+                        'role' => 'auditor',
+                        'additional_roles' => $additionalRoles,
+                    ]);
+
+                    Notification::make()
+                        ->success()
+                        ->title('Promoted to Auditor')
+                        ->body($user->name.' now has Auditor access.')
+                        ->send();
+
+                    $this->redirect(route('filament.admin.resources.users.index'));
+                }),
             Action::make('deleteUser')
                 ->label('Delete User')
                 ->color('danger')

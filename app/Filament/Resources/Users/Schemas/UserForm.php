@@ -44,7 +44,9 @@ class UserForm
                     ->visible(fn (string $operation): bool => $operation === 'edit'),
                 Select::make('role')
                     ->label('Primary Role')
-                    ->options(self::getRoleOptions())
+                    ->options(fn (string $operation): array => $operation === 'create'
+                        ? self::getCreateRoleOptions()
+                        : self::getRoleOptions())
                     ->required()
                     ->default('community_sales_representative')
                     ->selectablePlaceholder(false)
@@ -52,7 +54,7 @@ class UserForm
 
                 Select::make('additional_roles')
                     ->label('Additional Roles')
-                    ->options(self::getRoleOptions())
+                    ->options(array_diff_key(self::getRoleOptions(), ['auditor' => true]))
                     ->multiple()
                     ->visible(fn (): bool => auth()->user()->hasAnyRole(['admin', 'general_manager']))
                     ->live(),
@@ -148,6 +150,17 @@ class UserForm
             || self::hasRoleValue($get, 'retail_market');
     }
 
+    public static function getCreateRoleOptions(): array
+    {
+        $options = self::getRoleOptions();
+
+        if (! auth()->user()->hasAnyRole(['admin', 'general_manager'])) {
+            unset($options['auditor']);
+        }
+
+        return $options;
+    }
+
     public static function getRoleOptions(): array
     {
         $user = auth()->user();
@@ -168,7 +181,7 @@ class UserForm
             ];
         }
 
-        if ($user->hasRole('general_accountant')) {
+        if ($user->hasRole('general_accountant') || $user->hasRole('auditor')) {
             return [
                 'accountant' => 'Accountant',
                 'warehouse_manager' => 'Warehouse Manager',
@@ -180,6 +193,8 @@ class UserForm
             'manager' => 'Manager',
             'general_manager' => 'General Manager',
             'general_accountant' => 'General Accountant',
+            'auditor' => 'Auditor',
+            'procurement_officer' => 'Procurement Officer',
             'supervisor' => 'Supervisor',
             'lead' => 'Team Lead',
             'rep' => 'Elkris Portfolio Agent',

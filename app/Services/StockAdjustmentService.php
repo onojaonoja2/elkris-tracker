@@ -84,6 +84,16 @@ class StockAdjustmentService
             ]);
         }
 
+        $threshold = (float) config('finance.stock_adjustment_approval_threshold', 0);
+
+        if ($threshold > 0
+            && $adjustment->totalCost() > $threshold
+            && ! $actor->isSeniorFinanceApprover()) {
+            throw ValidationException::withMessages([
+                'status' => 'This stock adjustment exceeds the finance approval threshold and requires a General Accountant or Auditor.',
+            ]);
+        }
+
         return DB::transaction(function () use ($adjustment, $actor): StockAdjustment {
             $totalCost = 0.0;
 

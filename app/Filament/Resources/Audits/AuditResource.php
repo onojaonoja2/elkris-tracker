@@ -32,13 +32,18 @@ class AuditResource extends Resource
 
     protected static ?string $navigationLabel = 'Audit Trail';
 
-    protected static ?string $navigationRole = 'admin';
+    protected static array $navigationRoles = [
+        'admin',
+        'manager',
+        'general_manager',
+        'auditor',
+    ];
 
     protected static ?int $navigationSort = 99;
 
     public static function canViewAny(): bool
     {
-        return auth()->user()->hasAnyRole(['admin', 'manager', 'general_manager']);
+        return auth()->user()->hasAnyRole(['admin', 'manager', 'general_manager', 'auditor']);
     }
 
     public static function canCreate(): bool

@@ -28,7 +28,7 @@ class DamagedReturnsBreakdownWidget extends TableWidget
 
     public static function canView(): bool
     {
-        return auth()->user()->hasAnyRole(['admin', 'manager', 'supervisor', 'accountant', 'general_manager', 'general_accountant']);
+        return auth()->user()->hasAnyRole(['admin', 'manager', 'supervisor', 'accountant', 'general_manager', 'general_accountant', 'auditor']);
     }
 
     public function table(Table $table): Table

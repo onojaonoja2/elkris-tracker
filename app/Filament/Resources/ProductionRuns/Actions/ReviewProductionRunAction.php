@@ -61,6 +61,6 @@ class ReviewProductionRunAction extends Action
             return false;
         }
 
-        return $user->hasAnyRole(['admin', 'general_accountant', 'accountant']);
+        return $user->hasAnyRole(['admin', 'general_accountant', 'accountant', 'auditor']);
     }
 }

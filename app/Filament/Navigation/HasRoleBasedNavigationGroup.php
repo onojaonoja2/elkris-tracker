@@ -35,6 +35,8 @@ trait HasRoleBasedNavigationGroup
             'sales' => 'Sales',
             'accountant' => 'Accountant',
             'general_accountant' => 'General Accountant',
+            'auditor' => 'Auditor',
+            'procurement_officer' => 'Procurement',
             'warehouse_manager' => 'Warehouse',
             'production_management' => 'Production',
             'hr' => 'HR',

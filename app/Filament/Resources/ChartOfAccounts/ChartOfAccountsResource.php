@@ -44,6 +44,7 @@ class ChartOfAccountsResource extends Resource
         'manager',
         'accountant',
         'general_accountant',
+        'auditor',
     ];
 
     public static function form(Schema $schema): Schema
@@ -130,12 +131,12 @@ class ChartOfAccountsResource extends Resource
 
     public static function canCreate(): bool
     {
-        return auth()->user()?->hasAnyRole(['admin', 'general_manager', 'manager']) ?? false;
+        return auth()->user()?->canManageFinanceSetup() ?? false;
     }
 
     public static function canEdit(Model $record): bool
     {
-        return auth()->user()?->hasAnyRole(['admin', 'general_manager', 'manager']) ?? false;
+        return auth()->user()?->canManageFinanceSetup() ?? false;
     }
 
     public static function canDelete(Model $record): bool

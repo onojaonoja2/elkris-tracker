@@ -461,7 +461,7 @@ class StockTransfersTable
                     ->label('Approve')
                     ->icon('heroicon-o-check-badge')
                     ->color('success')
-                    ->visible(fn (StockTransfer $record) => $record->status === StockTransferStatus::Requested && auth()->user()->hasRole('accountant') && ! $record->isSalesRecordRequest())
+                    ->visible(fn (StockTransfer $record) => $record->status === StockTransferStatus::Requested && auth()->user()->hasAnyRole(['accountant', 'auditor']) && ! $record->isSalesRecordRequest())
                     ->requiresConfirmation()
                     ->modalHeading('Approve Stock Request')
                     ->modalDescription('Confirm approval of this stock request. Warehouse stock will be verified.')
@@ -474,7 +474,7 @@ class StockTransfersTable
                     ->label('Reject')
                     ->icon('heroicon-o-x-circle')
                     ->color('danger')
-                    ->visible(fn (StockTransfer $record) => $record->status === StockTransferStatus::Requested && auth()->user()->hasRole('accountant') && ! $record->isSalesRecordRequest())
+                    ->visible(fn (StockTransfer $record) => $record->status === StockTransferStatus::Requested && auth()->user()->hasAnyRole(['accountant', 'auditor']) && ! $record->isSalesRecordRequest())
                     ->form([
                         Textarea::make('rejection_reason')
                             ->label('Reason for Rejection')

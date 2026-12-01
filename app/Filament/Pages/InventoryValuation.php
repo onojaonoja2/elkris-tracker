@@ -33,6 +33,7 @@ class InventoryValuation extends Page
         'manager',
         'accountant',
         'general_accountant',
+        'auditor',
         'warehouse_manager',
         'supervisor',
         'production_management',

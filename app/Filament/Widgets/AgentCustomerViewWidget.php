@@ -26,7 +26,7 @@ class AgentCustomerViewWidget extends BaseWidget
 
     public static function canView(): bool
     {
-        return auth()->user()->hasAnyRole(['supervisor', 'manager', 'accountant', 'admin', 'general_manager', 'general_accountant']);
+        return auth()->user()->hasAnyRole(['supervisor', 'manager', 'accountant', 'admin', 'general_manager', 'general_accountant', 'auditor']);
     }
 
     public function table(Table $table): Table

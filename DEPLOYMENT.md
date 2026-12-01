@@ -5,6 +5,8 @@
 ## Overview
 Deploying the new Laravel/Filament application to VPS at `/www/wwwroot/dfasdemo.elkrisfoods.com`
 
+> For repeatable git-based deployments after the initial setup, see section 19 of [`deploymentguide.md`](deploymentguide.md).
+
 ## Prerequisites (Verify in aaPanel)
 - [ ] PHP 8.3 or 8.4 installed
 - [ ] MySQL/MariaDB installed

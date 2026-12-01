@@ -8,6 +8,8 @@ use App\Models\TrialOrder;
 use App\Observers\CustomerObserver;
 use App\Observers\OrderObserver;
 use App\Observers\TrialOrderObserver;
+use Filament\Actions\CreateAction;
+use Filament\Resources\Pages\ListRecords;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -25,6 +27,18 @@ class AppServiceProvider extends ServiceProvider
         Customer::observe(CustomerObserver::class);
         Order::observe(OrderObserver::class);
         TrialOrder::observe(TrialOrderObserver::class);
+
+        CreateAction::configureUsing(function (CreateAction $action): void {
+            $action->visible(function () use ($action): bool {
+                $livewire = $action->getLivewire();
+
+                if (! $livewire instanceof ListRecords) {
+                    return true;
+                }
+
+                return $livewire::getResource()::canCreate();
+            });
+        });
 
         RateLimiter::for('api', fn (Request $request): Limit => Limit::perMinute(60)
             ->by($request->user()?->getAuthIdentifier() ?? $request->ip()));

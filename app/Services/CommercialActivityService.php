@@ -113,6 +113,8 @@ class CommercialActivityService
             UserRole::GeneralManager->value => 'General Manager',
             UserRole::Accountant->value => 'Accountant',
             UserRole::GeneralAccountant->value => 'General Accountant',
+            UserRole::Auditor->value => 'Auditor',
+            UserRole::ProcurementOfficer->value => 'Procurement Officer',
             UserRole::Supervisor->value => 'Supervisor',
             UserRole::WarehouseManager->value => 'Warehouse Manager',
         ];

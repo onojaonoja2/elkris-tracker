@@ -17,6 +17,7 @@ class CustomerPolicy
             'supervisor', 'field_agent', 'community_sales_representative',
             'open_market', 'retail_market', 'general_manager',
             'accountant', 'general_accountant',
+            'auditor',
         ]);
     }
 
@@ -36,7 +37,7 @@ class CustomerPolicy
      */
     public function create(User $user): bool
     {
-        return ! in_array($user->role, ['sales', 'supervisor', 'accountant', 'warehouse_manager', 'general_accountant']);
+        return ! in_array($user->role, ['sales', 'supervisor', 'accountant', 'warehouse_manager', 'general_accountant', 'auditor']);
     }
 
     /**
@@ -44,7 +45,7 @@ class CustomerPolicy
      */
     public function update(User $user, Customer $customer): bool
     {
-        if (in_array($user->role, ['admin', 'manager', 'general_manager', 'general_accountant'])) {
+        if (in_array($user->role, ['admin', 'manager', 'general_manager', 'general_accountant', 'auditor'])) {
             return true;
         }
 

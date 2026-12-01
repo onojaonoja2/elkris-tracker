@@ -37,6 +37,8 @@ class ProcurementReports extends Page
         'manager',
         'accountant',
         'general_accountant',
+        'auditor',
+        'procurement_officer',
         'warehouse_manager',
         'supervisor',
     ];

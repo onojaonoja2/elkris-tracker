@@ -51,6 +51,7 @@ class JournalEntryResource extends Resource
         'manager',
         'accountant',
         'general_accountant',
+        'auditor',
     ];
 
     public static function form(Schema $schema): Schema

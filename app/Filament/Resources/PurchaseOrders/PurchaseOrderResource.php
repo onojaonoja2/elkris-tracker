@@ -56,6 +56,8 @@ class PurchaseOrderResource extends Resource
         'manager',
         'accountant',
         'general_accountant',
+        'auditor',
+        'procurement_officer',
         'warehouse_manager',
         'supervisor',
     ];
@@ -189,7 +191,8 @@ class PurchaseOrderResource extends Resource
             ->defaultSort('order_date', 'desc')
             ->recordActions([
                 ViewAction::make(),
-                EditAction::make()->visible(fn (PurchaseOrder $record): bool => $record->isDraft()),
+                EditAction::make()->visible(fn (PurchaseOrder $record): bool => $record->isDraft()
+                    && (auth()->user()?->isProcurementCreator() ?? false)),
                 Action::make('pdf')
                     ->label('PDF')
                     ->icon('heroicon-o-document-arrow-down')
@@ -199,7 +202,9 @@ class PurchaseOrderResource extends Resource
                     ->label('Submit')
                     ->icon('heroicon-o-paper-airplane')
                     ->color('info')
-                    ->visible(fn (PurchaseOrder $record): bool => $record->isDraft())
+                    ->visible(fn (PurchaseOrder $record): bool => $record->isDraft()
+                        && ((auth()->user()?->isProcurementCreator() ?? false)
+                            || (auth()->user()?->isProcurementApprover() ?? false)))
                     ->requiresConfirmation()
                     ->action(fn (PurchaseOrder $record) => self::runAction(
                         fn () => PurchaseOrderService::submit($record, auth()->user()),
@@ -231,7 +236,8 @@ class PurchaseOrderResource extends Resource
                     ->label('Send to Supplier')
                     ->icon('heroicon-o-paper-airplane')
                     ->color('primary')
-                    ->visible(fn (PurchaseOrder $record): bool => $record->status === PurchaseOrderStatus::Approved)
+                    ->visible(fn (PurchaseOrder $record): bool => $record->status === PurchaseOrderStatus::Approved
+                        && (auth()->user()?->isProcurementCreator() ?? false))
                     ->requiresConfirmation()
                     ->action(fn (PurchaseOrder $record) => self::runAction(
                         fn () => PurchaseOrderService::send($record, auth()->user()),
@@ -241,7 +247,8 @@ class PurchaseOrderResource extends Resource
                     ->label('Record GRN')
                     ->icon('heroicon-o-inbox-arrow-down')
                     ->color('success')
-                    ->visible(fn (PurchaseOrder $record): bool => $record->canReceive())
+                    ->visible(fn (PurchaseOrder $record): bool => $record->canReceive()
+                        && (auth()->user()?->canCreateGoodsReceipts() ?? false))
                     ->url(fn (PurchaseOrder $record): string => GoodsReceiptNoteResource::getUrl('create', [
                         'purchase_order_id' => $record->id,
                     ])),
@@ -252,7 +259,7 @@ class PurchaseOrderResource extends Resource
                     ->visible(fn (PurchaseOrder $record): bool => in_array($record->status, [
                         PurchaseOrderStatus::Received,
                         PurchaseOrderStatus::PartiallyReceived,
-                    ], true))
+                    ], true) && (auth()->user()?->isProcurementManager() ?? false))
                     ->requiresConfirmation()
                     ->action(fn (PurchaseOrder $record) => self::runAction(
                         fn () => PurchaseOrderService::close($record, auth()->user()),
@@ -266,7 +273,7 @@ class PurchaseOrderResource extends Resource
                         PurchaseOrderStatus::Cancelled,
                         PurchaseOrderStatus::Closed,
                         PurchaseOrderStatus::Received,
-                    ], true))
+                    ], true) && (auth()->user()?->isProcurementManager() ?? false))
                     ->form([Textarea::make('reason')->required()])
                     ->action(fn (PurchaseOrder $record, array $data) => self::runAction(
                         fn () => PurchaseOrderService::cancel($record, auth()->user()),
@@ -282,12 +289,12 @@ class PurchaseOrderResource extends Resource
 
     public static function canCreate(): bool
     {
-        return auth()->user()?->isProcurementApprover() ?? false;
+        return auth()->user()?->isProcurementCreator() ?? false;
     }
 
     public static function canEdit(Model $record): bool
     {
-        return $record->isDraft() && (auth()->user()?->isProcurementApprover() ?? false);
+        return $record->isDraft() && (auth()->user()?->isProcurementCreator() ?? false);
     }
 
     public static function canDelete(Model $record): bool

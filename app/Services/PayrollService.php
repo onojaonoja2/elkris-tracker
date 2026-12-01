@@ -118,6 +118,16 @@ class PayrollService
         self::assertPayrollApprover($actor);
         $run->refresh()->load('items');
 
+        $threshold = (float) config('finance.payroll_approval_threshold', 0);
+
+        if ($threshold > 0
+            && (float) $run->gross_total > $threshold
+            && ! $actor->isSeniorFinanceApprover()) {
+            throw ValidationException::withMessages([
+                'status' => 'This payroll run exceeds the finance approval threshold and requires a General Accountant or Auditor.',
+            ]);
+        }
+
         if (! $run->isCalculated()) {
             throw ValidationException::withMessages([
                 'status' => 'Only calculated payroll runs can be approved.',
@@ -148,6 +158,16 @@ class PayrollService
     {
         self::assertPayrollApprover($actor);
         $run->refresh();
+
+        $threshold = (float) config('finance.payroll_approval_threshold', 0);
+
+        if ($threshold > 0
+            && (float) $run->gross_total > $threshold
+            && ! $actor->isSeniorFinanceApprover()) {
+            throw ValidationException::withMessages([
+                'status' => 'This payroll run exceeds the finance approval threshold and requires a General Accountant or Auditor.',
+            ]);
+        }
 
         if (! $run->isApproved()) {
             throw ValidationException::withMessages([

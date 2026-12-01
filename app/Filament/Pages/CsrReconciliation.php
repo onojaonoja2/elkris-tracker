@@ -29,6 +29,7 @@ class CsrReconciliation extends BaseDashboard
         'manager',
         'accountant',
         'general_accountant',
+        'auditor',
         'supervisor',
     ];
 

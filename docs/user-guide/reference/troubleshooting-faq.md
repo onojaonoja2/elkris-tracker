@@ -154,7 +154,7 @@ Choosing the wrong one causes a large variance.
 
 ### Cannot approve PO
 
-Your role is not a procurement approver. Manager/GM/Admin can approve.
+Your role is not a procurement approver. Manager, Accountant, General Accountant, Auditor, GM and Admin can approve. Orders above the procurement threshold require a General Accountant, Auditor, GM or Admin.
 
 ### GRN does not match PO
 

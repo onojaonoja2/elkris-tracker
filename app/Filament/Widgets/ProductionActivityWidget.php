@@ -47,6 +47,7 @@ class ProductionActivityWidget extends BaseWidget
             'admin',
             'accountant',
             'general_accountant',
+            'auditor',
         ]);
     }
 }

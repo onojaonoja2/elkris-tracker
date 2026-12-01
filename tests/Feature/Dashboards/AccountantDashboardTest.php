@@ -7,6 +7,7 @@ use App\Filament\Pages\AccountantDashboard;
 use App\Filament\Pages\GeneralAccountantDashboard;
 use App\Filament\Widgets\AccountantCreditSalesWidget;
 use App\Filament\Widgets\AccountantCsrOverviewWidget;
+use App\Filament\Widgets\AccountantCustomersWidget;
 use App\Filament\Widgets\AccountantDamagedReturnsWidget;
 use App\Filament\Widgets\AccountantRepSalesWidget;
 use App\Filament\Widgets\AccountantSalesRecordsWidget;
@@ -16,6 +17,11 @@ use App\Filament\Widgets\AccountantStockLevelsWidget;
 use App\Filament\Widgets\AccountantStockMovementsWidget;
 use App\Filament\Widgets\AccountantStockTransferApprovalWidget;
 use App\Filament\Widgets\DamagedReturnsBreakdownWidget;
+use App\Filament\Widgets\ManagerConversionWidget;
+use App\Filament\Widgets\ManagerCreditSalesWidget;
+use App\Filament\Widgets\ManagerCustomersWidget;
+use App\Filament\Widgets\ManagerPortfolioPerAgentWidget;
+use App\Filament\Widgets\ManagerStockLevelsOverviewWidget;
 use App\Livewire\RepSalesBreakdownTable;
 use App\Livewire\StockMovementBreakdownTable;
 use App\Models\AgentStock;
@@ -38,6 +44,22 @@ use Tests\TestCase;
 class AccountantDashboardTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_general_accountant_dashboard_does_not_include_manager_widgets(): void
+    {
+        $this->actingAs(User::factory()->generalManager()->create());
+
+        $component = Livewire::test(GeneralAccountantDashboard::class)->assertOk();
+
+        $widgets = $component->instance()->getWidgets();
+
+        $this->assertContains(AccountantCustomersWidget::class, $widgets);
+        $this->assertNotContains(ManagerCustomersWidget::class, $widgets);
+        $this->assertNotContains(ManagerPortfolioPerAgentWidget::class, $widgets);
+        $this->assertNotContains(ManagerConversionWidget::class, $widgets);
+        $this->assertNotContains(ManagerCreditSalesWidget::class, $widgets);
+        $this->assertNotContains(ManagerStockLevelsOverviewWidget::class, $widgets);
+    }
 
     public function test_accountant_dashboard_renders(): void
     {

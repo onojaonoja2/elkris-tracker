@@ -34,6 +34,7 @@ class ProductionCosting extends Page
         'production_management',
         'accountant',
         'general_accountant',
+        'auditor',
     ];
 
     protected string $view = 'filament.pages.production-costing';
@@ -44,6 +45,7 @@ class ProductionCosting extends Page
     {
         return auth()->check() && auth()->user()->hasAnyRole([
             'admin', 'general_manager', 'manager', 'production_management', 'accountant', 'general_accountant',
+            'auditor',
         ]);
     }
 

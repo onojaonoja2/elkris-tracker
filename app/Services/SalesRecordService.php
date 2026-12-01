@@ -853,7 +853,7 @@ class SalesRecordService
         });
 
         NotificationService::notifyRoles(
-            ['admin', 'supervisor', 'accountant', 'general_accountant'],
+            ['admin', 'supervisor', 'accountant', 'general_accountant', 'auditor'],
             'credit_proof_review_requested',
             'Payment proof review requested',
             "Agent #{$record->agent_id} has requested a payment proof review for credit sale #{$record->id}.",

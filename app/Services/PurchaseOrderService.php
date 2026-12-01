@@ -19,7 +19,7 @@ class PurchaseOrderService
      */
     public static function create(array $data, User $actor): PurchaseOrder
     {
-        self::assertApprover($actor);
+        self::assertCreator($actor);
 
         $items = self::normaliseItems($data['items'] ?? []);
 
@@ -70,7 +70,7 @@ class PurchaseOrderService
      */
     public static function update(PurchaseOrder $order, array $data, User $actor): PurchaseOrder
     {
-        self::assertApprover($actor);
+        self::assertCreator($actor);
 
         if (! $order->isDraft()) {
             throw ValidationException::withMessages([
@@ -113,7 +113,7 @@ class PurchaseOrderService
 
     public static function submit(PurchaseOrder $order, User $actor): void
     {
-        self::assertApprover($actor);
+        self::assertSubmitter($actor);
 
         if (! $order->isDraft()) {
             throw ValidationException::withMessages([
@@ -140,13 +140,19 @@ class PurchaseOrderService
             ]);
         }
 
+        if ($order->created_by === $actor->id && ! $actor->hasRole('admin')) {
+            throw ValidationException::withMessages([
+                'status' => 'The person who created a purchase order cannot approve it.',
+            ]);
+        }
+
         $threshold = (float) config('procurement.po_approval_threshold', 0);
 
         if ($threshold > 0
             && (float) $order->total > $threshold
-            && ! $actor->hasAnyRole(['admin', 'general_manager'])) {
+            && ! $actor->hasAnyRole(['admin', 'general_manager', 'general_accountant', 'auditor'])) {
             throw ValidationException::withMessages([
-                'status' => 'This purchase order exceeds the approval threshold and requires the General Manager.',
+                'status' => 'This purchase order exceeds the approval threshold and requires the General Manager, General Accountant or Auditor.',
             ]);
         }
 
@@ -182,7 +188,7 @@ class PurchaseOrderService
 
     public static function send(PurchaseOrder $order, User $actor): void
     {
-        self::assertApprover($actor);
+        self::assertSender($actor);
 
         if ($order->status !== PurchaseOrderStatus::Approved) {
             throw ValidationException::withMessages([
@@ -195,7 +201,7 @@ class PurchaseOrderService
 
     public static function close(PurchaseOrder $order, User $actor): void
     {
-        self::assertApprover($actor);
+        self::assertManager($actor);
 
         if (! in_array($order->status, [
             PurchaseOrderStatus::Received,
@@ -211,7 +217,7 @@ class PurchaseOrderService
 
     public static function cancel(PurchaseOrder $order, User $actor): void
     {
-        self::assertApprover($actor);
+        self::assertManager($actor);
 
         $order->loadMissing('items');
 
@@ -232,7 +238,7 @@ class PurchaseOrderService
 
     public static function createFromRequisition(PurchaseRequisition $requisition, array $data, User $actor): PurchaseOrder
     {
-        self::assertApprover($actor);
+        self::assertCreator($actor);
 
         if (! $requisition->isApproved()) {
             throw ValidationException::withMessages([
@@ -341,6 +347,42 @@ class PurchaseOrderService
         }
 
         return $normalised;
+    }
+
+    private static function assertCreator(User $actor): void
+    {
+        if (! $actor->isProcurementCreator()) {
+            throw ValidationException::withMessages([
+                'status' => 'You are not authorised to create or edit purchase orders.',
+            ]);
+        }
+    }
+
+    private static function assertSubmitter(User $actor): void
+    {
+        if (! $actor->isProcurementCreator() && ! $actor->isProcurementApprover()) {
+            throw ValidationException::withMessages([
+                'status' => 'You are not authorised to submit purchase orders.',
+            ]);
+        }
+    }
+
+    private static function assertSender(User $actor): void
+    {
+        if (! $actor->isProcurementCreator()) {
+            throw ValidationException::withMessages([
+                'status' => 'You are not authorised to send purchase orders.',
+            ]);
+        }
+    }
+
+    private static function assertManager(User $actor): void
+    {
+        if (! $actor->isProcurementManager()) {
+            throw ValidationException::withMessages([
+                'status' => 'You are not authorised to close or cancel purchase orders.',
+            ]);
+        }
     }
 
     private static function assertApprover(User $actor): void

@@ -43,6 +43,7 @@ class AccountingPeriodResource extends Resource
         'manager',
         'accountant',
         'general_accountant',
+        'auditor',
     ];
 
     public static function form(Schema $schema): Schema
@@ -80,13 +81,13 @@ class AccountingPeriodResource extends Resource
             ->defaultSort('start_date', 'desc')
             ->recordActions([
                 EditAction::make()
-                    ->visible(fn (): bool => auth()->user()?->hasAnyRole(['admin', 'general_manager', 'manager']) ?? false),
+                    ->visible(fn (): bool => auth()->user()?->canManageFinanceSetup() ?? false),
                 Action::make('close')
                     ->label('Close Period')
                     ->icon('heroicon-o-lock-closed')
                     ->color('danger')
                     ->visible(fn (AccountingPeriod $record): bool => $record->isOpen()
-                        && (auth()->user()?->hasAnyRole(['admin', 'manager', 'general_manager']) ?? false))
+                        && (auth()->user()?->canManageFinanceSetup() ?? false))
                     ->requiresConfirmation()
                     ->modalDescription('No journal entries can be posted into this period after it is closed.')
                     ->action(function (AccountingPeriod $record): void {
@@ -109,7 +110,7 @@ class AccountingPeriodResource extends Resource
                     ->icon('heroicon-o-lock-open')
                     ->color('warning')
                     ->visible(fn (AccountingPeriod $record): bool => ! $record->isOpen()
-                        && (auth()->user()?->hasAnyRole(['admin', 'general_manager']) ?? false))
+                        && (auth()->user()?->canManageFinanceSetup() ?? false))
                     ->requiresConfirmation()
                     ->action(function (AccountingPeriod $record): void {
                         try {
@@ -136,12 +137,12 @@ class AccountingPeriodResource extends Resource
 
     public static function canCreate(): bool
     {
-        return auth()->user()?->hasAnyRole(['admin', 'general_manager', 'manager']) ?? false;
+        return auth()->user()?->canManageFinanceSetup() ?? false;
     }
 
     public static function canEdit(Model $record): bool
     {
-        return auth()->user()?->hasAnyRole(['admin', 'general_manager', 'manager']) ?? false;
+        return auth()->user()?->canManageFinanceSetup() ?? false;
     }
 
     public static function canDelete(Model $record): bool

@@ -49,6 +49,7 @@ class ShipmentResource extends Resource
         'admin',
         'general_manager',
         'manager',
+        'procurement_officer',
         'warehouse_manager',
         'supervisor',
     ];
@@ -168,12 +169,12 @@ class ShipmentResource extends Resource
 
     public static function canCreate(): bool
     {
-        return auth()->user()?->isProcurementViewer() ?? false;
+        return auth()->user()?->isProcurementCreator() ?? false;
     }
 
     public static function canEdit(Model $record): bool
     {
-        return auth()->user()?->isProcurementViewer() ?? false;
+        return auth()->user()?->isProcurementCreator() ?? false;
     }
 
     public static function canDelete(Model $record): bool

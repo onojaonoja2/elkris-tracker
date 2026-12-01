@@ -46,6 +46,7 @@ class BillOfMaterialResource extends Resource
         'production_management',
         'accountant',
         'general_accountant',
+        'auditor',
     ];
 
     public static function form(Schema $schema): Schema
@@ -163,17 +164,18 @@ class BillOfMaterialResource extends Resource
     {
         return auth()->user()?->hasAnyRole([
             'admin', 'general_manager', 'manager', 'production_management', 'accountant', 'general_accountant',
+            'auditor',
         ]) ?? false;
     }
 
     public static function canCreate(): bool
     {
-        return auth()->user()?->hasAnyRole(['admin', 'general_manager', 'manager', 'production_management']) ?? false;
+        return auth()->user()?->hasAnyRole(['admin', 'general_manager', 'manager', 'production_management', 'auditor']) ?? false;
     }
 
     public static function canEdit(Model $record): bool
     {
-        return auth()->user()?->hasAnyRole(['admin', 'general_manager', 'manager', 'production_management']) ?? false;
+        return auth()->user()?->hasAnyRole(['admin', 'general_manager', 'manager', 'production_management', 'auditor']) ?? false;
     }
 
     public static function canDelete(Model $record): bool

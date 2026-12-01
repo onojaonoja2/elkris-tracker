@@ -25,7 +25,7 @@ class SalesRecordResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedDocumentText;
 
-    protected static array $navigationRoles = ['admin', 'manager', 'supervisor', 'accountant', 'general_accountant'];
+    protected static array $navigationRoles = ['admin', 'manager', 'supervisor', 'accountant', 'general_accountant', 'auditor'];
 
     protected static bool $shouldRegisterNavigation = true;
 
@@ -49,6 +49,7 @@ class SalesRecordResource extends Resource
         return auth()->user()->hasAnyRole([
             'open_market', 'retail_market', 'community_sales_representative',
             'supervisor', 'accountant', 'admin', 'manager',
+            'auditor',
         ]);
     }
 

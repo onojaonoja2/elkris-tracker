@@ -101,6 +101,16 @@ class PaymentVoucherService
             ]);
         }
 
+        $threshold = (float) config('finance.payment_voucher_approval_threshold', 0);
+
+        if ($threshold > 0
+            && (float) $voucher->amount > $threshold
+            && ! $actor->isSeniorFinanceApprover()) {
+            throw ValidationException::withMessages([
+                'status' => 'This payment voucher exceeds the finance approval threshold and requires a General Accountant or Auditor.',
+            ]);
+        }
+
         $allocated = round((float) $voucher->allocations->sum('amount'), 2);
 
         if ($allocated > (float) $voucher->amount + 0.005) {

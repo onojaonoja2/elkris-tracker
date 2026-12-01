@@ -103,6 +103,27 @@ class UserFactory extends Factory
         ]);
     }
 
+    public function generalAccountant(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => UserRole::GeneralAccountant->value,
+        ]);
+    }
+
+    public function auditor(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => UserRole::Auditor->value,
+        ]);
+    }
+
+    public function procurementOfficer(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => UserRole::ProcurementOfficer->value,
+        ]);
+    }
+
     public function sales(): static
     {
         return $this->state(fn (array $attributes) => [

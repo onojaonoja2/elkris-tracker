@@ -55,6 +55,8 @@ class GoodsReceiptNoteResource extends Resource
         'manager',
         'accountant',
         'general_accountant',
+        'auditor',
+        'procurement_officer',
         'warehouse_manager',
         'supervisor',
     ];
@@ -233,7 +235,8 @@ class GoodsReceiptNoteResource extends Resource
                     ->label('Post Receipt')
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
-                    ->visible(fn (GoodsReceiptNote $record): bool => $record->isDraft())
+                    ->visible(fn (GoodsReceiptNote $record): bool => $record->isDraft()
+                        && (auth()->user()?->isProcurementReceiver() ?? false))
                     ->requiresConfirmation()
                     ->modalDescription('Posting increases warehouse stock, creates batches and accrues the receipt in the ledger.')
                     ->action(function (GoodsReceiptNote $record): void {
@@ -261,12 +264,12 @@ class GoodsReceiptNoteResource extends Resource
 
     public static function canCreate(): bool
     {
-        return auth()->user()?->isProcurementReceiver() ?? false;
+        return auth()->user()?->canCreateGoodsReceipts() ?? false;
     }
 
     public static function canEdit(Model $record): bool
     {
-        return $record->isDraft() && (auth()->user()?->isProcurementReceiver() ?? false);
+        return $record->isDraft() && (auth()->user()?->canCreateGoodsReceipts() ?? false);
     }
 
     public static function canDelete(Model $record): bool

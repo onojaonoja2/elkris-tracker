@@ -52,6 +52,31 @@ class CustomerStatementExporterTest extends TestCase
         $this->assertStringStartsWith('PK', $this->streamedContent($xlsx));
     }
 
+    public function test_the_customer_statement_template_uses_the_naira_symbol_in_transaction_lines(): void
+    {
+        $accountant = User::factory()->accountant()->create();
+        $customer = Customer::factory()->create([
+            'customer_name' => 'Naira Symbol Customer',
+        ]);
+
+        SalesRecord::factory()->create([
+            'customer_id' => $customer->id,
+            'agent_id' => $accountant->id,
+            'is_credit' => true,
+            'status' => 'approved',
+            'credit_status' => 'pending_payment',
+            'total_value' => 750,
+            'expected_collection_date' => now()->addDays(7)->toDateString(),
+        ]);
+
+        $statement = CustomerStatementService::build($customer, Carbon::parse('2026-01-01'), Carbon::parse('2026-12-31'));
+
+        $html = view('pdf.customer-statement', $statement)->render();
+
+        $this->assertStringContainsString('₦', $html);
+        $this->assertStringNotContainsString('&amp;#8358;', $html);
+    }
+
     public function test_it_exports_the_ageing_report_as_pdf_and_xlsx(): void
     {
         $accountant = User::factory()->accountant()->create();

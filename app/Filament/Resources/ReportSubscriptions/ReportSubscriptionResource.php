@@ -47,6 +47,7 @@ class ReportSubscriptionResource extends Resource
         'manager',
         'accountant',
         'general_accountant',
+        'auditor',
     ];
 
     public static function form(Schema $schema): Schema
@@ -118,6 +119,7 @@ class ReportSubscriptionResource extends Resource
     {
         return auth()->user()?->hasAnyRole([
             'admin', 'general_manager', 'manager', 'accountant', 'general_accountant',
+            'auditor',
         ]) ?? false;
     }
 

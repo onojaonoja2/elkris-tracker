@@ -24,6 +24,7 @@ class OfficeSalesBreakdownTable extends Component
         'general_manager',
         'accountant',
         'general_accountant',
+        'auditor',
     ];
 
     public ?int $selectedAgentId = null;

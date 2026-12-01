@@ -33,7 +33,7 @@ class StockTransferResource extends Resource
         $user = auth()->user();
         $count = StockTransfer::whereIn('status', ['requested', 'approved', 'collected']);
 
-        if ($user->hasRole('accountant')) {
+        if ($user->hasAnyRole(['accountant', 'auditor'])) {
             $count->where('status', 'requested');
         }
 
@@ -110,6 +110,7 @@ class StockTransferResource extends Resource
         return auth()->user()->hasAnyRole([
             'admin', 'warehouse_manager', 'manager', 'supervisor',
             'accountant', 'sales', 'community_sales_representative', 'open_market',
+            'auditor',
             'retail_market',
         ]);
     }

@@ -52,6 +52,8 @@ class LandedCostResource extends Resource
         'manager',
         'accountant',
         'general_accountant',
+        'auditor',
+        'procurement_officer',
         'warehouse_manager',
         'supervisor',
     ];
@@ -170,12 +172,12 @@ class LandedCostResource extends Resource
 
     public static function canCreate(): bool
     {
-        return auth()->user()?->isProcurementViewer() ?? false;
+        return auth()->user()?->isProcurementCreator() ?? false;
     }
 
     public static function canEdit(Model $record): bool
     {
-        return $record->isDraft() && (auth()->user()?->isProcurementViewer() ?? false);
+        return $record->isDraft() && (auth()->user()?->isProcurementCreator() ?? false);
     }
 
     public static function canDelete(Model $record): bool

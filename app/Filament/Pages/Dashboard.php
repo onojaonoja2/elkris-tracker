@@ -36,6 +36,7 @@ class Dashboard extends BaseDashboard
             'supervisor',
             'warehouse_manager',
             'accountant',
+            'auditor',
             'production_management',
             'hr',
         ]);
@@ -95,6 +96,14 @@ class Dashboard extends BaseDashboard
 
         if ($role === 'general_accountant') {
             return redirect()->to(GeneralAccountantDashboard::getUrl([], isAbsolute: false, panel: 'admin'));
+        }
+
+        if ($role === 'auditor') {
+            return redirect()->to(AuditorDashboard::getUrl([], isAbsolute: false, panel: 'admin'));
+        }
+
+        if ($role === 'procurement_officer') {
+            return redirect()->to(ProcurementReports::getUrl([], isAbsolute: false, panel: 'admin'));
         }
 
         if ($role === 'general_manager') {

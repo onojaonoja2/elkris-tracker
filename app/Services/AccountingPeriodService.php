@@ -11,9 +11,9 @@ class AccountingPeriodService
 {
     public static function close(AccountingPeriod $period, User $actor): void
     {
-        if (! $actor->hasAnyRole(['admin', 'manager', 'general_manager'])) {
+        if (! $actor->canManageFinanceSetup()) {
             throw ValidationException::withMessages([
-                'status' => 'Only management can close an accounting period.',
+                'status' => 'Only finance setup users can close an accounting period.',
             ]);
         }
 
@@ -32,9 +32,9 @@ class AccountingPeriodService
 
     public static function reopen(AccountingPeriod $period, User $actor): void
     {
-        if (! $actor->hasAnyRole(['admin', 'manager', 'general_manager'])) {
+        if (! $actor->canManageFinanceSetup()) {
             throw ValidationException::withMessages([
-                'status' => 'Only management can reopen an accounting period.',
+                'status' => 'Only finance setup users can reopen an accounting period.',
             ]);
         }
 
