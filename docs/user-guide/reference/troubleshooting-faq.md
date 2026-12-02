@@ -190,6 +190,14 @@ Only draft invoices can be deleted. Void the posted invoice.
 - Stock cannot be reversed.
 - Transfer is collected/unreconciled.
 
+### Bank statement CSV rejected
+
+The whole file is rejected when any row is invalid. Read the row numbers in the notification, fix those rows, and upload the file again.
+
+### Duplicate bank statement lines
+
+Exact duplicates already in the statement are skipped automatically and reported in the notification.
+
 ### Trial balance not balanced
 
 Find the unbalanced journal; do not close the period until corrected.

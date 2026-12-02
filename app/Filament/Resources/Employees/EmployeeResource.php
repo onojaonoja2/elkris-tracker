@@ -8,6 +8,7 @@ use App\Filament\Resources\Employees\Pages\CreateEmployee;
 use App\Filament\Resources\Employees\Pages\EditEmployee;
 use App\Filament\Resources\Employees\Pages\ListEmployees;
 use App\Models\Employee;
+use App\Rules\ElevenDigitPhoneNumber;
 use BackedEnum;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
@@ -60,7 +61,7 @@ class EmployeeResource extends Resource
                     TextInput::make('first_name')->required()->maxLength(100),
                     TextInput::make('last_name')->required()->maxLength(100),
                     TextInput::make('email')->email()->maxLength(255),
-                    TextInput::make('phone')->tel()->maxLength(30),
+                    TextInput::make('phone')->tel()->maxLength(11)->rule(new ElevenDigitPhoneNumber),
                     TextInput::make('department')->maxLength(100),
                     TextInput::make('job_title')->maxLength(100),
                     DatePicker::make('employment_date')

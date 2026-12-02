@@ -6,6 +6,7 @@ use App\Models\City;
 use App\Models\Lga;
 use App\Models\State;
 use App\Models\User;
+use App\Rules\ElevenDigitPhoneNumber;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -47,7 +48,8 @@ class WarehouseForm
 
                 TextInput::make('phone')
                     ->tel()
-                    ->maxLength(20),
+                    ->maxLength(11)
+                    ->rule(new ElevenDigitPhoneNumber),
 
                 Select::make('state_id')
                     ->label('State')

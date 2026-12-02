@@ -10,6 +10,7 @@ use App\Models\Account;
 use App\Models\BankStatementLine;
 use App\Models\JournalLine;
 use App\Services\BankReconciliationService;
+use App\Support\BankStatementCsvTemplate;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
@@ -114,6 +115,17 @@ class BankStatementLineResource extends Resource
             ->defaultSort('statement_date', 'desc')
             ->headerActions([
                 CreateAction::make(),
+                Action::make('downloadSampleCsv')
+                    ->label('Download sample CSV')
+                    ->icon('heroicon-o-arrow-down-tray')
+                    ->color('gray')
+                    ->action(fn () => response()->streamDownload(
+                        function (): void {
+                            echo BankStatementCsvTemplate::contents();
+                        },
+                        'bank-statement-sample.csv',
+                        ['Content-Type' => 'text/csv'],
+                    )),
                 Action::make('importCsv')
                     ->label('Import CSV')
                     ->icon('heroicon-o-arrow-up-tray')
@@ -151,11 +163,34 @@ class BankStatementLineResource extends Resource
                             return;
                         }
 
-                        $count = BankReconciliationService::importCsv($bank, $contents, auth()->user());
+                        $result = BankReconciliationService::importCsv($bank, $contents, auth()->user());
+
+                        if ($result->hasErrors()) {
+                            Notification::make()
+                                ->danger()
+                                ->title('Statement not imported')
+                                ->body($result->errorSummary())
+                                ->send();
+
+                            return;
+                        }
+
+                        if ($result->imported === 0) {
+                            Notification::make()
+                                ->warning()
+                                ->title('No new statement lines')
+                                ->body("Skipped {$result->duplicates} duplicate statement line(s).")
+                                ->send();
+
+                            return;
+                        }
 
                         Notification::make()
                             ->success()
-                            ->title("Imported {$count} statement line(s)")
+                            ->title("Imported {$result->imported} statement line(s)")
+                            ->body($result->duplicates > 0
+                                ? "Skipped {$result->duplicates} duplicate statement line(s)."
+                                : 'All rows were imported.')
                             ->send();
                     }),
             ])

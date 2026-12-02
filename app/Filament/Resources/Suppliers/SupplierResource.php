@@ -6,9 +6,12 @@ use App\Filament\Navigation\HasRoleBasedNavigationGroup;
 use App\Filament\Resources\Suppliers\Pages\CreateSupplier;
 use App\Filament\Resources\Suppliers\Pages\EditSupplier;
 use App\Filament\Resources\Suppliers\Pages\ListSuppliers;
+use App\Models\State;
 use App\Models\Supplier;
+use App\Rules\ElevenDigitPhoneNumber;
 use BackedEnum;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -61,7 +64,8 @@ class SupplierResource extends Resource
                 ->maxLength(255),
             TextInput::make('phone')
                 ->tel()
-                ->maxLength(50),
+                ->maxLength(11)
+                ->rule(new ElevenDigitPhoneNumber),
             TextInput::make('email')
                 ->email()
                 ->maxLength(255),
@@ -79,8 +83,12 @@ class SupplierResource extends Resource
                 ->columnSpanFull(),
             TextInput::make('city')
                 ->maxLength(100),
-            TextInput::make('state')
-                ->maxLength(100),
+            Select::make('state_id')
+                ->label('State')
+                ->options(fn (): array => State::pluck('name', 'id')->all())
+                ->searchable()
+                ->nullable()
+                ->exists('states', 'id'),
             TextInput::make('country')
                 ->default('Nigeria')
                 ->maxLength(100),

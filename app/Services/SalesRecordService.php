@@ -631,15 +631,22 @@ class SalesRecordService
     private static function linkCreditCustomer(array $data, int $agentId): array
     {
         if (empty($data['is_credit'])) {
+            unset($data['customer_state_id']);
+
             return $data;
         }
+
+        $stateId = isset($data['customer_state_id']) ? (int) $data['customer_state_id'] : null;
 
         $customer = CustomerResolver::resolveForCreditSale(
             isset($data['customer_id']) ? (int) $data['customer_id'] : null,
             $data['customer_name'] ?? null,
             $data['customer_phone'] ?? null,
             $agentId,
+            $stateId,
         );
+
+        unset($data['customer_state_id']);
 
         if (! $customer) {
             return $data;

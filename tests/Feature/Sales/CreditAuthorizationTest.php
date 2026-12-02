@@ -9,7 +9,9 @@ use App\Filament\Widgets\CsrSalesRecordsWidget;
 use App\Filament\Widgets\SupervisorSalesRecordsWidget;
 use App\Models\AgentStock;
 use App\Models\ProductType;
+use App\Models\Region;
 use App\Models\SalesRecord;
+use App\Models\State;
 use App\Models\User;
 use App\Services\SalesRecordService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -23,6 +25,19 @@ use Tests\TestCase;
 class CreditAuthorizationTest extends TestCase
 {
     use RefreshDatabase;
+
+    private function makeState(): State
+    {
+        $region = Region::firstOrCreate(
+            ['code' => 'SW'],
+            ['name' => 'South West'],
+        );
+
+        return State::firstOrCreate(
+            ['code' => 'NG-LA'],
+            ['name' => 'Lagos', 'region_id' => $region->id],
+        );
+    }
 
     /**
      * @return array{0: User, 1: ProductType}
@@ -75,6 +90,7 @@ class CreditAuthorizationTest extends TestCase
             'is_credit' => true,
             'customer_name' => 'Jane Doe',
             'customer_phone' => '08012345678',
+            'customer_state_id' => $this->makeState()->id,
             'expected_collection_date' => now()->addDays(7)->toDateString(),
             'products' => $products ?? [[
                 'product_name' => $productType->name,

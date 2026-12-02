@@ -31,8 +31,8 @@ class StockBatchServiceTest extends TestCase
 
     public function test_fifo_consumes_the_oldest_manufactured_batch_first(): void
     {
-        $this->batch('BATCH-OLD', 5, 10, '2026-01-01', '2027-01-01');
-        $this->batch('BATCH-MID', 5, 12, '2026-02-01', '2026-12-01');
+        $this->batch('BATCH-OLD', 5, 10, now()->subYear()->toDateString(), now()->addYear()->toDateString());
+        $this->batch('BATCH-MID', 5, 12, now()->subMonths(11)->toDateString(), now()->addMonths(6)->toDateString());
 
         $result = StockBatchService::consume(
             $this->warehouse->id,
@@ -54,8 +54,8 @@ class StockBatchServiceTest extends TestCase
 
     public function test_fefo_consumes_the_earliest_expiring_batch_first(): void
     {
-        $this->batch('BATCH-LATE', 5, 10, '2026-01-01', '2027-01-01');
-        $this->batch('BATCH-EARLY', 5, 12, '2026-02-01', '2026-12-01');
+        $this->batch('BATCH-LATE', 5, 10, now()->subYear()->toDateString(), now()->addYears(2)->toDateString());
+        $this->batch('BATCH-EARLY', 5, 12, now()->subMonths(11)->toDateString(), now()->addMonths(6)->toDateString());
 
         $result = StockBatchService::consume(
             $this->warehouse->id,
@@ -96,8 +96,8 @@ class StockBatchServiceTest extends TestCase
 
     public function test_fefo_picking_returns_an_allocation_without_moving_stock(): void
     {
-        $this->batch('BATCH-EARLY', 3, 10, '2026-01-01', '2026-12-15');
-        $this->batch('BATCH-LATE', 5, 10, '2026-02-01', '2027-01-01');
+        $this->batch('BATCH-EARLY', 3, 10, now()->subYear()->toDateString(), now()->addMonth()->toDateString());
+        $this->batch('BATCH-LATE', 5, 10, now()->subMonths(11)->toDateString(), now()->addMonths(6)->toDateString());
 
         $picks = StockBatchService::pickFefo($this->warehouse->id, $this->productType->id, 100, 6);
 

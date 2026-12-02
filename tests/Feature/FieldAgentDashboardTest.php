@@ -4,7 +4,11 @@ namespace Tests\Feature;
 
 use App\Filament\Widgets\FieldAgentDailySubmissionsWidget;
 use App\Filament\Widgets\FieldAgentReplaceCustomersWidget;
+use App\Models\City;
 use App\Models\Customer;
+use App\Models\Lga;
+use App\Models\Region;
+use App\Models\State;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -87,5 +91,52 @@ class FieldAgentDashboardTest extends TestCase
                 'priority' => 'high',
             ])
             ->assertHasNoTableActionErrors();
+    }
+
+    public function test_replacement_customer_copies_location_references(): void
+    {
+        $agent = User::factory()->fieldAgent()->create([
+            'name' => 'Location Agent',
+            'my_id' => '456789',
+        ]);
+
+        $region = Region::create(['name' => 'South West', 'code' => 'SW']);
+        $state = State::create([
+            'name' => 'Lagos',
+            'code' => 'NG-LA',
+            'region_id' => $region->id,
+        ]);
+        $lga = Lga::create(['name' => 'Ikeja', 'state_id' => $state->id]);
+        $city = City::create([
+            'name' => 'Ikeja',
+            'state_id' => $state->id,
+            'lga_id' => $lga->id,
+        ]);
+
+        $customer = Customer::factory()->agentId($agent)->create([
+            'needs_replacement' => true,
+            'state_id' => $state->id,
+            'lga_id' => $lga->id,
+            'city_id' => $city->id,
+            'state' => 'Lagos',
+            'city' => 'Ikeja',
+        ]);
+
+        $this->actingAs($agent);
+
+        Livewire::test(FieldAgentReplaceCustomersWidget::class)
+            ->callTableAction('replaceWithNew', $customer->id, [
+                'customer_name' => 'Replacement Customer',
+                'phone_number' => '12345678902',
+                'address' => 'New Address',
+                'priority' => 'high',
+            ])
+            ->assertHasNoTableActionErrors();
+
+        $replacement = Customer::where('phone_number', '12345678902')->firstOrFail();
+
+        $this->assertSame($state->id, $replacement->state_id);
+        $this->assertSame($lga->id, $replacement->lga_id);
+        $this->assertSame($city->id, $replacement->city_id);
     }
 }

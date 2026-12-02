@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Users\Schemas;
 use App\Filament\Resources\Customers\Schemas\CustomerForm;
 use App\Models\Lga;
 use App\Models\State;
+use App\Rules\ElevenDigitPhoneNumber;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
@@ -29,7 +30,9 @@ class UserForm
                 TextInput::make('phone')
                     ->label('Phone Number')
                     ->tel()
-                    ->placeholder('e.g. +2348012345678'),
+                    ->maxLength(11)
+                    ->rule(new ElevenDigitPhoneNumber)
+                    ->placeholder('e.g. 08012345678'),
                 Checkbox::make('sms_notifications')
                     ->label('Receive SMS notifications'),
                 DateTimePicker::make('email_verified_at'),

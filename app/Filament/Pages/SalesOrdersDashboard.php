@@ -17,9 +17,11 @@ use App\Filament\Widgets\SalesStockRequestWidget;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\ProductType;
+use App\Models\State;
 use App\Models\StockCount;
 use App\Models\StockTransfer;
 use App\Models\Warehouse;
+use App\Rules\ElevenDigitPhoneNumber;
 use App\Rules\ProductGrammageVisibleToAgents;
 use App\Services\OrderAssignmentService;
 use App\Services\OrderPricingService;
@@ -285,7 +287,9 @@ class SalesOrdersDashboard extends BaseDashboard
                     ->label('Customer Name (optional)'),
                 TextInput::make('customer_phone')
                     ->label('Customer Phone (optional)')
-                    ->tel(),
+                    ->tel()
+                    ->maxLength(11)
+                    ->rule(new ElevenDigitPhoneNumber),
                 FileUpload::make('receipt_path')
                     ->label('Receipt / Payment Proof (optional)')
                     ->image()
@@ -366,7 +370,11 @@ class SalesOrdersDashboard extends BaseDashboard
                     ->searchable()
                     ->required()
                     ->live()
-                    ->afterStateUpdated(fn ($set) => $set('new_customer_name', null)),
+                    ->afterStateUpdated(function (Set $set): void {
+                        $set('new_customer_name', null);
+                        $set('new_customer_phone', null);
+                        $set('new_customer_state_id', null);
+                    }),
                 TextInput::make('new_customer_name')
                     ->label('Or create new customer name')
                     ->hidden(fn (callable $get) => filled($get('customer_id')))
@@ -374,8 +382,17 @@ class SalesOrdersDashboard extends BaseDashboard
                 TextInput::make('new_customer_phone')
                     ->label('New Customer Phone')
                     ->tel()
+                    ->maxLength(11)
+                    ->rule(new ElevenDigitPhoneNumber)
                     ->hidden(fn (callable $get) => filled($get('customer_id')))
                     ->required(fn (callable $get) => ! filled($get('customer_id'))),
+                Select::make('new_customer_state_id')
+                    ->label('New Customer State')
+                    ->options(fn (): array => State::pluck('name', 'id')->all())
+                    ->searchable()
+                    ->hidden(fn (callable $get) => filled($get('customer_id')))
+                    ->required(fn (callable $get) => ! filled($get('customer_id')))
+                    ->exists('states', 'id'),
                 Repeater::make('items')
                     ->label('Order Items')
                     ->schema([
@@ -489,6 +506,7 @@ class SalesOrdersDashboard extends BaseDashboard
                         'agent_id' => $user->id,
                         'customer_name' => $data['new_customer_name'],
                         'phone_number' => $data['new_customer_phone'] ?? null,
+                        'state_id' => $data['new_customer_state_id'] ?? null,
                     ]);
                     $customerId = $customer->id;
                 }

@@ -168,10 +168,35 @@ Use when a customer is owed a credit for a short delivery, return or price adjus
 Path: **Bank Reconciliation**
 
 1. Choose the **Bank Account**.
-2. Upload the bank statement CSV.
-3. Match each statement line to a journal line/payment.
-4. Mark lines as reconciled.
-5. Investigate unmatched items.
+2. Click **Download sample CSV** if you need the template.
+3. Upload the bank statement CSV.
+4. Match each statement line to a journal line/payment.
+5. Mark lines as reconciled.
+6. Investigate unmatched items.
+
+### CSV formats
+
+The importer accepts either format:
+
+**Type and amount**
+
+```csv
+date,description,reference,type,amount
+01/12/2026,Customer transfer,TRF-001,credit,150000.00
+01/12/2026,Bank charges,CHG-001,debit,250.00
+```
+
+**Debit and credit**
+
+```csv
+date,description,reference,debit,credit
+01/12/2026,Customer transfer,TRF-001,,150000.00
+01/12/2026,Bank charges,CHG-001,250.00,
+```
+
+Header names are flexible: `transaction date`, `value date`, `narration`, `details`, `ref`, `withdrawal`, `deposit` and similar names are recognised. Dates can be `dd/mm/yyyy`, `dd-mm-yyyy`, `yyyy-mm-dd` or `dd-Mon-yyyy`; amounts may include `₦`, `NGN`, commas, parentheses or `Dr`/`Cr`.
+
+If any row is invalid, the whole file is rejected and the error notification lists the row numbers. Exact duplicates already in the statement are skipped and reported.
 
 > **Common mistake:** Reconciling to the bank balance without checking outstanding cheques/transfers.
 

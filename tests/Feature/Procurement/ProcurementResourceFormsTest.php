@@ -14,6 +14,8 @@ use App\Filament\Resources\Suppliers\Pages\CreateSupplier;
 use App\Models\GoodsReceiptNote;
 use App\Models\ProductType;
 use App\Models\PurchaseOrder;
+use App\Models\Region;
+use App\Models\State;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Models\Warehouse;
@@ -66,6 +68,48 @@ class ProcurementResourceFormsTest extends TestCase
         $this->assertDatabaseHas('suppliers', [
             'name' => 'Form Supplier',
             'payment_terms_days' => 45,
+        ]);
+    }
+
+    public function test_a_supplier_phone_number_must_be_exactly_eleven_digits(): void
+    {
+        Livewire::test(CreateSupplier::class)
+            ->fillForm([
+                'name' => 'Invalid Phone Supplier',
+                'phone' => '0801234567',
+                'is_active' => true,
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['phone']);
+
+        $this->assertDatabaseMissing('suppliers', [
+            'name' => 'Invalid Phone Supplier',
+        ]);
+    }
+
+    public function test_a_supplier_can_be_linked_to_a_state(): void
+    {
+        $region = Region::create(['name' => 'South West', 'code' => 'SW']);
+        $state = State::create([
+            'name' => 'Lagos',
+            'code' => 'NG-LA',
+            'region_id' => $region->id,
+        ]);
+
+        Livewire::test(CreateSupplier::class)
+            ->fillForm([
+                'name' => 'State Supplier',
+                'phone' => '08012345678',
+                'state_id' => $state->id,
+                'is_active' => true,
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas('suppliers', [
+            'name' => 'State Supplier',
+            'state_id' => $state->id,
+            'state' => 'Lagos',
         ]);
     }
 

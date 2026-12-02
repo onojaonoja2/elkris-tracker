@@ -6,7 +6,9 @@ use App\Filament\Resources\SalesRecords\Pages\CreateSalesRecord;
 use App\Models\AgentStock;
 use App\Models\Customer;
 use App\Models\ProductType;
+use App\Models\Region;
 use App\Models\SalesRecord;
+use App\Models\State;
 use App\Models\User;
 use App\Services\CustomerResolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -68,6 +70,28 @@ class CustomerResolverTest extends TestCase
         $this->assertSame($agent->id, $customer->agent_id);
     }
 
+    public function test_it_creates_a_customer_with_a_state_reference(): void
+    {
+        $region = Region::create(['name' => 'South West', 'code' => 'SW']);
+        $state = State::create([
+            'name' => 'Lagos',
+            'code' => 'NG-LA',
+            'region_id' => $region->id,
+        ]);
+
+        $customer = CustomerResolver::resolveForCreditSale(
+            null,
+            'State Credit Customer',
+            '08099999998',
+            null,
+            $state->id,
+        );
+
+        $this->assertNotNull($customer);
+        $this->assertSame($state->id, $customer->state_id);
+        $this->assertSame('Lagos', $customer->state);
+    }
+
     public function test_it_returns_null_when_there_is_nothing_to_match_or_create(): void
     {
         $this->assertNull(CustomerResolver::resolveForCreditSale(null, null, null));
@@ -96,12 +120,20 @@ class CustomerResolverTest extends TestCase
 
         $this->actingAs($csr);
 
+        $region = Region::create(['name' => 'South West', 'code' => 'SW']);
+        $state = State::create([
+            'name' => 'Lagos',
+            'code' => 'NG-LA',
+            'region_id' => $region->id,
+        ]);
+
         Livewire::test(CreateSalesRecord::class)
             ->fillForm([
                 'is_credit' => true,
                 'stock_source' => 'held',
                 'customer_name' => 'Linked Credit Customer',
                 'customer_phone' => '08011112222',
+                'customer_state_id' => $state->id,
                 'expected_collection_date' => now()->addDays(7)->toDateString(),
                 'credit_authorization_path' => UploadedFile::fake()->image('credit-authorization.png'),
                 'products' => [[

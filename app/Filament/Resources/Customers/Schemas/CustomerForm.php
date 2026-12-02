@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Models\ProductType;
 use App\Models\State;
 use App\Models\User;
+use App\Rules\ElevenDigitPhoneNumber;
 use App\Rules\UniquePhoneWithOwner;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
@@ -54,11 +55,8 @@ class CustomerForm
                     ->tel()
                     ->required()
                     ->rule(fn (?Customer $record) => new UniquePhoneWithOwner(ignoreId: $record?->id))
-                    ->maxLength(11)
-                    ->regex('/^[0-9]{11}$/')
-                    ->validationMessages([
-                        'regex' => 'The phone number must be exactly 11 numeric digits without spaces or dashes.',
-                    ]),
+                    ->rule(new ElevenDigitPhoneNumber)
+                    ->maxLength(11),
 
                 TextInput::make('age')
                     ->numeric()

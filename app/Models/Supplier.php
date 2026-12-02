@@ -24,6 +24,7 @@ class Supplier extends Model implements Auditable
         'address',
         'city',
         'state',
+        'state_id',
         'country',
         'tax_id',
         'payment_terms_days',
@@ -43,6 +44,11 @@ class Supplier extends Model implements Auditable
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function stateRelation(): BelongsTo
+    {
+        return $this->belongsTo(State::class, 'state_id');
     }
 
     public function purchaseOrders(): HasMany
@@ -72,6 +78,14 @@ class Supplier extends Model implements Auditable
 
     protected static function booted(): void
     {
+        static::saving(function (Supplier $supplier): void {
+            if ($supplier->isDirty('state_id')) {
+                $supplier->state = $supplier->state_id
+                    ? State::find($supplier->state_id)?->name
+                    : null;
+            }
+        });
+
         static::creating(function (Supplier $supplier): void {
             if (blank($supplier->code)) {
                 $supplier->code = DocumentNumberService::next('supplier');

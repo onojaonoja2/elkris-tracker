@@ -11,6 +11,7 @@ class CustomerResolver
         ?string $customerName,
         ?string $customerPhone,
         ?int $agentId = null,
+        ?int $stateId = null,
     ): ?Customer {
         if ($customerId) {
             $customer = Customer::find($customerId);
@@ -43,6 +44,7 @@ class CustomerResolver
             'customer_name' => $name ?? 'Credit Customer',
             'phone_number' => $phone,
             'agent_id' => $agentId,
+            'state_id' => $stateId,
         ]);
     }
 

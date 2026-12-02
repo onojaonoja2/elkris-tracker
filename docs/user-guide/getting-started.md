@@ -188,7 +188,7 @@ Some tasks require a file:
 - trial-order receipt
 - dispatch papers
 - proof of delivery
-- bank statement CSV
+- bank statement CSV (download the sample template from Bank Reconciliation)
 
 ### Upload rules
 

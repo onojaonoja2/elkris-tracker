@@ -130,39 +130,67 @@ class BankReconciliationService
         ]);
     }
 
-    public static function importCsv(Account $bankAccount, string $contents, User $actor): int
+    public static function importCsv(Account $bankAccount, string $contents, User $actor): BankStatementCsvImportResult
     {
-        $stream = fopen('php://temp', 'r+');
-        fwrite($stream, $contents);
-        rewind($stream);
+        $parsed = (new BankStatementCsvParser)->parse($contents);
 
-        $header = fgetcsv($stream);
-        $header = array_map(fn ($value): string => strtolower(trim((string) $value)), $header ?: []);
+        if ($parsed->hasErrors()) {
+            return new BankStatementCsvImportResult(errors: $parsed->errors);
+        }
+
+        if ($parsed->rows === []) {
+            return new BankStatementCsvImportResult(
+                errors: [1 => 'No transaction rows were found in the CSV.'],
+            );
+        }
+
+        $dates = array_values(array_unique(array_column($parsed->rows, 'date')));
+
+        $existing = BankStatementLine::query()
+            ->where('bank_account_id', $bankAccount->id)
+            ->whereDate('statement_date', '>=', min($dates))
+            ->whereDate('statement_date', '<=', max($dates))
+            ->get()
+            ->mapWithKeys(fn (BankStatementLine $line): array => [
+                self::duplicateKey(
+                    $line->statement_date->toDateString(),
+                    $line->type,
+                    (float) $line->amount,
+                    $line->reference,
+                    $line->description,
+                ) => true,
+            ])
+            ->all();
+
+        $seen = [];
         $imported = 0;
+        $duplicates = 0;
 
-        DB::transaction(function () use ($stream, $header, $bankAccount, $actor, &$imported): void {
-            while (($row = fgetcsv($stream)) !== false) {
-                $data = array_combine($header, array_map(fn ($value): string => trim((string) $value), $row));
+        DB::transaction(function () use ($parsed, $existing, $bankAccount, $actor, &$seen, &$imported, &$duplicates): void {
+            foreach ($parsed->rows as $row) {
+                $key = self::duplicateKey(
+                    $row['date'],
+                    $row['type'],
+                    $row['amount'],
+                    $row['reference'],
+                    $row['description'],
+                );
 
-                if (! $data || blank($data['date'] ?? null) || blank($data['amount'] ?? null)) {
+                if (isset($existing[$key]) || isset($seen[$key])) {
+                    $duplicates++;
+
                     continue;
                 }
 
-                $type = strtolower($data['type'] ?? '');
-                $isDeposit = in_array($type, ['credit', 'deposit', 'inflow', 'cr'], true);
-                $amount = abs((float) $data['amount']);
-
-                if ($amount <= 0) {
-                    continue;
-                }
+                $seen[$key] = true;
 
                 BankStatementLine::create([
                     'bank_account_id' => $bankAccount->id,
-                    'statement_date' => Carbon::parse($data['date'])->toDateString(),
-                    'description' => $data['description'] ?? 'Bank statement line',
-                    'reference' => $data['reference'] ?? null,
-                    'type' => $isDeposit ? 'credit' : 'debit',
-                    'amount' => $amount,
+                    'statement_date' => $row['date'],
+                    'description' => $row['description'],
+                    'reference' => $row['reference'],
+                    'type' => $row['type'],
+                    'amount' => $row['amount'],
                     'status' => BankStatementLineStatus::Unmatched,
                     'imported_by' => $actor->id,
                 ]);
@@ -171,8 +199,22 @@ class BankReconciliationService
             }
         });
 
-        fclose($stream);
+        return new BankStatementCsvImportResult($imported, $duplicates);
+    }
 
-        return $imported;
+    private static function duplicateKey(
+        string $date,
+        string $type,
+        float $amount,
+        ?string $reference,
+        string $description,
+    ): string {
+        return implode('|', [
+            $date,
+            $type,
+            number_format($amount, 2, '.', ''),
+            strtolower(trim((string) $reference)),
+            strtolower(trim((string) preg_replace('/\s+/', ' ', $description) ?? $description)),
+        ]);
     }
 }

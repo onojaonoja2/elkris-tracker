@@ -20,10 +20,12 @@ use App\Models\Customer;
 use App\Models\Inventory;
 use App\Models\ProductType;
 use App\Models\Setting;
+use App\Models\State;
 use App\Models\StockCount;
 use App\Models\StockTransfer;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Rules\ElevenDigitPhoneNumber;
 use App\Rules\ProductGrammageVisibleToAgents;
 use App\Services\CsrOrderService;
 use App\Services\PriceResolver;
@@ -148,6 +150,7 @@ class CsrDashboard extends BaseDashboard
                         $customer = Customer::find($state);
                         $set('customer_name', $customer?->customer_name);
                         $set('customer_phone', $customer?->phone_number);
+                        $set('customer_state_id', null);
                     }),
 
                 TextInput::make('customer_name')
@@ -160,7 +163,16 @@ class CsrDashboard extends BaseDashboard
                     ->label('New Customer Phone')
                     ->tel()
                     ->visible(fn (Get $get): bool => blank($get('customer_id')))
-                    ->maxLength(50),
+                    ->maxLength(11)
+                    ->rule(new ElevenDigitPhoneNumber),
+
+                Select::make('customer_state_id')
+                    ->label('New Customer State')
+                    ->options(fn (): array => State::pluck('name', 'id')->all())
+                    ->searchable()
+                    ->visible(fn (Get $get): bool => blank($get('customer_id')))
+                    ->required(fn (Get $get): bool => blank($get('customer_id')))
+                    ->exists('states', 'id'),
 
                 Textarea::make('delivery_details')
                     ->label('Delivery Address / Details')
@@ -329,6 +341,7 @@ class CsrDashboard extends BaseDashboard
                         'customer_id' => $data['customer_id'] ?? null,
                         'customer_name' => $data['customer_name'] ?? null,
                         'customer_phone' => $data['customer_phone'] ?? null,
+                        'customer_state_id' => $data['customer_state_id'] ?? null,
                         'delivery_details' => $data['delivery_details'] ?? null,
                         'expected_delivery_date' => $data['expected_delivery_date'] ?? null,
                         'items' => $items,

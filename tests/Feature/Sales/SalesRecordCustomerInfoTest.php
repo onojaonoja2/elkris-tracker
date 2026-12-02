@@ -5,6 +5,8 @@ namespace Tests\Feature\Sales;
 use App\Filament\Resources\SalesRecords\Pages\CreateSalesRecord;
 use App\Models\AgentStock;
 use App\Models\ProductType;
+use App\Models\Region;
+use App\Models\State;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -20,9 +22,18 @@ class SalesRecordCustomerInfoTest extends TestCase
 
     private ProductType $productType;
 
+    private State $state;
+
     protected function setUp(): void
     {
         parent::setUp();
+
+        $region = Region::create(['name' => 'South West', 'code' => 'SW']);
+        $this->state = State::create([
+            'name' => 'Lagos',
+            'code' => 'NG-LA',
+            'region_id' => $region->id,
+        ]);
 
         $this->csr = User::factory()->communitySalesRepresentative()->create();
         $this->productType = ProductType::factory()->create([
@@ -78,6 +89,7 @@ class SalesRecordCustomerInfoTest extends TestCase
             ->fillForm([
                 'is_credit' => true,
                 'customer_phone' => '08012345678',
+                'customer_state_id' => $this->state->id,
                 'expected_collection_date' => now()->addDays(7)->toDateString(),
                 'credit_authorization_path' => UploadedFile::fake()->image('credit-authorization.png'),
                 'products' => $this->productLine(),
@@ -86,6 +98,50 @@ class SalesRecordCustomerInfoTest extends TestCase
             ->assertHasFormErrors(['customer_name']);
 
         $this->assertDatabaseMissing('sales_records', ['agent_id' => $this->csr->id]);
+    }
+
+    public function test_credit_sale_requires_customer_state_for_a_new_customer(): void
+    {
+        Storage::fake('s3');
+
+        Livewire::test(CreateSalesRecord::class)
+            ->fillForm([
+                'is_credit' => true,
+                'customer_name' => 'Jane Doe',
+                'customer_phone' => '08012345678',
+                'expected_collection_date' => now()->addDays(7)->toDateString(),
+                'credit_authorization_path' => UploadedFile::fake()->image('credit-authorization.png'),
+                'products' => $this->productLine(),
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['customer_state_id']);
+
+        $this->assertDatabaseMissing('sales_records', ['agent_id' => $this->csr->id]);
+    }
+
+    public function test_credit_sale_saves_the_new_customer_state_reference(): void
+    {
+        Storage::fake('s3');
+
+        Livewire::test(CreateSalesRecord::class)
+            ->fillForm([
+                'is_credit' => true,
+                'customer_name' => 'Jane Doe',
+                'customer_phone' => '08012345678',
+                'customer_state_id' => $this->state->id,
+                'expected_collection_date' => now()->addDays(7)->toDateString(),
+                'credit_authorization_path' => UploadedFile::fake()->image('credit-authorization.png'),
+                'products' => $this->productLine(),
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors()
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('customers', [
+            'customer_name' => 'Jane Doe',
+            'phone_number' => '08012345678',
+            'state_id' => $this->state->id,
+        ]);
     }
 
     public function test_cash_sale_saves_customer_name_and_phone(): void

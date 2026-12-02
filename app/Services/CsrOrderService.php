@@ -25,6 +25,7 @@ class CsrOrderService
             $data['customer_name'] ?? null,
             $data['customer_phone'] ?? null,
             $csr->id,
+            isset($data['customer_state_id']) ? (int) $data['customer_state_id'] : null,
         );
 
         if (! $customer) {

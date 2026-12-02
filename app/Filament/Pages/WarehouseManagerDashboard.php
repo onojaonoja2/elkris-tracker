@@ -25,6 +25,7 @@ use App\Models\StockTransaction;
 use App\Models\StockTransfer;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Rules\ElevenDigitPhoneNumber;
 use App\Rules\ProductGrammageVisibleToAgents;
 use App\Services\PriceResolver;
 use App\Services\RawMaterialReceiptService;
@@ -570,7 +571,9 @@ class WarehouseManagerDashboard extends BaseDashboard
                     ->label('Customer Name (optional)'),
                 TextInput::make('customer_phone')
                     ->label('Customer Phone (optional)')
-                    ->tel(),
+                    ->tel()
+                    ->maxLength(11)
+                    ->rule(new ElevenDigitPhoneNumber),
                 FileUpload::make('receipt_path')
                     ->label('Receipt / Payment Proof (optional)')
                     ->image()

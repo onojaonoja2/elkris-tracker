@@ -5,6 +5,8 @@ namespace App\Filament\Resources\SalesRecords\Schemas;
 use App\Models\Customer;
 use App\Models\ProductType;
 use App\Models\SalesRecord;
+use App\Models\State;
+use App\Rules\ElevenDigitPhoneNumber;
 use App\Rules\ProductGrammageVisibleToAgents;
 use App\Services\PriceResolver;
 use App\Support\ProductLinePricing;
@@ -83,6 +85,8 @@ class SalesRecordForm
                             ->preload()
                             ->live()
                             ->afterStateUpdated(function (Set $set, $state) {
+                                $set('customer_state_id', null);
+
                                 if (! $state) {
                                     return;
                                 }
@@ -93,6 +97,14 @@ class SalesRecordForm
                             })
                             ->visible(fn (Get $get) => (bool) $get('is_credit')),
 
+                        Select::make('customer_state_id')
+                            ->label('Customer State')
+                            ->options(fn (): array => State::pluck('name', 'id')->all())
+                            ->searchable()
+                            ->visible(fn (Get $get): bool => (bool) $get('is_credit') && blank($get('customer_id')))
+                            ->required(fn (Get $get): bool => (bool) $get('is_credit') && blank($get('customer_id')))
+                            ->exists('states', 'id'),
+
                         TextInput::make('customer_name')
                             ->label('Customer Name')
                             ->required(fn (Get $get) => (bool) $get('is_credit'))
@@ -100,7 +112,9 @@ class SalesRecordForm
 
                         TextInput::make('customer_phone')
                             ->label('Customer Phone')
-                            ->maxLength(50),
+                            ->tel()
+                            ->maxLength(11)
+                            ->rule(new ElevenDigitPhoneNumber),
 
                         DatePicker::make('expected_collection_date')
                             ->label('Expected Collection Date')

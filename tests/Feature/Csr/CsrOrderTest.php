@@ -10,6 +10,8 @@ use App\Models\Inventory;
 use App\Models\PriceList;
 use App\Models\PriceListItem;
 use App\Models\ProductType;
+use App\Models\Region;
+use App\Models\State;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Services\CsrOrderService;
@@ -89,6 +91,31 @@ class CsrOrderTest extends TestCase
         $this->assertSame(10, $line->carton_quantity);
         $this->assertSame(500.0, (float) $line->price);
         $this->assertSame(4500.0, (float) $line->carton_price);
+    }
+
+    public function test_a_new_csr_customer_gets_the_selected_state(): void
+    {
+        $region = Region::create(['name' => 'South West', 'code' => 'SW']);
+        $state = State::create([
+            'name' => 'Lagos',
+            'code' => 'NG-LA',
+            'region_id' => $region->id,
+        ]);
+
+        $payload = $this->orderPayload();
+        unset($payload['customer_id']);
+        $payload['customer_name'] = 'New CSR Customer';
+        $payload['customer_phone'] = '08099999997';
+        $payload['customer_state_id'] = $state->id;
+
+        $order = CsrOrderService::create($payload, $this->csr);
+
+        $this->assertDatabaseHas('customers', [
+            'id' => $order->customer_id,
+            'customer_name' => 'New CSR Customer',
+            'state_id' => $state->id,
+            'state' => 'Lagos',
+        ]);
     }
 
     public function test_the_system_price_is_used_instead_of_a_tampered_client_price(): void

@@ -6,6 +6,8 @@ use App\Filament\Resources\SalesRecords\Pages\CreateSalesRecord;
 use App\Models\AgentStock;
 use App\Models\Inventory;
 use App\Models\ProductType;
+use App\Models\Region;
+use App\Models\State;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Services\SalesRecordService;
@@ -53,6 +55,19 @@ class HeldStockSourceTest extends TestCase
             'grammage' => 100,
             'quantity' => $quantity,
         ]);
+    }
+
+    private function makeState(): State
+    {
+        $region = Region::firstOrCreate(
+            ['code' => 'SW'],
+            ['name' => 'South West'],
+        );
+
+        return State::firstOrCreate(
+            ['code' => 'NG-LA'],
+            ['name' => 'Lagos', 'region_id' => $region->id],
+        );
     }
 
     private function makeWarehouseWithStock(int $quantity): Warehouse
@@ -290,6 +305,7 @@ class HeldStockSourceTest extends TestCase
                 'stock_source' => 'held',
                 'customer_name' => 'Jane Doe',
                 'customer_phone' => '08012345678',
+                'customer_state_id' => $this->makeState()->id,
                 'expected_collection_date' => now()->addDays(7)->toDateString(),
                 'credit_authorization_path' => UploadedFile::fake()->image('credit-authorization.png'),
                 'products' => [[

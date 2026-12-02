@@ -27,7 +27,7 @@ class UserCreationFormTest extends TestCase
             ->fillForm([
                 'name' => 'New Agent',
                 'email' => 'new-agent@example.com',
-                'phone' => '+2348012345678',
+                'phone' => '08012345678',
                 'sms_notifications' => true,
                 'password' => 'secret-password',
                 'role' => 'community_sales_representative',
@@ -38,8 +38,30 @@ class UserCreationFormTest extends TestCase
 
         $this->assertDatabaseHas('users', [
             'email' => 'new-agent@example.com',
-            'phone' => '+2348012345678',
+            'phone' => '08012345678',
             'sms_notifications' => true,
+        ]);
+    }
+
+    public function test_create_user_form_rejects_a_phone_number_that_is_not_eleven_digits(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin);
+
+        Livewire::test(CreateUser::class)
+            ->fillForm([
+                'name' => 'Invalid Phone Agent',
+                'email' => 'invalid-phone@example.com',
+                'phone' => '0801234567',
+                'password' => 'secret-password',
+                'role' => 'community_sales_representative',
+                'assigned_cities' => ['Lagos'],
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['phone']);
+
+        $this->assertDatabaseMissing('users', [
+            'email' => 'invalid-phone@example.com',
         ]);
     }
 

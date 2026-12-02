@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Drivers\Schemas;
 
 use App\Models\User;
+use App\Rules\ElevenDigitPhoneNumber;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -21,7 +22,8 @@ class DriverForm
 
                 TextInput::make('phone')
                     ->tel()
-                    ->maxLength(50),
+                    ->maxLength(11)
+                    ->rule(new ElevenDigitPhoneNumber),
 
                 TextInput::make('license_number')
                     ->maxLength(100),

@@ -9,6 +9,7 @@ use App\Filament\Resources\AccountingPeriods\Pages\ListAccountingPeriods;
 use App\Models\AccountingPeriod;
 use App\Services\AccountingPeriodService;
 use BackedEnum;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
@@ -16,6 +17,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -55,7 +57,28 @@ class AccountingPeriodResource extends Resource
             DatePicker::make('start_date')
                 ->native(false)
                 ->displayFormat('d/m/Y')
-                ->required(),
+                ->required()
+                ->rules([
+                    fn (Get $get, ?AccountingPeriod $record): Closure => function (string $attribute, mixed $value, Closure $fail) use ($get, $record): void {
+                        $endDate = $get('end_date');
+
+                        if (blank($value) || blank($endDate)) {
+                            return;
+                        }
+
+                        $query = AccountingPeriod::query()
+                            ->whereDate('start_date', $value)
+                            ->whereDate('end_date', $endDate);
+
+                        if ($record) {
+                            $query->whereKeyNot($record->getKey());
+                        }
+
+                        if ($query->exists()) {
+                            $fail('An accounting period with these start and end dates already exists.');
+                        }
+                    },
+                ]),
             DatePicker::make('end_date')
                 ->native(false)
                 ->displayFormat('d/m/Y')
