@@ -26,17 +26,23 @@ trait HasRoleBasedNavigationGroup
             'manager' => 'Manager',
             'general_manager' => 'General Manager',
             'supervisor' => 'Supervisor',
+            'regional_manager' => 'Regional Manager',
+            'area_sales_manager' => 'Area Sales Manager',
             'lead' => 'Team Lead',
             'rep' => 'Portfolio Agent',
             'community_sales_representative' => 'Community Sales Rep',
+            'merchandiser' => 'Merchandiser',
             'open_market' => 'Open Market',
             'retail_market' => 'Retail Market',
             'field_agent' => 'Field Agent',
             'sales' => 'Sales',
             'accountant' => 'Accountant',
             'general_accountant' => 'General Accountant',
+            'auditor' => 'Auditor',
+            'procurement_officer' => 'Procurement',
             'warehouse_manager' => 'Warehouse',
             'production_management' => 'Production',
+            'hr' => 'HR',
         ];
     }
 

@@ -10,11 +10,13 @@ class StockTransferItem extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['stock_transfer_id', 'product_type_id', 'grammage', 'quantity', 'rejected_quantity', 'rejection_reason', 'rejection_resolved_at'];
+    protected $fillable = ['stock_transfer_id', 'product_type_id', 'grammage', 'quantity', 'unit_cost', 'total_cost', 'rejected_quantity', 'rejection_reason', 'rejection_resolved_at'];
 
     protected function casts(): array
     {
         return [
+            'unit_cost' => 'decimal:4',
+            'total_cost' => 'decimal:2',
             'quantity' => 'integer',
             'grammage' => 'integer',
             'rejected_quantity' => 'integer',

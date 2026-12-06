@@ -19,9 +19,22 @@ class ProductionRun extends Model implements Auditable
         'output_quantity',
         'output_unit',
         'product_type_id',
+        'bill_of_material_id',
+        'work_order_number',
         'output_warehouse_id',
         'grammage',
         'finished_quantity',
+        'planned_output_quantity',
+        'standard_cost',
+        'actual_material_cost',
+        'labor_cost',
+        'overhead_cost',
+        'total_cost',
+        'variance',
+        'wip_journal_entry_id',
+        'completion_journal_entry_id',
+        'wip_posted_at',
+        'completed_at',
         'status',
         'accountant_reviewed_by',
         'accountant_reviewed_at',
@@ -38,6 +51,15 @@ class ProductionRun extends Model implements Auditable
             'accountant_reviewed_at' => 'datetime',
             'grammage' => 'integer',
             'finished_quantity' => 'integer',
+            'planned_output_quantity' => 'decimal:4',
+            'standard_cost' => 'decimal:2',
+            'actual_material_cost' => 'decimal:2',
+            'labor_cost' => 'decimal:2',
+            'overhead_cost' => 'decimal:2',
+            'total_cost' => 'decimal:2',
+            'variance' => 'decimal:2',
+            'wip_posted_at' => 'datetime',
+            'completed_at' => 'datetime',
         ];
     }
 
@@ -49,6 +71,21 @@ class ProductionRun extends Model implements Auditable
     public function outputWarehouse(): BelongsTo
     {
         return $this->belongsTo(Warehouse::class, 'output_warehouse_id');
+    }
+
+    public function billOfMaterial(): BelongsTo
+    {
+        return $this->belongsTo(BillOfMaterial::class);
+    }
+
+    public function wipJournalEntry(): BelongsTo
+    {
+        return $this->belongsTo(JournalEntry::class, 'wip_journal_entry_id');
+    }
+
+    public function completionJournalEntry(): BelongsTo
+    {
+        return $this->belongsTo(JournalEntry::class, 'completion_journal_entry_id');
     }
 
     public function mapsToStockableProduct(): bool

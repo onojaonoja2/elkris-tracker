@@ -4,15 +4,19 @@ namespace App\Filament\Pages;
 
 use App\Filament\Pages\Concerns\HasDashboardBreakdownModals;
 use App\Filament\Pages\Concerns\HasDashboardDateFilter;
-use App\Filament\Resources\Users\UserResource;
+use App\Filament\Resources\Distributors\DistributorResource;
 use App\Filament\Widgets\AgentCustomerViewWidget;
 use App\Filament\Widgets\CreditSalesOutstandingStatsWidget;
 use App\Filament\Widgets\DamagedReturnsBreakdownWidget;
+use App\Filament\Widgets\DistributorDamagedReturnsWidget;
+use App\Filament\Widgets\DistributorInventoryWidget;
+use App\Filament\Widgets\MerchandiserSalesApprovalWidget;
 use App\Filament\Widgets\OrderStatsWidget;
 use App\Filament\Widgets\SupervisorCreditSalesWidget;
 use App\Filament\Widgets\SupervisorCsrListWidget;
 use App\Filament\Widgets\SupervisorDamagedReturnsWidget;
 use App\Filament\Widgets\SupervisorDispatchStockWidget;
+use App\Filament\Widgets\SupervisorMerchandiserListWidget;
 use App\Filament\Widgets\SupervisorSalesByGeoWidget;
 use App\Filament\Widgets\SupervisorSalesRecordsWidget;
 use App\Filament\Widgets\SupervisorStatsWidget;
@@ -21,8 +25,8 @@ use App\Filament\Widgets\SupervisorStockCountFinalApprovalWidget;
 use App\Filament\Widgets\SupervisorStockTransferApprovalWidget;
 use App\Filament\Widgets\SupervisorStockWidget;
 use App\Models\SalesRecord;
-use App\Models\User;
 use App\Support\DashboardDateScope;
+use App\Support\SalesScope;
 use Filament\Actions\Action;
 use Filament\Pages\Dashboard as BaseDashboard;
 use Illuminate\Support\Facades\Session;
@@ -83,6 +87,10 @@ class SupervisorDashboard extends BaseDashboard
     {
         return [
             SupervisorCsrListWidget::class,
+            SupervisorMerchandiserListWidget::class,
+            MerchandiserSalesApprovalWidget::class,
+            DistributorInventoryWidget::class,
+            DistributorDamagedReturnsWidget::class,
             SupervisorStockTransferApprovalWidget::class,
             SupervisorStockCountApprovalWidget::class,
             SupervisorStockCountFinalApprovalWidget::class,
@@ -104,11 +112,18 @@ class SupervisorDashboard extends BaseDashboard
             $this->getApprovalBreakdownAction(),
             $this->getRevenueBreakdownAction(),
 
-            Action::make('addCsr')
-                ->label('Add CSR')
+            Action::make('addAgent')
+                ->label('Add Agent')
                 ->icon('heroicon-o-user-plus')
                 ->button()
-                ->url(UserResource::getUrl('create')),
+                ->url(AddAgent::getUrl()),
+
+            Action::make('addDistributor')
+                ->label('Add Distributor')
+                ->icon('heroicon-o-building-storefront')
+                ->button()
+                ->visible(fn (): bool => DistributorResource::canCreate())
+                ->url(DistributorResource::getUrl('create')),
 
             $this->getDateFilterAction(),
 
@@ -133,7 +148,7 @@ class SupervisorDashboard extends BaseDashboard
     {
         [$from, $to] = DashboardDateScope::fromSession();
 
-        $csrIds = User::where('role', 'community_sales_representative')->pluck('id');
+        $csrIds = SalesScope::for(auth()->user())->csrIds();
 
         $records = SalesRecord::whereIn('agent_id', $csrIds)
             ->whereBetween('created_at', [$from, $to])

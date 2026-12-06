@@ -6,6 +6,7 @@ use App\Filament\Exports\AgentStockExporter;
 use App\Models\AgentStock;
 use App\Models\ProductType;
 use App\Models\User;
+use App\Support\SalesScope;
 use Filament\Actions\ExportAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -27,7 +28,7 @@ class SupervisorStockWidget extends TableWidget
 
     public function table(Table $table): Table
     {
-        $agentIds = User::where('role', 'community_sales_representative')->active()->pluck('id');
+        $agentIds = SalesScope::for(auth()->user())->csrIds();
 
         return $table
             ->query(
@@ -60,8 +61,10 @@ class SupervisorStockWidget extends TableWidget
             ->filters([
                 SelectFilter::make('agent_id')
                     ->label('Agent')
-                    ->options(fn () => User::where('role', 'community_sales_representative')
+                    ->options(fn () => User::whereIn('id', SalesScope::for(auth()->user())->csrIds())
+                        ->where('role', 'community_sales_representative')
                         ->active()
+                        ->orderBy('name')
                         ->pluck('name', 'id'))
                     ->query(fn (Builder $query, array $data) => $query->when(
                         $data['value'] ?? null,

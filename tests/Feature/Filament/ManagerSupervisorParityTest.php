@@ -106,17 +106,18 @@ class ManagerSupervisorParityTest extends TestCase
             ->assertActionMounted('csrOrderBreakdown');
     }
 
-    public function test_manager_dashboard_removed_items_and_add_user(): void
+    public function test_manager_dashboard_removed_items_and_add_agent(): void
     {
         $manager = User::factory()->manager()->create();
         $this->actingAs($manager);
 
         Livewire::test(ManagerDashboard::class)
-            ->assertActionExists('addUser')
+            ->assertActionExists('addAgent')
+            ->assertActionDoesNotExist('addUser')
             ->assertActionDoesNotExist('create_user')
             ->assertActionDoesNotExist('filter_date')
             ->assertDontSee('Total Orders Per City')
-            ->assertDontSee('Add Agent');
+            ->assertSee('Add Agent');
     }
 
     public function test_manager_filter_action_writes_shared_dashboard_date_keys(): void

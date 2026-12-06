@@ -6,6 +6,7 @@ use App\Filament\Navigation\HasRoleBasedNavigationGroup;
 use App\Filament\Resources\StockTransactions\Pages\ManageStockTransactions;
 use App\Models\ProductType;
 use App\Models\StockTransaction;
+use App\Support\AccountantScope;
 use BackedEnum;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
@@ -29,7 +30,7 @@ class StockTransactionResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedClipboardDocumentList;
 
-    protected static array $navigationRoles = ['admin', 'manager', 'warehouse_manager'];
+    protected static array $navigationRoles = ['admin', 'manager', 'warehouse_manager', 'accountant'];
 
     public static function canCreate(): bool
     {
@@ -38,7 +39,7 @@ class StockTransactionResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return auth()->user()->hasAnyRole(['admin', 'sales', 'warehouse_manager']);
+        return auth()->user()->hasAnyRole(['admin', 'sales', 'warehouse_manager', 'accountant']);
     }
 
     public static function getEloquentQuery(): Builder
@@ -50,6 +51,10 @@ class StockTransactionResource extends Resource
             $warehouseIds = $user->managedWarehouses()->pluck('id');
 
             return $query->whereIn('stock_transactions.warehouse_id', $warehouseIds);
+        }
+
+        if ($user->hasRole('accountant')) {
+            return AccountantScope::for($user)->applyToStockTransactions($query);
         }
 
         return $query;

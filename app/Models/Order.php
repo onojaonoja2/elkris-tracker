@@ -3,20 +3,24 @@
 namespace App\Models;
 
 use App\Enums\AssignmentStatus;
+use App\Enums\DocumentKind;
 use App\Enums\OrderStatus;
+use App\Enums\UserRole;
 use App\Models\Concerns\HasSanitization;
+use App\Models\Concerns\TracksUploadedDocuments;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 use OwenIt\Auditing\Auditable as AuditableTrait;
 use OwenIt\Auditing\Contracts\Auditable;
 
 class Order extends Model implements Auditable
 {
-    use AuditableTrait, HasFactory, HasSanitization;
+    use AuditableTrait, HasFactory, HasSanitization, TracksUploadedDocuments;
 
     protected $fillable = [
         'customer_id',
@@ -29,6 +33,10 @@ class Order extends Model implements Auditable
         'payment_proof_path',
         'payment_proof_uploaded_by',
         'payment_proof_uploaded_at',
+        'requires_payment_verification',
+        'payment_verified_at',
+        'payment_verified_by',
+        'payment_rejection_reason',
         'preferred_payment_option',
         'preferred_delivery_date',
         'delivery_details',
@@ -48,6 +56,8 @@ class Order extends Model implements Auditable
             'expected_delivery_date' => 'date',
             'assigned_at' => 'datetime',
             'payment_proof_uploaded_at' => 'datetime',
+            'requires_payment_verification' => 'boolean',
+            'payment_verified_at' => 'datetime',
             'assignment_status' => AssignmentStatus::class,
         ];
     }
@@ -77,6 +87,11 @@ class Order extends Model implements Auditable
         return $this->belongsTo(User::class, 'payment_proof_uploaded_by');
     }
 
+    public function paymentVerifier(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'payment_verified_by');
+    }
+
     public function products(): HasMany
     {
         return $this->hasMany(Product::class);
@@ -97,9 +112,29 @@ class Order extends Model implements Auditable
         return $this->hasOne(StockTransfer::class, 'order_id')->latestOfMany();
     }
 
+    public function deliveryStops(): MorphMany
+    {
+        return $this->morphMany(DeliveryStop::class, 'deliverable');
+    }
+
     public function hasPaymentProof(): bool
     {
         return ! empty($this->payment_proof_path);
+    }
+
+    public function requiresPaymentVerification(): bool
+    {
+        return (bool) $this->requires_payment_verification;
+    }
+
+    public function hasVerifiedPayment(): bool
+    {
+        return $this->payment_verified_at !== null;
+    }
+
+    public function isPaymentClearedForDelivery(): bool
+    {
+        return ! $this->requiresPaymentVerification() || $this->hasVerifiedPayment();
     }
 
     public function scopePendingDelivery(Builder $query): Builder
@@ -131,10 +166,55 @@ class Order extends Model implements Auditable
         return $this->assignedTo ?? $this->user;
     }
 
+    /**
+     * Admins may delete any order. An EPA or Team Lead may only delete an
+     * undelivered order they created themselves.
+     */
+    public function canBeDeletedBy(User $actor): bool
+    {
+        if ($actor->hasRole(UserRole::Admin->value)) {
+            return true;
+        }
+
+        if (! $actor->hasAnyRole([UserRole::Rep->value, UserRole::Lead->value])) {
+            return false;
+        }
+
+        if ((int) $this->user_id !== (int) $actor->id || $this->is_migrated_order) {
+            return false;
+        }
+
+        return in_array($this->status, [
+            OrderStatus::Pending,
+            OrderStatus::Assigned,
+            OrderStatus::Dispatched,
+        ], true);
+    }
+
     protected array $sanitizableFields = [
         'delivery_details',
         'assignment_notes',
     ];
+
+    /**
+     * @return array<string, DocumentKind>
+     */
+    public function documentUploads(): array
+    {
+        return [
+            'payment_proof_path' => DocumentKind::OrderPaymentProof,
+        ];
+    }
+
+    public function documentOwnerId(string $field): ?int
+    {
+        return $this->assigned_to ?? $this->user_id;
+    }
+
+    public function documentUploaderId(string $field): ?int
+    {
+        return $this->payment_proof_uploaded_by ?? auth()->id() ?? $this->user_id;
+    }
 
     protected static function booted(): void
     {

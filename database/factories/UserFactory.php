@@ -51,6 +51,37 @@ class UserFactory extends Factory
     {
         return $this->state(fn (array $attributes) => [
             'role' => UserRole::Supervisor->value,
+            'supervisor_scope' => 'national',
+        ]);
+    }
+
+    public function nationalSupervisor(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => UserRole::Supervisor->value,
+            'supervisor_scope' => 'national',
+        ]);
+    }
+
+    public function stateSupervisor(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => UserRole::Supervisor->value,
+            'supervisor_scope' => 'state',
+        ]);
+    }
+
+    public function regionalManager(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => UserRole::RegionalManager->value,
+        ]);
+    }
+
+    public function areaSalesManager(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => UserRole::AreaSalesManager->value,
         ]);
     }
 
@@ -82,6 +113,13 @@ class UserFactory extends Factory
         ]);
     }
 
+    public function merchandiser(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => UserRole::Merchandiser->value,
+        ]);
+    }
+
     public function openMarket(): static
     {
         return $this->state(fn (array $attributes) => [
@@ -100,6 +138,27 @@ class UserFactory extends Factory
     {
         return $this->state(fn (array $attributes) => [
             'role' => UserRole::Accountant->value,
+        ]);
+    }
+
+    public function generalAccountant(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => UserRole::GeneralAccountant->value,
+        ]);
+    }
+
+    public function auditor(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => UserRole::Auditor->value,
+        ]);
+    }
+
+    public function procurementOfficer(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => UserRole::ProcurementOfficer->value,
         ]);
     }
 
@@ -128,6 +187,13 @@ class UserFactory extends Factory
     {
         return $this->state(fn (array $attributes) => [
             'role' => UserRole::GeneralManager->value,
+        ]);
+    }
+
+    public function hr(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => UserRole::Hr->value,
         ]);
     }
 }

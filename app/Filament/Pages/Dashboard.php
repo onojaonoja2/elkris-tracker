@@ -20,7 +20,7 @@ class Dashboard extends BaseDashboard
 
     public static function shouldRegisterNavigation(): bool
     {
-        return true;
+        return false;
     }
 
     public static function canViewNavigation(): bool
@@ -30,13 +30,18 @@ class Dashboard extends BaseDashboard
         return ! $user->hasAnyRole([
             'field_agent',
             'community_sales_representative',
+            'merchandiser',
             'open_market',
             'retail_market',
             'sales',
             'supervisor',
+            'regional_manager',
+            'area_sales_manager',
             'warehouse_manager',
             'accountant',
+            'auditor',
             'production_management',
+            'hr',
         ]);
     }
 
@@ -57,9 +62,17 @@ class Dashboard extends BaseDashboard
             return redirect()->to(SupervisorDashboard::getUrl([], isAbsolute: false, panel: 'admin'));
         }
 
-        if (in_array($role, ['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])) {
+        if ($role === 'regional_manager' || $role === 'area_sales_manager') {
+            return redirect()->to(SalesOperationsDashboard::getUrl([], isAbsolute: false, panel: 'admin'));
+        }
+
+        if (in_array($role, ['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])) {
             if ($role === 'community_sales_representative') {
                 return redirect()->to(CsrDashboard::getUrl([], isAbsolute: false, panel: 'admin'));
+            }
+
+            if ($role === 'merchandiser') {
+                return redirect()->to(MerchandiserDashboard::getUrl([], isAbsolute: false, panel: 'admin'));
             }
 
             return redirect()->to(AgentDashboard::getUrl([], isAbsolute: false, panel: 'admin'));
@@ -96,6 +109,14 @@ class Dashboard extends BaseDashboard
             return redirect()->to(GeneralAccountantDashboard::getUrl([], isAbsolute: false, panel: 'admin'));
         }
 
+        if ($role === 'auditor') {
+            return redirect()->to(AuditorDashboard::getUrl([], isAbsolute: false, panel: 'admin'));
+        }
+
+        if ($role === 'procurement_officer') {
+            return redirect()->to(ProcurementReports::getUrl([], isAbsolute: false, panel: 'admin'));
+        }
+
         if ($role === 'general_manager') {
             return redirect()->to(GeneralManagerDashboard::getUrl([], isAbsolute: false, panel: 'admin'));
         }
@@ -106,6 +127,10 @@ class Dashboard extends BaseDashboard
 
         if ($role === 'production_management') {
             return redirect()->to(ProductionDashboard::getUrl([], isAbsolute: false, panel: 'admin'));
+        }
+
+        if ($role === 'hr') {
+            return redirect()->to(HrDashboard::getUrl([], isAbsolute: false, panel: 'admin'));
         }
     }
 
@@ -134,7 +159,7 @@ class Dashboard extends BaseDashboard
         $role = auth()->user()?->getPrimaryRole() ?? 'guest';
 
         return match ($role) {
-            'field_agent', 'community_sales_representative', 'open_market', 'retail_market' => [
+            'field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market' => [
                 UpcomingFollowUps::class,
             ],
             'lead' => [

@@ -95,7 +95,7 @@ class RawMaterialReceiptService
         ]);
 
         NotificationService::notifyRoles(
-            ['accountant', 'general_accountant', 'manager', 'admin', 'general_manager'],
+            ['accountant', 'general_accountant', 'auditor', 'manager', 'admin', 'general_manager'],
             'raw_material_receipt_submitted',
             'Raw material receipt submitted',
             "Receipt #{$receipt->id} from {$sourceName} into {$warehouse->name} is awaiting approval.",

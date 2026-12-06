@@ -76,6 +76,18 @@ class WarehouseDamageService
             foreach ($items as $key => $item) {
                 $inventories[$key]->decrement('quantity', $item['quantity']);
 
+                StockBatchService::consume(
+                    $warehouseId,
+                    $item['product_type_id'],
+                    $item['grammage'],
+                    (float) $item['quantity'],
+                    'Warehouse damage',
+                    DamagedStockReturn::class,
+                    null,
+                    User::find($managerId),
+                    true,
+                );
+
                 $return = DamagedStockReturn::create([
                     'user_id' => $managerId,
                     'warehouse_id' => $warehouseId,

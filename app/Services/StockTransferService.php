@@ -9,6 +9,7 @@ use App\Models\Inventory;
 use App\Models\ProductType;
 use App\Models\StockTransaction;
 use App\Models\StockTransfer;
+use App\Models\StockTransferItem;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Support\ProductTypeOptions;
@@ -153,6 +154,26 @@ class StockTransferService
 
                 $inventories[$key]->decrement('quantity', $line['quantity']);
 
+                $consumption = StockBatchService::consume(
+                    $warehouseId,
+                    $line['product_type_id'],
+                    $line['grammage'],
+                    (float) $line['quantity'],
+                    'Stock transfer dispatch',
+                    StockTransfer::class,
+                    $record->id,
+                    auth()->user(),
+                    true,
+                );
+
+                $item = $record->items->first(fn (StockTransferItem $candidate): bool => (int) $candidate->product_type_id === (int) $line['product_type_id']
+                    && (int) $candidate->grammage === (int) $line['grammage']);
+
+                $item?->update([
+                    'unit_cost' => $consumption['unit_cost'],
+                    'total_cost' => $consumption['cost'],
+                ]);
+
                 StockTransaction::create([
                     'type' => 'disbursed',
                     'transaction_date' => now()->toDateString(),
@@ -220,6 +241,17 @@ class StockTransferService
                             ],
                             ['quantity' => 0]
                         )->increment('quantity', $accepted);
+
+                        StockBatchService::receive([
+                            'warehouse_id' => $record->to_warehouse_id,
+                            'product_type_id' => $item->product_type_id,
+                            'grammage' => $item->grammage,
+                            'quantity' => $accepted,
+                            'unit_cost' => (float) $item->unit_cost,
+                            'batch_number' => 'TRF-'.$record->id.'-'.$item->id,
+                            'reason' => 'Stock transfer received',
+                            'received_at' => now(),
+                        ], auth()->user(), StockTransfer::class, $record->id);
                     }
 
                     if ($record->to_agent_id && $record->source_type !== 'sales_order') {
@@ -252,6 +284,23 @@ class StockTransferService
                     if (isset($inventories[$key])) {
                         $deductQty = max(0, $item->quantity - $item->rejected_quantity);
                         $inventories[$key]->decrement('quantity', $deductQty);
+
+                        $consumption = StockBatchService::consume(
+                            $record->from_warehouse_id,
+                            $item->product_type_id,
+                            $item->grammage,
+                            (float) $deductQty,
+                            'Stock transfer receipt',
+                            StockTransfer::class,
+                            $record->id,
+                            auth()->user(),
+                            true,
+                        );
+
+                        $item->update([
+                            'unit_cost' => $consumption['unit_cost'],
+                            'total_cost' => $consumption['cost'],
+                        ]);
                     }
                 }
             }

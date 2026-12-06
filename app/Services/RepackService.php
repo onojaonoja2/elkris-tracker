@@ -76,6 +76,22 @@ class RepackService
 
             $source->decrement('quantity', $inputQuantity);
 
+            $consumption = StockBatchService::consume(
+                $warehouseId,
+                $inputProductTypeId,
+                $inputGrammage,
+                (float) $inputQuantity,
+                'Repack consumption',
+                Repack::class,
+                null,
+                auth()->user(),
+                true,
+            );
+
+            $outputUnitCost = $outputQuantity > 0
+                ? round((float) $consumption['cost'] / $outputQuantity, 4)
+                : 0.0;
+
             $destination = Inventory::where([
                 'warehouse_id' => $warehouseId,
                 'product_type_id' => $outputProductTypeId,
@@ -92,6 +108,17 @@ class RepackService
             }
 
             $destination->increment('quantity', $outputQuantity);
+
+            StockBatchService::receive([
+                'warehouse_id' => $warehouseId,
+                'product_type_id' => $outputProductTypeId,
+                'grammage' => $outputGrammage,
+                'quantity' => $outputQuantity,
+                'unit_cost' => $outputUnitCost,
+                'batch_number' => 'RPK-'.now()->format('YmdHis').'-'.random_int(100, 999),
+                'reason' => 'Repack output',
+                'received_at' => now(),
+            ], auth()->user());
 
             $repack = Repack::create([
                 'warehouse_id' => $warehouseId,

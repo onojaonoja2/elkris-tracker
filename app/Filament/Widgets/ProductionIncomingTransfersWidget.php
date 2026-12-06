@@ -24,7 +24,7 @@ class ProductionIncomingTransfersWidget extends BaseWidget
 
     public static function canView(): bool
     {
-        return auth()->user()?->hasAnyRole(['admin', 'production_management', 'manager', 'general_manager', 'accountant', 'general_accountant']) ?? false;
+        return auth()->user()?->hasAnyRole(['admin', 'production_management', 'manager', 'general_manager', 'accountant', 'general_accountant', 'auditor']) ?? false;
     }
 
     private static function canManage(): bool

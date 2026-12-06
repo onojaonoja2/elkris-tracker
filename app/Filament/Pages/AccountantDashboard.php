@@ -18,6 +18,8 @@ use App\Filament\Widgets\AccountantStockReceiveRequestsWidget;
 use App\Filament\Widgets\AccountantStockTransferApprovalWidget;
 use App\Filament\Widgets\CreditSalesOutstandingStatsWidget;
 use App\Filament\Widgets\DamagedReturnsBreakdownWidget;
+use App\Filament\Widgets\DistributorInventoryWidget;
+use App\Filament\Widgets\FinanceOverviewWidget;
 use App\Filament\Widgets\OfficeSalesStatsWidget;
 use App\Filament\Widgets\OrderStatsWidget;
 use App\Filament\Widgets\ProductionActivityWidget;
@@ -42,21 +44,31 @@ class AccountantDashboard extends BaseDashboard
 
     protected static ?string $navigationLabel = 'Dashboard';
 
-    protected static ?int $navigationSort = -1;
+    protected static ?int $navigationSort = 0;
 
     public static function shouldRegisterNavigation(): bool
     {
-        return auth()->check() && auth()->user()->hasRole('accountant');
+        return auth()->check() && auth()->user()->isFinanceViewer() && ! auth()->user()->hasRole('auditor');
     }
 
     public static function canViewNavigation(): bool
     {
-        return auth()->check() && auth()->user()->hasRole('accountant');
+        return auth()->check() && auth()->user()->isFinanceViewer() && ! auth()->user()->hasRole('auditor');
+    }
+
+    public static function canAccess(): bool
+    {
+        return auth()->check() && auth()->user()->isFinanceViewer();
+    }
+
+    public static function getNavigationLabel(): string
+    {
+        return auth()->user()?->hasRole('accountant') ? 'Dashboard' : 'Accountant Dashboard';
     }
 
     public function mount()
     {
-        if (! auth()->check() || ! auth()->user()->hasRole('accountant')) {
+        if (! auth()->check() || ! auth()->user()->isFinanceViewer()) {
             return redirect()->to(Dashboard::getUrl([], isAbsolute: false, panel: 'admin'));
         }
     }
@@ -66,6 +78,7 @@ class AccountantDashboard extends BaseDashboard
         return [
             OfficeSalesStatsWidget::class,
             AccountantStatsOverviewWidget::class,
+            FinanceOverviewWidget::class,
             CreditSalesOutstandingStatsWidget::class,
             OrderStatsWidget::class,
             ProductionActivityWidget::class,
@@ -144,6 +157,7 @@ class AccountantDashboard extends BaseDashboard
             AccountantCreditSalesWidget::class,
             AccountantCustomersWidget::class,
             AccountantSalesRecordsWidget::class,
+            DistributorInventoryWidget::class,
             AccountantCsrOverviewWidget::class,
             AccountantRepSalesWidget::class,
             AccountantStockLevelsWidget::class,

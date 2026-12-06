@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Filament\Traits\HasBreakdownViewAction;
 use App\Models\StockCount;
 use App\Services\StockCountService;
+use App\Support\AccountantScope;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
@@ -30,17 +31,22 @@ class AccountantStockCountApprovalWidget extends BaseWidget
     {
         return $table
             ->query(
-                StockCount::where('status', 'pending')
-                    ->where(function ($query) {
-                        $query->where('supervisor_status', 'verified')
-                            ->orWhereNotNull('warehouse_id')
-                            ->orWhereHas('user', fn ($query) => $query->where('role', '!=', UserRole::CommunitySalesRepresentative->value));
-                    })
-                    ->with('user', 'items.productType')
+                AccountantScope::for(auth()->user())->applyToStockCounts(
+                    StockCount::where('status', 'pending')
+                        ->where(function ($query) {
+                            $query->where('supervisor_status', 'verified')
+                                ->orWhereNotNull('warehouse_id')
+                                ->orWhereNotNull('distributor_id')
+                                ->orWhereHas('user', fn ($query) => $query->where('role', '!=', UserRole::CommunitySalesRepresentative->value));
+                        })
+                )->with('user', 'distributor', 'items.productType')
                     ->orderBy('created_at', 'desc')
             )
             ->columns([
                 TextColumn::make('user.name')->label('Agent'),
+                TextColumn::make('distributor.name')
+                    ->label('Distributor')
+                    ->placeholder('-'),
                 TextColumn::make('items_count')->label('Items')->counts('items'),
                 TextColumn::make('supervisor_verified_at')->label('Supervisor Verified')->dateTime(),
                 TextColumn::make('is_additional_count')

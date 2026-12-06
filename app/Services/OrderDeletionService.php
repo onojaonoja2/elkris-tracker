@@ -29,17 +29,23 @@ class OrderDeletionService
     {
         $actor = User::find($actorId);
 
-        if (! $actor?->hasRole('admin')) {
+        if (! $actor || ! $order->canBeDeletedBy($actor)) {
             throw ValidationException::withMessages([
-                'order' => 'Only an admin may permanently delete an order.',
+                'order' => 'Only an admin, or the EPA/Team Lead who created this undelivered order, may delete it.',
             ]);
         }
 
-        DB::transaction(function () use ($order): void {
+        DB::transaction(function () use ($order, $actor): void {
             $order = Order::query()
                 ->with(['customer', 'products', 'assignedTo', 'user'])
                 ->lockForUpdate()
                 ->findOrFail($order->getKey());
+
+            if (! $order->canBeDeletedBy($actor)) {
+                throw ValidationException::withMessages([
+                    'order' => 'Only an admin, or the EPA/Team Lead who created this undelivered order, may delete it.',
+                ]);
+            }
 
             /** @var Collection<int, Product> $products */
             $products = $order->products;
@@ -91,6 +97,12 @@ class OrderDeletionService
 
         if ($processor) {
             foreach ($products as $product) {
+                $quantity = (int) $product->quantity + (int) ($product->free_quantity ?? 0);
+
+                if ($quantity <= 0) {
+                    continue;
+                }
+
                 $stock = AgentStock::query()
                     ->where('user_id', $processor->id)
                     ->where(function ($query) use ($product): void {
@@ -102,14 +114,14 @@ class OrderDeletionService
                     ->first();
 
                 if ($stock) {
-                    $stock->increment('quantity', $product->quantity);
+                    $stock->increment('quantity', $quantity);
                 } else {
                     AgentStock::create([
                         'user_id' => $processor->id,
                         'product_type_id' => $product->product_type_id,
                         'product_name' => $product->product_name,
                         'grammage' => $product->grammage,
-                        'quantity' => $product->quantity,
+                        'quantity' => $quantity,
                     ]);
                 }
             }

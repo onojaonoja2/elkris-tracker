@@ -140,6 +140,7 @@ trait HasDashboardBreakdownModals
                 'supervisor',
                 'accountant',
                 'general_accountant',
+                'auditor',
                 'manager',
                 'general_manager',
                 'admin',
@@ -170,6 +171,7 @@ trait HasDashboardBreakdownModals
                 'supervisor',
                 'accountant',
                 'general_accountant',
+                'auditor',
                 'manager',
                 'general_manager',
                 'admin',
@@ -194,6 +196,7 @@ trait HasDashboardBreakdownModals
                 'general_manager',
                 'accountant',
                 'general_accountant',
+                'auditor',
             ]));
     }
 
@@ -215,6 +218,7 @@ trait HasDashboardBreakdownModals
                 'general_manager',
                 'accountant',
                 'general_accountant',
+                'auditor',
             ]));
     }
 
@@ -252,6 +256,7 @@ trait HasDashboardBreakdownModals
                 'admin',
                 'accountant',
                 'general_accountant',
+                'auditor',
             ]) ?? false);
     }
 
@@ -268,7 +273,7 @@ trait HasDashboardBreakdownModals
                     'userId' => $this->breakdownUserId,
                 ]);
             })
-            ->visible(fn (): bool => auth()->user()?->hasAnyRole(['accountant', 'general_accountant']) ?? false);
+            ->visible(fn (): bool => auth()->user()?->hasAnyRole(['accountant', 'general_accountant', 'auditor']) ?? false);
     }
 
     protected function getStockMovementBreakdownAction(): Action
@@ -287,7 +292,7 @@ trait HasDashboardBreakdownModals
                     'grammage' => $this->breakdownGrammage,
                 ]);
             })
-            ->visible(fn (): bool => auth()->user()?->hasAnyRole(['accountant', 'general_accountant', 'warehouse_manager', 'manager', 'admin', 'general_manager']) ?? false);
+            ->visible(fn (): bool => auth()->user()?->hasAnyRole(['accountant', 'general_accountant', 'auditor', 'warehouse_manager', 'manager', 'admin', 'general_manager']) ?? false);
     }
 
     protected function getCustomerBreakdownAction(): Action
@@ -309,6 +314,7 @@ trait HasDashboardBreakdownModals
                 'general_manager',
                 'accountant',
                 'general_accountant',
+                'auditor',
             ]) ?? false);
     }
 
@@ -331,6 +337,7 @@ trait HasDashboardBreakdownModals
                 'general_manager',
                 'accountant',
                 'general_accountant',
+                'auditor',
             ]) ?? false);
     }
 
@@ -353,6 +360,7 @@ trait HasDashboardBreakdownModals
                 'general_manager',
                 'accountant',
                 'general_accountant',
+                'auditor',
             ]) ?? false);
     }
 
@@ -373,6 +381,7 @@ trait HasDashboardBreakdownModals
                 'general_manager',
                 'accountant',
                 'general_accountant',
+                'auditor',
             ]) ?? false);
     }
 

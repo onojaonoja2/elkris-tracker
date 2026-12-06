@@ -1,0 +1,68 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    /**
+     * Run the migrations.
+     */
+    public function up(): void
+    {
+        Schema::table('stock_counts', function (Blueprint $table) {
+            $table->foreignId('distributor_id')
+                ->nullable()
+                ->after('warehouse_id')
+                ->constrained('distributors')
+                ->nullOnDelete();
+        });
+
+        Schema::table('stock_transactions', function (Blueprint $table) {
+            $table->foreignId('distributor_id')
+                ->nullable()
+                ->after('warehouse_id')
+                ->constrained('distributors')
+                ->nullOnDelete();
+        });
+
+        Schema::table('sales_records', function (Blueprint $table) {
+            $table->foreignId('distributor_id')
+                ->nullable()
+                ->after('warehouse_id')
+                ->constrained('distributors')
+                ->nullOnDelete();
+        });
+
+        Schema::table('damaged_stock_returns', function (Blueprint $table) {
+            $table->foreignId('distributor_id')
+                ->nullable()
+                ->after('warehouse_id')
+                ->constrained('distributors')
+                ->nullOnDelete();
+        });
+    }
+
+    /**
+     * Reverse the migrations.
+     */
+    public function down(): void
+    {
+        Schema::table('damaged_stock_returns', function (Blueprint $table) {
+            $table->dropConstrainedForeignId('distributor_id');
+        });
+
+        Schema::table('sales_records', function (Blueprint $table) {
+            $table->dropConstrainedForeignId('distributor_id');
+        });
+
+        Schema::table('stock_transactions', function (Blueprint $table) {
+            $table->dropConstrainedForeignId('distributor_id');
+        });
+
+        Schema::table('stock_counts', function (Blueprint $table) {
+            $table->dropConstrainedForeignId('distributor_id');
+        });
+    }
+};

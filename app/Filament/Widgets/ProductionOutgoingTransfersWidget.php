@@ -34,6 +34,7 @@ class ProductionOutgoingTransfersWidget extends TableWidget
             'general_manager',
             'accountant',
             'general_accountant',
+            'auditor',
         ]);
     }
 

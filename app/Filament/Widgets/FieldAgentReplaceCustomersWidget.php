@@ -3,6 +3,7 @@
 namespace App\Filament\Widgets;
 
 use App\Models\Customer;
+use App\Rules\ElevenDigitPhoneNumber;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -63,8 +64,8 @@ class FieldAgentReplaceCustomersWidget extends BaseWidget
                         TextInput::make('phone_number')
                             ->required()
                             ->tel()
-                            ->mask('99999999999')
-                            ->rule('digits:11')
+                            ->maxLength(11)
+                            ->rule(new ElevenDigitPhoneNumber)
                             ->helperText('Must be exactly 11 digits'),
                         Textarea::make('address')
                             ->required(),
@@ -94,6 +95,9 @@ class FieldAgentReplaceCustomersWidget extends BaseWidget
                             'city' => $record->city,
                             'state' => $record->state,
                             'region' => $record->region,
+                            'state_id' => $record->state_id,
+                            'lga_id' => $record->lga_id,
+                            'city_id' => $record->city_id,
                             'priority' => $data['priority'],
                             'customer_status' => 'customer',
                         ]);

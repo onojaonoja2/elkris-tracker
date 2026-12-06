@@ -17,17 +17,24 @@ use App\Filament\Widgets\SalesStockRequestWidget;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\ProductType;
+use App\Models\State;
 use App\Models\StockCount;
 use App\Models\StockTransfer;
 use App\Models\Warehouse;
+use App\Rules\ElevenDigitPhoneNumber;
 use App\Rules\ProductGrammageVisibleToAgents;
 use App\Services\OrderAssignmentService;
+use App\Services\OrderPricingService;
+use App\Services\PriceResolver;
 use App\Services\SalesRecordService;
 use App\Services\StockTransferService;
+use App\Support\ProductLinePricing;
+use App\Support\ProductPriceForm;
 use App\Support\ProductTypeOptions;
 use App\Support\WarehouseOptions;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
@@ -37,6 +44,7 @@ use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Dashboard as BaseDashboard;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Illuminate\Validation\ValidationException;
 
 class SalesOrdersDashboard extends BaseDashboard
@@ -189,19 +197,51 @@ class SalesOrdersDashboard extends BaseDashboard
                     ->searchable()
                     ->required()
                     ->live()
-                    ->afterStateUpdated(fn ($set) => $set('grammage', null)),
+                    ->afterStateUpdated(function (Set $set): void {
+                        $set('grammage', null);
+                        $set('cartons', 0);
+                        $set('pieces', 0);
+                        $set('carton_price', null);
+                        $set('carton_quantity', 1);
+                        $set('quantity', 0);
+                    }),
                 Select::make('grammage')
                     ->label('Weight')
                     ->options(fn (Get $get): array => ProductTypeOptions::grammagesForAgents($get('product_type_id')))
                     ->rules([fn (Get $get): ProductGrammageVisibleToAgents => new ProductGrammageVisibleToAgents($get('product_type_id'))])
                     ->required()
-                    ->live(),
-                TextInput::make('quantity')
-                    ->label('Quantity')
+                    ->live()
+                    ->afterStateUpdated(function (Set $set, Get $get): void {
+                        ProductPriceForm::applyUnitPriceForProductType($set, $get);
+                        $set('carton_price', null);
+                        self::recalculateActionQuantity($set, $get);
+                    }),
+                TextInput::make('cartons')
+                    ->label('Cartons')
                     ->numeric()
                     ->integer()
-                    ->minValue(1)
-                    ->required(),
+                    ->default(0)
+                    ->minValue(0)
+                    ->live()
+                    ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateActionQuantity($set, $get)),
+                TextInput::make('pieces')
+                    ->label('Units')
+                    ->numeric()
+                    ->integer()
+                    ->default(1)
+                    ->minValue(0)
+                    ->rules(fn (Get $get): array => ((int) $get('cartons') + (int) $get('pieces')) < 1 && (int) ($get('quantity') ?? 0) < 1 ? ['min:1'] : [])
+                    ->live()
+                    ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateActionQuantity($set, $get)),
+                TextInput::make('quantity')
+                    ->label('Total Pieces')
+                    ->numeric()
+                    ->integer()
+                    ->readOnly()
+                    ->default(1)
+                    ->minValue(1),
+                Hidden::make('carton_quantity')
+                    ->default(1),
                 Radio::make('stock_source')
                     ->label('Stock Source')
                     ->options([
@@ -224,12 +264,32 @@ class SalesOrdersDashboard extends BaseDashboard
                     ->label('Unit Price (₦)')
                     ->numeric()
                     ->minValue(0)
-                    ->required(),
+                    ->required()
+                    ->helperText('Auto-filled from the default retail price list.'),
+                TextInput::make('carton_price')
+                    ->label('Carton Price (₦)')
+                    ->numeric()
+                    ->prefix('₦')
+                    ->minValue(0)
+                    ->nullable()
+                    ->disabled(fn (): bool => ! (auth()->user()?->canSetTransactionCartonPrice() ?? false))
+                    ->helperText(function (Get $get): string {
+                        $default = PriceResolver::cartonPrice(
+                            (int) ($get('product_type_id') ?? 0),
+                            (int) ($get('grammage') ?? 0),
+                        );
+
+                        return $default === null
+                            ? 'Optional. If blank, the unit price applies to every piece.'
+                            : 'System default: ₦'.number_format($default, 2).'. Leave blank to use it.';
+                    }),
                 TextInput::make('customer_name')
                     ->label('Customer Name (optional)'),
                 TextInput::make('customer_phone')
                     ->label('Customer Phone (optional)')
-                    ->tel(),
+                    ->tel()
+                    ->maxLength(11)
+                    ->rule(new ElevenDigitPhoneNumber),
                 FileUpload::make('receipt_path')
                     ->label('Receipt / Payment Proof (optional)')
                     ->image()
@@ -243,22 +303,30 @@ class SalesOrdersDashboard extends BaseDashboard
             ->action(function (array $data) {
                 $user = auth()->user();
                 $pt = ProductType::find($data['product_type_id']);
-                $lineTotal = (int) $data['quantity'] * (float) $data['price'];
                 $stockSource = $data['stock_source'] ?? 'held';
+                $cartonQuantity = (int) ($data['carton_quantity'] ?? 0);
+                $cartonQuantity = $cartonQuantity > 0 ? $cartonQuantity : ($pt?->cartonQuantityFor((int) $data['grammage']) ?? 1);
+                $cartonPrice = filled($data['carton_price'] ?? null)
+                    ? (float) $data['carton_price']
+                    : ($pt ? PriceResolver::cartonPrice($pt, (int) $data['grammage']) : null);
+                $productLine = [
+                    'product_name' => $pt?->name,
+                    'grammage' => $data['grammage'],
+                    'quantity' => (int) $data['quantity'],
+                    'cartons' => (int) ($data['cartons'] ?? 0),
+                    'pieces' => (int) ($data['pieces'] ?? 0),
+                    'carton_quantity' => $cartonQuantity,
+                    'price' => (float) $data['price'],
+                    'carton_price' => $cartonPrice,
+                ];
+                $lineTotal = ProductLinePricing::lineTotal($productLine, $pt);
 
                 try {
                     SalesRecordService::submitSale([
                         'agent_type' => 'sales',
                         'stock_source' => $stockSource,
                         'warehouse_id' => $stockSource === 'warehouse' ? ($data['warehouse_id'] ?? null) : null,
-                        'products' => [
-                            [
-                                'product_name' => $pt->name,
-                                'grammage' => $data['grammage'],
-                                'quantity' => (int) $data['quantity'],
-                                'price' => (float) $data['price'],
-                            ],
-                        ],
+                        'products' => [$productLine],
                         'total_value' => $lineTotal,
                         'receipt_path' => $data['receipt_path'] ?? null,
                         'vendor_name' => $data['customer_name'] ?? null,
@@ -278,8 +346,8 @@ class SalesOrdersDashboard extends BaseDashboard
                 Notification::make()
                     ->title('Office sale submitted')
                     ->body($stockSource === 'warehouse'
-                        ? "Sale of {$data['quantity']}x {$pt->name} (".ProductType::formatGrammage($pt, (int) $data['grammage']).') submitted. Stock will be dispatched from the warehouse and is pending accountant approval.'
-                        : "Sale of {$data['quantity']}x {$pt->name} (".ProductType::formatGrammage($pt, (int) $data['grammage']).') submitted for accountant approval.')
+                        ? "Sale of {$data['quantity']}x {$pt?->name} (".ProductType::formatGrammage($pt, (int) $data['grammage']).') submitted. Stock will be dispatched from the warehouse and is pending accountant approval.'
+                        : "Sale of {$data['quantity']}x {$pt?->name} (".ProductType::formatGrammage($pt, (int) $data['grammage']).') submitted for accountant approval.')
                     ->success()
                     ->send();
 
@@ -302,7 +370,11 @@ class SalesOrdersDashboard extends BaseDashboard
                     ->searchable()
                     ->required()
                     ->live()
-                    ->afterStateUpdated(fn ($set) => $set('new_customer_name', null)),
+                    ->afterStateUpdated(function (Set $set): void {
+                        $set('new_customer_name', null);
+                        $set('new_customer_phone', null);
+                        $set('new_customer_state_id', null);
+                    }),
                 TextInput::make('new_customer_name')
                     ->label('Or create new customer name')
                     ->hidden(fn (callable $get) => filled($get('customer_id')))
@@ -310,8 +382,17 @@ class SalesOrdersDashboard extends BaseDashboard
                 TextInput::make('new_customer_phone')
                     ->label('New Customer Phone')
                     ->tel()
+                    ->maxLength(11)
+                    ->rule(new ElevenDigitPhoneNumber)
                     ->hidden(fn (callable $get) => filled($get('customer_id')))
                     ->required(fn (callable $get) => ! filled($get('customer_id'))),
+                Select::make('new_customer_state_id')
+                    ->label('New Customer State')
+                    ->options(fn (): array => State::pluck('name', 'id')->all())
+                    ->searchable()
+                    ->hidden(fn (callable $get) => filled($get('customer_id')))
+                    ->required(fn (callable $get) => ! filled($get('customer_id')))
+                    ->exists('states', 'id'),
                 Repeater::make('items')
                     ->label('Order Items')
                     ->schema([
@@ -321,24 +402,74 @@ class SalesOrdersDashboard extends BaseDashboard
                             ->searchable()
                             ->required()
                             ->live()
-                            ->afterStateUpdated(fn ($set) => $set('grammage', null)),
+                            ->afterStateUpdated(function (Set $set): void {
+                                $set('grammage', null);
+                                $set('cartons', 0);
+                                $set('pieces', 0);
+                                $set('carton_price', null);
+                                $set('carton_quantity', 1);
+                                $set('quantity', 0);
+                            }),
                         Select::make('grammage')
                             ->label('Weight (g)')
                             ->options(fn (Get $get): array => ProductTypeOptions::grammagesForAgents($get('product_type_id')))
                             ->rules([fn (Get $get): ProductGrammageVisibleToAgents => new ProductGrammageVisibleToAgents($get('product_type_id'))])
                             ->required()
-                            ->live(),
-                        TextInput::make('quantity')
-                            ->label('Quantity')
+                            ->live()
+                            ->afterStateUpdated(function (Set $set, Get $get): void {
+                                ProductPriceForm::applyUnitPriceForProductType($set, $get);
+                                $set('carton_price', null);
+                                self::recalculateActionQuantity($set, $get);
+                            }),
+                        TextInput::make('cartons')
+                            ->label('Cartons')
                             ->numeric()
                             ->integer()
-                            ->minValue(1)
-                            ->required(),
+                            ->default(0)
+                            ->minValue(0)
+                            ->live()
+                            ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateActionQuantity($set, $get)),
+                        TextInput::make('pieces')
+                            ->label('Units')
+                            ->numeric()
+                            ->integer()
+                            ->default(1)
+                            ->minValue(0)
+                            ->rules(fn (Get $get): array => ((int) $get('cartons') + (int) $get('pieces')) < 1 && (int) ($get('quantity') ?? 0) < 1 ? ['min:1'] : [])
+                            ->live()
+                            ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateActionQuantity($set, $get)),
+                        TextInput::make('quantity')
+                            ->label('Total Pieces')
+                            ->numeric()
+                            ->integer()
+                            ->readOnly()
+                            ->default(1)
+                            ->minValue(1),
+                        Hidden::make('carton_quantity')
+                            ->default(1),
                         TextInput::make('price')
                             ->label('Unit Price (₦)')
                             ->numeric()
                             ->minValue(0.01)
-                            ->required(),
+                            ->required()
+                            ->helperText('Auto-filled from the default retail price list.'),
+                        TextInput::make('carton_price')
+                            ->label('Carton Price (₦)')
+                            ->numeric()
+                            ->prefix('₦')
+                            ->minValue(0)
+                            ->nullable()
+                            ->disabled(fn (): bool => ! (auth()->user()?->canSetTransactionCartonPrice() ?? false))
+                            ->helperText(function (Get $get): string {
+                                $default = PriceResolver::cartonPrice(
+                                    (int) ($get('product_type_id') ?? 0),
+                                    (int) ($get('grammage') ?? 0),
+                                );
+
+                                return $default === null
+                                    ? 'Optional. If blank, the unit price applies to every piece.'
+                                    : 'System default: ₦'.number_format($default, 2).'. Leave blank to use it.';
+                            }),
                     ])
                     ->addActionLabel('Add Item')
                     ->defaultItems(1)
@@ -375,16 +506,31 @@ class SalesOrdersDashboard extends BaseDashboard
                         'agent_id' => $user->id,
                         'customer_name' => $data['new_customer_name'],
                         'phone_number' => $data['new_customer_phone'] ?? null,
+                        'state_id' => $data['new_customer_state_id'] ?? null,
                     ]);
                     $customerId = $customer->id;
                 }
 
-                $lines = collect($data['items'])->map(fn ($item) => [
-                    'product_type_id' => $item['product_type_id'],
-                    'product_name' => ProductType::find($item['product_type_id'])?->name ?? 'Unknown',
-                    'grammage' => $item['grammage'],
-                    'quantity' => (int) $item['quantity'],
-                ])->all();
+                $lines = collect($data['items'])->map(function (array $item): array {
+                    $pt = ProductType::find($item['product_type_id']);
+                    $cartonQuantity = (int) ($item['carton_quantity'] ?? 0);
+                    $cartonQuantity = $cartonQuantity > 0 ? $cartonQuantity : ($pt?->cartonQuantityFor((int) $item['grammage']) ?? 1);
+                    $cartonPrice = filled($item['carton_price'] ?? null)
+                        ? (float) $item['carton_price']
+                        : ($pt ? PriceResolver::cartonPrice($pt, (int) $item['grammage']) : null);
+
+                    return [
+                        'product_type_id' => $item['product_type_id'],
+                        'product_name' => $pt?->name ?? 'Unknown',
+                        'grammage' => $item['grammage'],
+                        'quantity' => (int) $item['quantity'],
+                        'cartons' => (int) ($item['cartons'] ?? 0),
+                        'pieces' => (int) ($item['pieces'] ?? 0),
+                        'carton_quantity' => $cartonQuantity,
+                        'price' => (float) $item['price'],
+                        'carton_price' => $cartonPrice,
+                    ];
+                })->all();
 
                 $warehouseId = $stockSource === 'warehouse' ? ($data['warehouse_id'] ?? null) : null;
 
@@ -402,7 +548,7 @@ class SalesOrdersDashboard extends BaseDashboard
                     }
                 }
 
-                $totalPrice = collect($data['items'])->sum(fn ($item) => (int) $item['quantity'] * (float) $item['price']);
+                $totalPrice = ProductLinePricing::total($lines);
 
                 $order = Order::create([
                     'customer_id' => $customerId,
@@ -414,16 +560,21 @@ class SalesOrdersDashboard extends BaseDashboard
                     'warehouse_id' => $warehouseId,
                 ]);
 
-                foreach ($data['items'] as $item) {
-                    $pt = ProductType::find($item['product_type_id']);
+                foreach ($lines as $line) {
                     $order->products()->create([
-                        'product_type_id' => $item['product_type_id'],
-                        'product_name' => $pt->name,
-                        'grammage' => $item['grammage'],
-                        'quantity' => (int) $item['quantity'],
-                        'price' => (float) $item['price'],
+                        'product_type_id' => $line['product_type_id'],
+                        'product_name' => $line['product_name'],
+                        'grammage' => $line['grammage'],
+                        'quantity' => $line['quantity'],
+                        'cartons' => $line['cartons'],
+                        'pieces' => $line['pieces'],
+                        'carton_quantity' => $line['carton_quantity'],
+                        'price' => $line['price'],
+                        'carton_price' => $line['carton_price'],
                     ]);
                 }
+
+                OrderPricingService::recalculate($order);
 
                 if ($warehouseId) {
                     OrderAssignmentService::routeOrderToWarehouse($order, $warehouseId, $user->id, $user->id);
@@ -441,6 +592,19 @@ class SalesOrdersDashboard extends BaseDashboard
             })
             ->modalHeading('Initiate New Order')
             ->modalButton('Create Order');
+    }
+
+    private static function recalculateActionQuantity(Set $set, Get $get): void
+    {
+        $productType = ProductType::find($get('product_type_id'));
+        $cartonQuantity = $productType?->cartonQuantityFor((int) ($get('grammage') ?? 0)) ?? 1;
+
+        $set('carton_quantity', $cartonQuantity);
+        $set('quantity', ProductLinePricing::quantityFromCartons(
+            (int) ($get('cartons') ?? 0),
+            (int) ($get('pieces') ?? 0),
+            $cartonQuantity,
+        ));
     }
 
     private function buildSubmitStockCountAction(): Action

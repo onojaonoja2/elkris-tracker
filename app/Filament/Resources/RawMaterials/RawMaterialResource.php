@@ -49,6 +49,7 @@ class RawMaterialResource extends Resource
             'manager',
             'accountant',
             'general_accountant',
+            'auditor',
         ]) ?? false;
     }
 

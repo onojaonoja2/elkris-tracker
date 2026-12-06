@@ -4,6 +4,7 @@ namespace App\Filament\Widgets;
 
 use App\Models\AgentStock;
 use App\Models\ProductType;
+use App\Services\PriceResolver;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget;
@@ -32,6 +33,18 @@ class CsrStocksWidget extends TableWidget
                 TextColumn::make('quantity')
                     ->label('Quantity')
                     ->sortable(),
+
+                TextColumn::make('retail_price')
+                    ->label('Retail Price')
+                    ->state(fn (AgentStock $record): ?float => PriceResolver::unitPriceForName($record->product_name, (int) $record->grammage))
+                    ->money('NGN')
+                    ->placeholder('—'),
+
+                TextColumn::make('carton_price')
+                    ->label('Carton Price')
+                    ->state(fn (AgentStock $record): ?float => PriceResolver::cartonPriceForName($record->product_name, (int) $record->grammage))
+                    ->money('NGN')
+                    ->placeholder('—'),
             ])
             ->defaultSort('product_name');
     }

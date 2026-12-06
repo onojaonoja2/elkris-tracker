@@ -13,6 +13,12 @@ use App\Models\User;
 use App\Rules\ProductGrammageVisibleToAgents;
 use App\Services\OrderAssignmentService;
 use App\Services\OrderDeletionService;
+use App\Services\OrderPaymentService;
+use App\Services\OrderPricingService;
+use App\Services\PriceResolver;
+use App\Support\AccountantScope;
+use App\Support\ProductLinePricing;
+use App\Support\ProductPriceForm;
 use App\Support\ProductTypeOptions;
 use BackedEnum;
 use Carbon\Carbon;
@@ -23,8 +29,10 @@ use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
@@ -47,7 +55,7 @@ class OrderResource extends Resource
 {
     use HasRoleBasedNavigationGroup, HasViewModal;
 
-    protected static array $navigationRoles = ['admin', 'manager', 'general_manager', 'sales', 'rep', 'lead', 'accountant', 'general_accountant'];
+    protected static array $navigationRoles = ['admin', 'manager', 'general_manager', 'sales', 'rep', 'lead', 'accountant', 'general_accountant', 'auditor'];
 
     protected static ?string $model = Order::class;
 
@@ -57,12 +65,12 @@ class OrderResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return auth()->user()->hasAnyRole(['admin', 'sales', 'rep', 'lead', 'manager', 'accountant', 'general_accountant']);
+        return auth()->user()->hasAnyRole(['admin', 'sales', 'rep', 'lead', 'manager', 'accountant', 'general_accountant', 'auditor']);
     }
 
     public static function canCreate(): bool
     {
-        return ! auth()->user()->hasAnyRole(['accountant', 'general_accountant']);
+        return ! auth()->user()->hasAnyRole(['accountant', 'general_accountant', 'auditor']);
     }
 
     public static function canDeleteAny(): bool
@@ -72,7 +80,11 @@ class OrderResource extends Resource
 
     public static function canDelete(Model $record): bool
     {
-        return self::canDeleteAny();
+        $user = auth()->user();
+
+        return $record instanceof Order
+            && $user instanceof User
+            && $record->canBeDeletedBy($user);
     }
 
     public static function shouldRegisterNavigation(): bool
@@ -141,6 +153,47 @@ class OrderResource extends Resource
                     ->schema([
                         Repeater::make('products')
                             ->relationship()
+                            ->mutateRelationshipDataBeforeFillUsing(function (array $data): array {
+                                $productType = isset($data['product_type_id'])
+                                    ? ProductType::find($data['product_type_id'])
+                                    : ProductType::where('name', $data['product_name'] ?? null)->first();
+
+                                $grammage = (int) ($data['grammage'] ?? 0);
+                                $cartonQuantity = (int) ($data['carton_quantity'] ?? 0);
+                                $cartonQuantity = $cartonQuantity > 0
+                                    ? $cartonQuantity
+                                    : ($productType?->cartonQuantityFor($grammage) ?? 1);
+
+                                if (($data['cartons'] ?? null) === null && ($data['pieces'] ?? null) === null && (int) ($data['quantity'] ?? 0) > 0) {
+                                    $data['cartons'] = intdiv((int) $data['quantity'], $cartonQuantity);
+                                    $data['pieces'] = (int) $data['quantity'] % $cartonQuantity;
+                                }
+
+                                $data['carton_quantity'] = $cartonQuantity;
+                                $data['line_total'] = ProductLinePricing::lineTotal($data);
+
+                                return $data;
+                            })
+                            ->mutateRelationshipDataBeforeSaveUsing(function (array $data): array {
+                                $productType = ProductType::where('name', $data['product_name'] ?? null)->first();
+                                $cartonQuantity = $productType?->cartonQuantityFor((int) ($data['grammage'] ?? 0)) ?? 1;
+                                $cartons = (int) ($data['cartons'] ?? 0);
+                                $pieces = (int) ($data['pieces'] ?? 0);
+
+                                $data['carton_quantity'] = $cartonQuantity;
+
+                                if (blank($data['carton_price'] ?? null)) {
+                                    $data['carton_price'] = $productType
+                                        ? PriceResolver::cartonPrice($productType, (int) ($data['grammage'] ?? 0))
+                                        : null;
+                                }
+
+                                if (($cartons + $pieces) > 0) {
+                                    $data['quantity'] = ProductLinePricing::quantityFromCartons($cartons, $pieces, $cartonQuantity);
+                                }
+
+                                return $data;
+                            })
                             ->schema([
                                 Select::make('product_name')
                                     ->label('Product')
@@ -148,26 +201,63 @@ class OrderResource extends Resource
                                     ->searchable()
                                     ->required()
                                     ->live()
+                                    ->columnSpan(4)
                                     ->afterStateUpdated(function (Set $set, Get $get): void {
                                         $set('grammage', null);
+                                        $set('price', null);
+                                        $set('cartons', 0);
+                                        $set('pieces', 0);
+                                        $set('carton_price', null);
+                                        $set('carton_quantity', 1);
+                                        $set('quantity', 0);
+                                        $set('line_total', 0);
                                         $pt = ProductType::where('name', $get('product_name'))->first();
                                         $set('product_type_id', $pt?->id);
+                                        self::recalculateTotalPrice($set, $get);
                                     }),
-                                TextInput::make('product_type_id')
-                                    ->hidden()
-                                    ->dehydrated(),
+                                Hidden::make('product_type_id'),
                                 Select::make('grammage')
-                                    ->label('Weight (g)')
+                                    ->label('Grammage (g)')
                                     ->options(fn (Get $get): array => ProductTypeOptions::grammagesForAgents($get('product_name')))
                                     ->rules([fn (Get $get): ProductGrammageVisibleToAgents => new ProductGrammageVisibleToAgents($get('product_name'))])
-                                    ->required(),
-                                TextInput::make('quantity')
-                                    ->numeric()
                                     ->required()
-                                    ->default(1)
+                                    ->live()
+                                    ->columnSpan(2)
+                                    ->afterStateUpdated(function (Set $set, Get $get): void {
+                                        ProductPriceForm::applyUnitPrice($set, $get);
+                                        $set('carton_price', null);
+                                        self::recalculateQuantity($set, $get);
+                                    }),
+                                TextInput::make('cartons')
+                                    ->label(fn (Get $get): string => self::packagingPluralLabel($get))
+                                    ->numeric()
+                                    ->integer()
+                                    ->default(0)
+                                    ->minValue(0)
+                                    ->live()
+                                    ->columnSpan(2)
+                                    ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateQuantity($set, $get)),
+                                TextInput::make('pieces')
+                                    ->label('Units')
+                                    ->numeric()
+                                    ->integer()
+                                    ->default(0)
+                                    ->minValue(0)
+                                    ->rules(fn (Get $get): array => ((int) $get('cartons') + (int) $get('pieces')) < 1 && (int) ($get('quantity') ?? 0) < 1 ? ['min:1'] : [])
+                                    ->live()
+                                    ->columnSpan(2)
+                                    ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateQuantity($set, $get)),
+                                TextInput::make('quantity')
+                                    ->label('Total Pieces')
+                                    ->numeric()
+                                    ->integer()
+                                    ->readOnly()
+                                    ->default(0)
                                     ->minValue(1)
-                                    ->live(onBlur: true)
-                                    ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateLineTotal($set, $get)),
+                                    ->suffix('pcs')
+                                    ->columnSpan(2),
+                                Hidden::make('carton_quantity')
+                                    ->default(1),
                                 TextInput::make('price')
                                     ->label('Unit Price (₦)')
                                     ->numeric()
@@ -175,6 +265,28 @@ class OrderResource extends Resource
                                     ->required()
                                     ->minValue(0.01)
                                     ->live(onBlur: true)
+                                    ->helperText('Auto-filled from the default retail price list. Editable when a commercial arrangement applies.')
+                                    ->columnSpan(3)
+                                    ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateLineTotal($set, $get)),
+                                TextInput::make('carton_price')
+                                    ->label('Carton Price (₦)')
+                                    ->numeric()
+                                    ->prefix('₦')
+                                    ->minValue(0)
+                                    ->nullable()
+                                    ->live(onBlur: true)
+                                    ->disabled(fn (): bool => ! (auth()->user()?->canSetTransactionCartonPrice() ?? false))
+                                    ->helperText(function (Get $get): string {
+                                        $default = PriceResolver::cartonPriceForName(
+                                            $get('product_name'),
+                                            (int) ($get('grammage') ?? 0),
+                                        );
+
+                                        return $default === null
+                                            ? 'Optional. If blank, the unit price applies to every piece.'
+                                            : 'System default: ₦'.number_format($default, 2).'. Leave blank to use it.';
+                                    })
+                                    ->columnSpan(3)
                                     ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateLineTotal($set, $get)),
                                 Select::make('promotion_type')
                                     ->label('Promotion')
@@ -182,26 +294,39 @@ class OrderResource extends Resource
                                         'buy_2_get_1_free' => 'Buy 2 Get 1 Free',
                                         'buy_3_get_1_free' => 'Buy 3 Get 1 Free',
                                     ])
+                                    ->placeholder('No promotion')
                                     ->nullable()
                                     ->live()
+                                    ->columnSpan(3)
                                     ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateLineTotal($set, $get)),
                                 TextInput::make('free_quantity')
                                     ->label('Free Qty')
                                     ->numeric()
+                                    ->integer()
                                     ->readOnly()
-                                    ->default(0),
+                                    ->default(0)
+                                    ->prefixIcon('heroicon-o-gift')
+                                    ->suffix('pcs')
+                                    ->helperText('Calculated from the selected promotion.')
+                                    ->columnSpan(3),
                                 TextInput::make('line_total')
                                     ->label('Line Total (₦)')
                                     ->numeric()
                                     ->prefix('₦')
                                     ->readOnly()
                                     ->dehydrated(false)
-                                    ->default(0),
+                                    ->default(0)
+                                    ->columnSpan(4)
+                                    ->columnStart(9),
                             ])
-                            ->columns(7)
+                            ->helperText('Select the product and grammage first. Free Qty is calculated automatically from the promotion.')
+                            ->addActionLabel('Add Product')
+                            ->itemLabel(fn (array $state): ?string => filled($state['product_name'] ?? null) ? (string) $state['product_name'] : null)
+                            ->columns(12)
                             ->reorderable(false),
                     ])
-                    ->columns(1),
+                    ->columns(1)
+                    ->columnSpanFull(),
                 TextInput::make('total_price')
                     ->label('Total Price (₦)')
                     ->numeric()
@@ -223,6 +348,32 @@ class OrderResource extends Resource
     {
         return $record->hasPaymentProof()
             && auth()->user()->hasAnyRole(['admin', 'sales', 'rep', 'lead']);
+    }
+
+    private static function paymentVerificationLabel(Order $record): string
+    {
+        if (! $record->requiresPaymentVerification()) {
+            return 'Not Required';
+        }
+
+        if (filled($record->payment_rejection_reason)) {
+            return 'Rejected';
+        }
+
+        if ($record->hasVerifiedPayment()) {
+            return 'Verified';
+        }
+
+        return $record->hasPaymentProof() ? 'Pending Verification' : 'Awaiting Proof';
+    }
+
+    private static function canVerifyPayment(Order $record): bool
+    {
+        return (auth()->user()?->isFinanceViewer() ?? false)
+            && $record->requiresPaymentVerification()
+            && $record->hasPaymentProof()
+            && ! $record->hasVerifiedPayment()
+            && ! in_array($record->status, [OrderStatus::Cancelled, OrderStatus::Delivered], true);
     }
 
     private static function makeReplacePaymentProofAction(string $name = 'replacePaymentProof'): Action
@@ -292,21 +443,56 @@ class OrderResource extends Resource
             });
     }
 
+    private static function packagingPluralLabel(Get $get): string
+    {
+        $productType = ProductType::where('name', $get('product_name'))->first();
+
+        return ProductType::packagingLabel($productType, (int) ($get('grammage') ?? 0)).'s';
+    }
+
+    private static function getCartonQuantity(Get $get): int
+    {
+        $productType = ProductType::where('name', $get('product_name'))->first();
+
+        return $productType?->cartonQuantityFor((int) ($get('grammage') ?? 0)) ?? 1;
+    }
+
+    private static function recalculateQuantity(Set $set, Get $get): void
+    {
+        $cartons = (int) ($get('cartons') ?? 0);
+        $pieces = (int) ($get('pieces') ?? 0);
+        $cartonQuantity = self::getCartonQuantity($get);
+
+        $set('carton_quantity', $cartonQuantity);
+        $set('quantity', ProductLinePricing::quantityFromCartons($cartons, $pieces, $cartonQuantity));
+        self::recalculateLineTotal($set, $get);
+    }
+
     private static function recalculateLineTotal(Set $set, Get $get): void
     {
-        $quantity = (float) ($get('quantity') ?? 1);
-        $price = (float) ($get('price') ?? 0);
+        $lineTotal = ProductLinePricing::lineTotal([
+            'product_name' => $get('product_name'),
+            'grammage' => (int) ($get('grammage') ?? 0),
+            'quantity' => (int) ($get('quantity') ?? 0),
+            'cartons' => (int) ($get('cartons') ?? 0),
+            'pieces' => (int) ($get('pieces') ?? 0),
+            'carton_quantity' => (int) ($get('carton_quantity') ?? 0),
+            'price' => (float) ($get('price') ?? 0),
+            'carton_price' => $get('carton_price'),
+        ]);
+
+        $quantity = (int) ($get('quantity') ?? 0);
         $promotionType = $get('promotion_type');
-
         $freeQty = 0;
-        if ($promotionType === 'buy_2_get_1_free' && $quantity >= 2) {
-            $freeQty = floor($quantity / 2);
-        } elseif ($promotionType === 'buy_3_get_1_free' && $quantity >= 3) {
-            $freeQty = floor($quantity / 3);
-        }
-        $set('free_quantity', $freeQty);
 
-        $set('line_total', $quantity * $price);
+        if ($promotionType === 'buy_2_get_1_free' && $quantity >= 2) {
+            $freeQty = (int) floor($quantity / 2);
+        } elseif ($promotionType === 'buy_3_get_1_free' && $quantity >= 3) {
+            $freeQty = (int) floor($quantity / 3);
+        }
+
+        $set('free_quantity', $freeQty);
+        $set('line_total', $lineTotal);
         self::recalculateTotalPrice($set, $get);
     }
 
@@ -319,12 +505,7 @@ class OrderResource extends Resource
             $products = $get('products') ?? [];
         }
 
-        $newTotal = 0;
-        foreach ($products as $product) {
-            $qty = (float) ($product['quantity'] ?? 1);
-            $price = (float) ($product['price'] ?? 0);
-            $newTotal += $qty * $price;
-        }
+        $newTotal = ProductLinePricing::total(is_array($products) ? $products : []);
 
         if ($isItemContext) {
             $set('../../total_price', $newTotal);
@@ -351,6 +532,19 @@ class OrderResource extends Resource
                     ->state(fn (Order $record): bool => $record->hasPaymentProof())
                     ->formatStateUsing(fn (bool $state): string => $state ? 'Uploaded' : 'Missing')
                     ->color(fn (bool $state): string => $state ? 'success' : 'danger'),
+
+                TextColumn::make('payment_verification_status')
+                    ->label('Payment Verification')
+                    ->badge()
+                    ->state(fn (Order $record): string => self::paymentVerificationLabel($record))
+                    ->color(fn (string $state): string => match ($state) {
+                        'Verified' => 'success',
+                        'Rejected' => 'danger',
+                        'Pending Verification' => 'warning',
+                        'Awaiting Proof' => 'info',
+                        default => 'gray',
+                    })
+                    ->toggleable(),
                 TextColumn::make('created_at')
                     ->label('Submitted Date')
                     ->dateTime()
@@ -476,6 +670,126 @@ class OrderResource extends Resource
 
                 self::makeReplacePaymentProofAction(),
 
+                Action::make('verifyPayment')
+                    ->label('Verify Payment')
+                    ->icon('heroicon-o-check-badge')
+                    ->color('success')
+                    ->visible(fn (Order $record): bool => self::canVerifyPayment($record))
+                    ->requiresConfirmation()
+                    ->modalHeading('Verify Order Payment')
+                    ->modalDescription('Confirm this payment. Warehouse orders will be routed for fulfilment and held-stock orders will be cleared for delivery.')
+                    ->action(function (Order $record): void {
+                        try {
+                            OrderPaymentService::verify($record, auth()->user());
+                        } catch (ValidationException $exception) {
+                            Notification::make()
+                                ->danger()
+                                ->title('Payment verification failed')
+                                ->body(collect($exception->errors())->flatten()->implode(' '))
+                                ->send();
+
+                            return;
+                        }
+
+                        Notification::make()->success()->title('Payment verified')->send();
+                    }),
+
+                Action::make('rejectPayment')
+                    ->label('Reject Payment')
+                    ->icon('heroicon-o-x-circle')
+                    ->color('danger')
+                    ->visible(fn (Order $record): bool => self::canVerifyPayment($record))
+                    ->form([
+                        Textarea::make('reason')
+                            ->label('Rejection Reason')
+                            ->required(),
+                    ])
+                    ->action(function (Order $record, array $data): void {
+                        try {
+                            OrderPaymentService::reject($record, auth()->user(), $data['reason']);
+                        } catch (ValidationException $exception) {
+                            Notification::make()
+                                ->danger()
+                                ->title('Payment rejection failed')
+                                ->body(collect($exception->errors())->flatten()->implode(' '))
+                                ->send();
+
+                            return;
+                        }
+
+                        Notification::make()->warning()->title('Payment rejected')->send();
+                    }),
+
+                Action::make('adjustCartonPrice')
+                    ->label('Adjust Carton Price')
+                    ->icon('heroicon-o-banknotes')
+                    ->color('warning')
+                    ->visible(fn (Order $record): bool => (auth()->user()?->canSetTransactionCartonPrice() ?? false)
+                        && ! in_array($record->status, [OrderStatus::Delivered, OrderStatus::Cancelled], true))
+                    ->form(function (Order $record): array {
+                        $record->loadMissing('products');
+
+                        return [
+                            Repeater::make('prices')
+                                ->label('Order Items')
+                                ->schema([
+                                    Hidden::make('product_id'),
+                                    TextInput::make('product')
+                                        ->label('Product')
+                                        ->disabled()
+                                        ->dehydrated(false),
+                                    TextInput::make('quantity')
+                                        ->label('Total Pieces')
+                                        ->disabled()
+                                        ->dehydrated(false),
+                                    TextInput::make('carton_price')
+                                        ->label('Carton Price (₦)')
+                                        ->numeric()
+                                        ->prefix('₦')
+                                        ->minValue(0)
+                                        ->nullable()
+                                        ->helperText('Leave blank to use the system default, if one exists.'),
+                                ])
+                                ->default(fn (): array => $record->products->map(fn ($product): array => [
+                                    'product_id' => $product->id,
+                                    'product' => $product->product_name.' ('.ProductType::formatGrammage(ProductType::find($product->product_type_id), (int) $product->grammage).')',
+                                    'quantity' => $product->quantity,
+                                    'carton_price' => $product->carton_price,
+                                ])->all())
+                                ->addable(false)
+                                ->deletable(false)
+                                ->reorderable(false),
+                        ];
+                    })
+                    ->action(function (Order $record, array $data): void {
+                        $prices = collect($data['prices'] ?? [])
+                            ->mapWithKeys(fn (array $line): array => [
+                                (int) ($line['product_id'] ?? 0) => $line['carton_price'] ?? null,
+                            ])
+                            ->all();
+
+                        try {
+                            OrderPricingService::setCartonPrices($record, $prices, auth()->user());
+                        } catch (ValidationException $e) {
+                            Notification::make()
+                                ->danger()
+                                ->title('Carton prices could not be updated')
+                                ->body(collect($e->errors())->flatten()->implode(' '))
+                                ->send();
+
+                            return;
+                        }
+
+                        Notification::make()
+                            ->success()
+                            ->title('Carton prices updated')
+                            ->body('The order total has been recalculated.')
+                            ->send();
+                    })
+                    ->modalHeading('Adjust Carton Prices')
+                    ->modalDescription('Set a carton price for this transaction. This overrides the system-wide default for this order only.')
+                    ->modalSubmitActionLabel('Save Carton Prices'),
+
                 Action::make('view_customer')
                     ->label('View Customer')
                     ->icon('heroicon-o-user')
@@ -531,6 +845,7 @@ class OrderResource extends Resource
                         return $entries;
                     }),
                 EditAction::make()
+                    ->modalWidth('7xl')
                     ->visible(fn () => auth()->user()->hasAnyRole(['admin', 'sales']))
                     ->after(function (Order $record, array $data): void {
                         try {
@@ -625,8 +940,14 @@ class OrderResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         $user = auth()->user();
-        if (auth()->user()->hasAnyRole(['admin', 'sales', 'accountant', 'general_accountant'])) {
-            return parent::getEloquentQuery();
+        if (auth()->user()->hasAnyRole(['admin', 'sales', 'accountant', 'general_accountant', 'auditor'])) {
+            $query = parent::getEloquentQuery();
+
+            if ($user->hasRole('accountant')) {
+                $query = AccountantScope::for($user)->applyToOrders($query);
+            }
+
+            return $query;
         }
 
         // Reps/Leads see only theirs
@@ -638,7 +959,11 @@ class OrderResource extends Resource
         return [
             'products' => [
                 'label' => 'Order Products',
-                'columns' => ['product_name', 'grammage', 'quantity', 'price'],
+                'columns' => ['product_name', 'grammage', 'cartons', 'pieces', 'quantity', 'price', 'carton_price'],
+            ],
+            'deliveryStops' => [
+                'label' => 'Delivery Stops',
+                'columns' => ['sequence', 'status', 'recipient_name', 'delivered_at'],
             ],
         ];
     }

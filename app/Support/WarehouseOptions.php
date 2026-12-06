@@ -25,6 +25,23 @@ class WarehouseOptions
     }
 
     /**
+     * Resolve the warehouses an agent may request stock from. Mini warehouses
+     * serving the agent's state/region take priority over standard warehouses.
+     *
+     * @return array<int|string, string>
+     */
+    public static function forAgent(User $agent): array
+    {
+        $miniWarehouse = Warehouse::miniForAgent($agent);
+
+        if ($miniWarehouse) {
+            return [$miniWarehouse->id => $miniWarehouse->name];
+        }
+
+        return static::for();
+    }
+
+    /**
      * Resolve the warehouses a sales user may fulfill orders from.
      *
      * Prefers warehouses explicitly assigned to the sales person, falling back

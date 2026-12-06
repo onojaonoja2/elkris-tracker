@@ -39,6 +39,14 @@ class ProductType extends Model implements Auditable
         return $this->hasMany(Product::class, 'product_type_id');
     }
 
+    /**
+     * @return HasMany<PriceListItem, $this>
+     */
+    public function priceListItems(): HasMany
+    {
+        return $this->hasMany(PriceListItem::class);
+    }
+
     public function scopeActive(Builder $query): Builder
     {
         return $query->where('is_active', true);

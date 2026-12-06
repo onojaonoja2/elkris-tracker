@@ -13,7 +13,9 @@ use App\Models\StockTransfer;
 use App\Models\StockTransferItem;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Support\ProductLinePricing;
 use App\Support\ProductTypeOptions;
+use App\Support\SalesScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -35,11 +37,24 @@ class SalesRecordService
 
         $isWarehouseRole = $agent
             && in_array($agent->getPrimaryRole(), ['open_market', 'retail_market'], true);
+        $isMerchandiser = $agent?->hasRole('merchandiser') ?? false;
 
         $stockSource = $data['stock_source']
-            ?? ($isWarehouseRole ? 'warehouse' : 'held');
+            ?? ($isMerchandiser && $agent?->distributor_id
+                ? 'distributor'
+                : ($isWarehouseRole ? 'warehouse' : 'held'));
 
-        return DB::transaction(function () use ($data, $agentId, $stockSource) {
+        $data = self::linkCreditCustomer($data, $agentId);
+
+        return DB::transaction(function () use ($data, $agentId, $stockSource, $isMerchandiser) {
+            if ($stockSource === 'distributor') {
+                return self::submitDistributorFulfilledSale($data, $agentId);
+            }
+
+            if ($stockSource === 'warehouse' && $isMerchandiser) {
+                return self::submitMerchandiserWarehouseSale($data, $agentId);
+            }
+
             if ($stockSource === 'warehouse') {
                 return self::submitWarehouseFulfilledSale($data, $agentId);
             }
@@ -179,6 +194,112 @@ class SalesRecordService
     }
 
     /**
+     * Create a merchandiser sale fulfilled directly from the assigned
+     * distributor's approved inventory.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    protected static function submitDistributorFulfilledSale(array $data, int $agentId): SalesRecord
+    {
+        $agent = User::find($agentId);
+
+        if (! $agent?->isMerchandiser() || ! $agent->distributor_id) {
+            throw ValidationException::withMessages([
+                'distributor_id' => 'This merchandiser is not assigned to a distributor.',
+            ]);
+        }
+
+        $isCredit = ! empty($data['is_credit']);
+
+        $record = SalesRecord::create(array_merge($data, [
+            'agent_id' => $agentId,
+            'agent_type' => 'merchandiser',
+            'distributor_id' => $agent->distributor_id,
+            'warehouse_id' => null,
+            'status' => 'pending',
+            'stock_source' => 'distributor',
+            'stock_deducted_at' => now(),
+            'total_value' => self::computeTotalValue($data['products'] ?? []),
+            'is_credit' => $isCredit,
+            'credit_status' => $isCredit ? 'pending_payment' : null,
+        ]));
+
+        DistributorInventoryService::deductForSale($record);
+
+        return $record;
+    }
+
+    /**
+     * Create a merchandiser sale fulfilled directly from an accessible mini
+     * warehouse. The warehouse is the merchandiser's state mini warehouse, or
+     * the regional manager's mini warehouse for that region.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    protected static function submitMerchandiserWarehouseSale(array $data, int $agentId): SalesRecord
+    {
+        $agent = User::find($agentId);
+
+        if (! $agent?->isMerchandiser()) {
+            throw ValidationException::withMessages([
+                'warehouse_id' => 'Only merchandisers can use this mini-warehouse sale flow.',
+            ]);
+        }
+
+        $warehouse = Warehouse::miniForAgent($agent);
+
+        if (! $warehouse) {
+            throw ValidationException::withMessages([
+                'warehouse_id' => 'No mini warehouse is available for your location.',
+            ]);
+        }
+
+        $lines = self::resolveProductLines($data['products'] ?? []);
+        ProductTypeOptions::assertAgentVisibleLines($lines);
+        $inventories = self::lockInventoryRows($warehouse->id, $lines);
+        $insufficient = self::insufficientInventoryLines($warehouse->id, $inventories, $lines);
+
+        if (! empty($insufficient)) {
+            throw ValidationException::withMessages([
+                'products' => 'Insufficient mini warehouse stock: '.implode(', ', $insufficient),
+            ]);
+        }
+
+        $isCredit = ! empty($data['is_credit']);
+
+        $record = SalesRecord::create(array_merge($data, [
+            'agent_id' => $agentId,
+            'agent_type' => 'merchandiser',
+            'warehouse_id' => $warehouse->id,
+            'status' => 'pending',
+            'stock_source' => 'warehouse',
+            'stock_deducted_at' => now(),
+            'total_value' => self::computeTotalValue($data['products'] ?? []),
+            'is_credit' => $isCredit,
+            'credit_status' => $isCredit ? 'pending_payment' : null,
+        ]));
+
+        foreach ($lines as $line) {
+            $key = "{$warehouse->id}-{$line['product_type_id']}-{$line['grammage']}";
+            $inventories[$key]->decrement('quantity', $line['quantity']);
+
+            StockTransaction::create([
+                'type' => 'disbursed',
+                'transaction_date' => now()->toDateString(),
+                'product_type_id' => $line['product_type_id'],
+                'product_name' => $line['product_name'],
+                'grammage' => $line['grammage'],
+                'quantity' => $line['quantity'],
+                'disbursed_to' => 'Mini warehouse sale #'.$record->id,
+                'user_id' => $agentId,
+                'warehouse_id' => $warehouse->id,
+            ]);
+        }
+
+        return $record;
+    }
+
+    /**
      * @param  array<int, array<string, mixed>>  $products
      * @return array<int, array<string, mixed>>
      */
@@ -190,8 +311,10 @@ class SalesRecordService
             $productName = $product['product_name'] ?? null;
             $grammage = (int) ($product['grammage'] ?? 0);
             $quantity = (int) ($product['quantity'] ?? 0);
+            $cartons = array_key_exists('cartons', $product) ? (int) $product['cartons'] : null;
+            $pieces = array_key_exists('pieces', $product) ? (int) $product['pieces'] : null;
 
-            if (! $productName || $grammage <= 0 || $quantity <= 0) {
+            if (! $productName || $grammage <= 0) {
                 continue;
             }
 
@@ -203,12 +326,33 @@ class SalesRecordService
                 ]);
             }
 
+            $cartonQuantity = (int) ($product['carton_quantity'] ?? 0);
+            $cartonQuantity = $cartonQuantity > 0
+                ? $cartonQuantity
+                : ($productType->cartonQuantityFor($grammage) ?? 1);
+
+            if ($quantity <= 0 && (($cartons ?? 0) + ($pieces ?? 0)) > 0) {
+                $quantity = ProductLinePricing::quantityFromCartons(
+                    (int) $cartons,
+                    (int) $pieces,
+                    $cartonQuantity,
+                );
+            }
+
+            if ($quantity <= 0) {
+                continue;
+            }
+
             $lines[] = [
                 'product_name' => $productName,
                 'product_type_id' => $productType->id,
                 'grammage' => $grammage,
                 'quantity' => $quantity,
+                'cartons' => $cartons,
+                'pieces' => $pieces,
+                'carton_quantity' => $cartonQuantity,
                 'price' => (float) ($product['price'] ?? 0),
+                'carton_price' => $product['carton_price'] ?? null,
             ];
         }
 
@@ -271,21 +415,44 @@ class SalesRecordService
     {
         $seller = User::find($sellerId);
 
-        if (! $seller || $seller->getPrimaryRole() !== 'warehouse_manager') {
+        $canSellDirectly = $seller && $seller->hasAnyRole([
+            'warehouse_manager',
+            'regional_manager',
+            'area_sales_manager',
+            'merchandiser',
+        ]);
+
+        if (! $canSellDirectly) {
             throw ValidationException::withMessages([
-                'agent_id' => 'Only warehouse managers can record direct warehouse sales.',
+                'agent_id' => 'You are not permitted to record direct warehouse sales.',
             ]);
         }
 
         $warehouseId = (int) ($data['warehouse_id'] ?? 0);
 
-        if ($warehouseId <= 0 || ! Warehouse::whereKey($warehouseId)->where('manager_id', $sellerId)->exists()) {
+        if ($warehouseId <= 0) {
+            throw ValidationException::withMessages([
+                'warehouse_id' => 'Select the warehouse for this sale.',
+            ]);
+        }
+
+        if ($seller?->isMerchandiser()) {
+            $miniWarehouse = Warehouse::miniForAgent($seller);
+
+            if (! $miniWarehouse || (int) $miniWarehouse->id !== $warehouseId) {
+                throw ValidationException::withMessages([
+                    'warehouse_id' => 'You can only sell from the mini warehouse available to your location.',
+                ]);
+            }
+        } elseif (! Warehouse::whereKey($warehouseId)->where('manager_id', $sellerId)->exists()) {
             throw ValidationException::withMessages([
                 'warehouse_id' => 'You can only sell from warehouses you manage.',
             ]);
         }
 
-        return DB::transaction(function () use ($data, $sellerId, $warehouseId) {
+        $data = self::linkCreditCustomer($data, $sellerId);
+
+        return DB::transaction(function () use ($data, $sellerId, $seller, $warehouseId) {
             $products = $data['products'] ?? [];
 
             $lines = self::resolveProductLines($products);
@@ -306,29 +473,11 @@ class SalesRecordService
                 ]);
             }
 
-            foreach ($lines as $line) {
-                $key = "{$warehouseId}-{$line['product_type_id']}-{$line['grammage']}";
-
-                $inventories[$key]->decrement('quantity', $line['quantity']);
-
-                StockTransaction::create([
-                    'type' => 'disbursed',
-                    'transaction_date' => now()->toDateString(),
-                    'product_type_id' => $line['product_type_id'],
-                    'product_name' => $line['product_name'],
-                    'grammage' => $line['grammage'],
-                    'quantity' => $line['quantity'],
-                    'disbursed_to' => "Warehouse direct sale by User #{$sellerId} (pending approval)",
-                    'user_id' => $sellerId,
-                    'warehouse_id' => $warehouseId,
-                ]);
-            }
-
             $isCredit = ! empty($data['is_credit']);
 
-            return SalesRecord::create(array_merge($data, [
+            $record = SalesRecord::create(array_merge($data, [
                 'agent_id' => $sellerId,
-                'agent_type' => 'warehouse_manager',
+                'agent_type' => $seller?->getPrimaryRole() ?? 'warehouse_manager',
                 'warehouse_id' => $warehouseId,
                 'status' => 'pending',
                 'stock_source' => 'warehouse',
@@ -337,6 +486,38 @@ class SalesRecordService
                 'is_credit' => $isCredit,
                 'credit_status' => $isCredit ? 'pending_payment' : null,
             ]));
+
+            foreach ($lines as $line) {
+                $key = "{$warehouseId}-{$line['product_type_id']}-{$line['grammage']}";
+
+                $inventories[$key]->decrement('quantity', $line['quantity']);
+
+                StockBatchService::consume(
+                    $warehouseId,
+                    (int) $line['product_type_id'],
+                    (int) $line['grammage'],
+                    (float) $line['quantity'],
+                    'Warehouse direct sale',
+                    SalesRecord::class,
+                    $record->id,
+                    User::find($sellerId),
+                    true,
+                );
+
+                StockTransaction::create([
+                    'type' => 'disbursed',
+                    'transaction_date' => now()->toDateString(),
+                    'product_type_id' => $line['product_type_id'],
+                    'product_name' => $line['product_name'],
+                    'grammage' => $line['grammage'],
+                    'quantity' => $line['quantity'],
+                    'disbursed_to' => "Warehouse direct sale (Sales #{$record->id})",
+                    'user_id' => $sellerId,
+                    'warehouse_id' => $warehouseId,
+                ]);
+            }
+
+            return $record;
         });
     }
 
@@ -347,6 +528,14 @@ class SalesRecordService
      */
     public static function approve(SalesRecord $record, array $data, int $accountantId): void
     {
+        self::assertFinanceActor($accountantId);
+
+        if ($record->isMerchandiserSale()) {
+            throw ValidationException::withMessages([
+                'status' => 'Accountants may only flag merchandiser sales for ASM clarification.',
+            ]);
+        }
+
         DB::transaction(function () use ($record, $data, $accountantId) {
             $record = SalesRecord::whereKey($record->getKey())->lockForUpdate()->firstOrFail();
 
@@ -382,6 +571,12 @@ class SalesRecordService
                     ? 'pending_payment'
                     : $record->credit_status,
             ]);
+
+            if (config('finance.auto_post', true)
+                && AccountingService::configured()
+                && AccountingService::periodIsOpenFor($record->created_at ?? now())) {
+                InvoiceService::createFromSalesRecord($record->fresh(), User::find($accountantId));
+            }
         });
     }
 
@@ -417,6 +612,208 @@ class SalesRecordService
                 'supervisor_notes' => $notes,
             ]);
         });
+    }
+
+    /**
+     * Final field approval for a merchandiser sale. Any scoped Supervisor,
+     * ASM or RM may approve. The accountant may only flag these records.
+     */
+    public static function fieldApproveMerchandiserSale(SalesRecord $record, ?string $notes, int $approverId): void
+    {
+        $approver = User::find($approverId);
+
+        if (! $approver) {
+            throw ValidationException::withMessages([
+                'status' => 'Approver could not be found.',
+            ]);
+        }
+
+        if (! $approver->hasAnyRole(['admin', 'supervisor', 'regional_manager', 'area_sales_manager'])) {
+            throw ValidationException::withMessages([
+                'status' => 'Only a Supervisor, ASM or Regional Manager may approve merchandiser sales.',
+            ]);
+        }
+
+        if (! $record->isMerchandiserSale()) {
+            throw ValidationException::withMessages([
+                'status' => 'Only merchandiser sales use field approval.',
+            ]);
+        }
+
+        if (! $approver->hasRole('admin')) {
+            $scopedMerchandisers = SalesScope::for($approver)->merchandiserIds();
+
+            if (! in_array((int) $record->agent_id, $scopedMerchandisers, true)) {
+                throw ValidationException::withMessages([
+                    'status' => 'This merchandiser is outside your supervisory scope.',
+                ]);
+            }
+        }
+
+        DB::transaction(function () use ($record, $notes, $approver): void {
+            $record = SalesRecord::whereKey($record->getKey())->lockForUpdate()->firstOrFail();
+
+            if (! in_array($record->status, ['pending', 'receipt_uploaded'], true)) {
+                throw ValidationException::withMessages([
+                    'status' => 'Only pending merchandiser sales can be approved.',
+                ]);
+            }
+
+            if ($record->field_approved_at !== null) {
+                throw ValidationException::withMessages([
+                    'status' => 'This merchandiser sale has already been approved.',
+                ]);
+            }
+
+            if ($record->isFlaggedByAccountant()) {
+                throw ValidationException::withMessages([
+                    'status' => 'This sale is flagged by the accountant. Resolve the flag before approval.',
+                ]);
+            }
+
+            if (! $record->is_credit && $record->agent_id) {
+                $record->agent?->increment('stock_balance', $record->total_value);
+            }
+
+            $record->update([
+                'status' => 'approved',
+                'field_approved_by' => $approver->id,
+                'field_approved_at' => now(),
+                'field_approval_role' => $approver->getPrimaryRole(),
+                'supervisor_notes' => $notes,
+                'credit_status' => $record->is_credit && blank($record->credit_status)
+                    ? 'pending_payment'
+                    : $record->credit_status,
+            ]);
+
+            if (config('finance.auto_post', true)
+                && AccountingService::configured()
+                && AccountingService::periodIsOpenFor($record->created_at ?? now())) {
+                InvoiceService::createFromSalesRecord($record->fresh(), $approver);
+            }
+        });
+    }
+
+    public static function fieldRejectMerchandiserSale(SalesRecord $record, string $reason, int $approverId): void
+    {
+        $approver = User::find($approverId);
+
+        if (! $approver?->hasAnyRole(['admin', 'supervisor', 'regional_manager', 'area_sales_manager'])) {
+            throw ValidationException::withMessages([
+                'status' => 'Only a Supervisor, ASM or Regional Manager may reject merchandiser sales.',
+            ]);
+        }
+
+        if (! $record->isMerchandiserSale()) {
+            throw ValidationException::withMessages([
+                'status' => 'Only merchandiser sales use field rejection.',
+            ]);
+        }
+
+        if (! $approver->hasRole('admin') && ! in_array((int) $record->agent_id, SalesScope::for($approver)->merchandiserIds(), true)) {
+            throw ValidationException::withMessages([
+                'status' => 'This merchandiser is outside your supervisory scope.',
+            ]);
+        }
+
+        DB::transaction(function () use ($record, $reason, $approver): void {
+            $record = SalesRecord::whereKey($record->getKey())->lockForUpdate()->firstOrFail();
+
+            if (! in_array($record->status, ['pending', 'receipt_uploaded'], true)) {
+                throw ValidationException::withMessages([
+                    'status' => 'Only pending merchandiser sales can be rejected.',
+                ]);
+            }
+
+            if ($record->stock_deducted_at !== null) {
+                self::restoreStock($record);
+            }
+
+            $record->update([
+                'status' => 'rejected',
+                'rejection_reason' => $reason,
+                'field_rejected_by' => $approver->id,
+                'field_rejected_at' => now(),
+                'field_approval_role' => $approver->getPrimaryRole(),
+            ]);
+        });
+    }
+
+    public static function flagMerchandiserSale(SalesRecord $record, string $reason, int $accountantId): void
+    {
+        self::assertFinanceActor($accountantId);
+
+        if (! $record->isMerchandiserSale()) {
+            throw ValidationException::withMessages([
+                'status' => 'Only merchandiser sales can be flagged for ASM clarification.',
+            ]);
+        }
+
+        DB::transaction(function () use ($record, $reason, $accountantId): void {
+            $record = SalesRecord::whereKey($record->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($record->status === 'rejected') {
+                throw ValidationException::withMessages([
+                    'status' => 'A rejected sale cannot be flagged.',
+                ]);
+            }
+
+            $record->update([
+                'accountant_flagged_by' => $accountantId,
+                'accountant_flagged_at' => now(),
+                'accountant_flag_reason' => $reason,
+                'accountant_flag_resolved_by' => null,
+                'accountant_flag_resolved_at' => null,
+                'accountant_flag_resolution_notes' => null,
+            ]);
+        });
+
+        $asmId = User::query()
+            ->where('role', 'area_sales_manager')
+            ->whereHas('assignedStates', fn (Builder $query) => $query->whereKey($record->agent?->state_id))
+            ->value('id');
+
+        if ($asmId) {
+            NotificationService::notifyUser(
+                (int) $asmId,
+                'merchandiser_sale_flagged',
+                'Merchandiser sale flagged',
+                "Sale #{$record->id} was flagged by the accountant for clarification.",
+                $record->id,
+                'sales_record',
+            );
+        }
+    }
+
+    public static function resolveMerchandiserFlag(SalesRecord $record, string $notes, int $resolverId): void
+    {
+        $resolver = User::find($resolverId);
+
+        if (! $resolver?->hasAnyRole(['admin', 'supervisor', 'regional_manager', 'area_sales_manager'])) {
+            throw ValidationException::withMessages([
+                'status' => 'Only a Supervisor, ASM or Regional Manager may resolve a merchandiser flag.',
+            ]);
+        }
+
+        $record = SalesRecord::query()->whereKey($record->getKey())->firstOrFail();
+
+        if (! $record->isMerchandiserSale() || ! $record->isFlaggedByAccountant()) {
+            throw ValidationException::withMessages([
+                'status' => 'This record has no active merchandiser flag.',
+            ]);
+        }
+
+        if (! $resolver->hasRole('admin') && ! in_array((int) $record->agent_id, SalesScope::for($resolver)->merchandiserIds(), true)) {
+            throw ValidationException::withMessages([
+                'status' => 'This merchandiser is outside your supervisory scope.',
+            ]);
+        }
+
+        $record->update([
+            'accountant_flag_resolved_by' => $resolverId,
+            'accountant_flag_resolved_at' => now(),
+            'accountant_flag_resolution_notes' => $notes,
+        ]);
     }
 
     /**
@@ -457,6 +854,14 @@ class SalesRecordService
      */
     public static function reject(SalesRecord $record, string $reason, int $accountantId): void
     {
+        self::assertFinanceActor($accountantId);
+
+        if ($record->isMerchandiserSale()) {
+            throw ValidationException::withMessages([
+                'status' => 'Accountants may only flag merchandiser sales for ASM clarification.',
+            ]);
+        }
+
         DB::transaction(function () use ($record, $reason, $accountantId) {
             $record = SalesRecord::whereKey($record->getKey())->lockForUpdate()->firstOrFail();
 
@@ -515,7 +920,7 @@ class SalesRecordService
                 ]);
             }
 
-            CreditCollection::create([
+            $collection = CreditCollection::create([
                 'sales_record_id' => $record->id,
                 'collected_amount' => $amount,
                 'collected_at' => now(),
@@ -523,6 +928,12 @@ class SalesRecordService
                 'payment_proof_path' => $data['payment_proof_path'] ?? null,
                 'notes' => $data['credit_notes'] ?? null,
             ]);
+
+            if (config('finance.auto_post', true)
+                && AccountingService::configured()
+                && AccountingService::periodIsOpenFor($collection->collected_at ?? now())) {
+                PaymentVoucherService::createFromCreditCollection($collection, User::find($collectorId));
+            }
 
             $remaining = $record->outstandingAmount();
 
@@ -552,7 +963,53 @@ class SalesRecordService
      */
     public static function markCollected(SalesRecord $record, array $data, int $collectorId): void
     {
+        self::assertFinanceActor($collectorId);
+
         self::recordCollection($record, array_merge($data, ['collected_amount' => $record->total_value]), $collectorId);
+    }
+
+    private static function assertFinanceActor(int $userId): void
+    {
+        if (! User::find($userId)?->isFinanceViewer()) {
+            throw ValidationException::withMessages([
+                'status' => 'You are not authorised to perform this finance action.',
+            ]);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private static function linkCreditCustomer(array $data, int $agentId): array
+    {
+        if (empty($data['is_credit'])) {
+            unset($data['customer_state_id']);
+
+            return $data;
+        }
+
+        $stateId = isset($data['customer_state_id']) ? (int) $data['customer_state_id'] : null;
+
+        $customer = CustomerResolver::resolveForCreditSale(
+            isset($data['customer_id']) ? (int) $data['customer_id'] : null,
+            $data['customer_name'] ?? null,
+            $data['customer_phone'] ?? null,
+            $agentId,
+            $stateId,
+        );
+
+        unset($data['customer_state_id']);
+
+        if (! $customer) {
+            return $data;
+        }
+
+        $data['customer_id'] = $customer->id;
+        $data['customer_name'] = $customer->customer_name;
+        $data['customer_phone'] = $customer->phone_number;
+
+        return $data;
     }
 
     /**
@@ -756,7 +1213,7 @@ class SalesRecordService
         });
 
         NotificationService::notifyRoles(
-            ['admin', 'supervisor', 'accountant', 'general_accountant'],
+            ['admin', 'supervisor', 'accountant', 'general_accountant', 'auditor'],
             'credit_proof_review_requested',
             'Payment proof review requested',
             "Agent #{$record->agent_id} has requested a payment proof review for credit sale #{$record->id}.",
@@ -839,6 +1296,18 @@ class SalesRecordService
 
             if (! $alreadyDispatched) {
                 $inventories[$key]->decrement('quantity', $line['quantity']);
+
+                StockBatchService::consume(
+                    $warehouseId,
+                    (int) $line['product_type_id'],
+                    (int) $line['grammage'],
+                    (float) $line['quantity'],
+                    'Warehouse allocation to agent',
+                    SalesRecord::class,
+                    $record->id,
+                    auth()->user(),
+                    true,
+                );
             }
 
             AgentStock::firstOrCreate(
@@ -880,7 +1349,19 @@ class SalesRecordService
      */
     protected static function restoreStock(SalesRecord $record): void
     {
-        if ($record->agent_type === 'warehouse_manager' && $record->warehouse_id) {
+        if ($record->distributor_id && $record->stock_source === 'distributor') {
+            DistributorInventoryService::restoreForSale($record);
+
+            return;
+        }
+
+        if (in_array($record->agent_type, ['warehouse_manager', 'regional_manager', 'area_sales_manager'], true) && $record->warehouse_id) {
+            self::restoreWarehouseStock($record);
+
+            return;
+        }
+
+        if ($record->agent_type === 'merchandiser' && $record->warehouse_id && $record->stock_source === 'warehouse') {
             self::restoreWarehouseStock($record);
 
             return;
@@ -953,14 +1434,65 @@ class SalesRecordService
      */
     protected static function computeTotalValue(array $products): float
     {
-        $total = 0;
+        return round(ProductLinePricing::total($products), 2);
+    }
 
-        foreach ($products as $product) {
-            $quantity = (float) ($product['quantity'] ?? 0);
-            $price = (float) ($product['price'] ?? 0);
-            $total += $quantity * $price;
+    /**
+     * @param  array<int|string, float|int|string|null>  $prices
+     */
+    public static function updateCartonPrices(SalesRecord $record, array $prices, ?int $userId = null): void
+    {
+        $user = $userId ? User::find($userId) : auth()->user();
+
+        if (! $user?->canSetTransactionCartonPrice()) {
+            throw ValidationException::withMessages([
+                'carton_price' => 'You are not authorised to change carton prices on transactions.',
+            ]);
         }
 
-        return round($total, 2);
+        if ($record->isLocked()) {
+            throw ValidationException::withMessages([
+                'status' => 'Carton prices cannot be changed after the sales record is finalised.',
+            ]);
+        }
+
+        DB::transaction(function () use ($record, $prices): void {
+            $products = $record->products ?? [];
+
+            foreach ($products as $index => &$product) {
+                if (! array_key_exists($index, $prices)) {
+                    continue;
+                }
+
+                $value = $prices[$index];
+
+                if ($value !== null && $value !== '' && (float) $value < 0) {
+                    throw ValidationException::withMessages([
+                        'carton_price' => 'Carton prices cannot be negative.',
+                    ]);
+                }
+
+                $product['carton_price'] = ($value === null || $value === '') ? null : (float) $value;
+
+                $productType = ProductType::where('name', $product['product_name'] ?? null)->first();
+                $product['carton_quantity'] = (int) ($product['carton_quantity'] ?? 0) > 0
+                    ? (int) $product['carton_quantity']
+                    : ($productType?->cartonQuantityFor((int) ($product['grammage'] ?? 0)) ?? 1);
+
+                if (array_key_exists('cartons', $product) || array_key_exists('pieces', $product)) {
+                    $product['quantity'] = ProductLinePricing::quantityFromCartons(
+                        (int) ($product['cartons'] ?? 0),
+                        (int) ($product['pieces'] ?? 0),
+                        (int) $product['carton_quantity'],
+                    );
+                }
+            }
+            unset($product);
+
+            $record->update([
+                'products' => $products,
+                'total_value' => round(ProductLinePricing::total($products), 2),
+            ]);
+        });
     }
 }

@@ -16,6 +16,7 @@ class StockCount extends Model implements Auditable
     protected $fillable = [
         'user_id',
         'warehouse_id',
+        'distributor_id',
         'is_additional_count',
         'parent_stock_count_id',
         'status',
@@ -45,6 +46,11 @@ class StockCount extends Model implements Auditable
     public function warehouse(): BelongsTo
     {
         return $this->belongsTo(Warehouse::class);
+    }
+
+    public function distributor(): BelongsTo
+    {
+        return $this->belongsTo(Distributor::class);
     }
 
     public function items(): HasMany

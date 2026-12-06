@@ -69,6 +69,7 @@ class ProductionRunResource extends Resource
             'manager',
             'accountant',
             'general_accountant',
+            'auditor',
         ]) ?? false;
     }
 

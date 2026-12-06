@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\TrialOrders\Schemas;
 
 use App\Rules\ProductGrammageVisibleToAgents;
+use App\Support\ProductPriceForm;
 use App\Support\ProductTypeOptions;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
@@ -36,7 +37,11 @@ class TrialOrderForm
                                     ->options(fn (Get $get): array => ProductTypeOptions::grammagesForAgents($get('product_name')))
                                     ->rules([fn (Get $get): ProductGrammageVisibleToAgents => new ProductGrammageVisibleToAgents($get('product_name'))])
                                     ->required()
-                                    ->live(),
+                                    ->live()
+                                    ->afterStateUpdated(function (Set $set, Get $get): void {
+                                        ProductPriceForm::applyUnitPrice($set, $get);
+                                        self::recalculateLineTotal($set, $get);
+                                    }),
 
                                 TextInput::make('quantity')
                                     ->numeric()
@@ -53,6 +58,7 @@ class TrialOrderForm
                                     ->required()
                                     ->minValue(0)
                                     ->live(onBlur: true)
+                                    ->helperText('Auto-filled from the default retail price list.')
                                     ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateLineTotal($set, $get)),
 
                                 TextInput::make('line_total')

@@ -2,11 +2,13 @@
 
 namespace App\Services;
 
+use App\Models\BillOfMaterial;
 use App\Models\Inventory;
 use App\Models\ProductionRun;
 use App\Models\RawMaterial;
 use App\Models\RawMaterialStock;
 use App\Models\StockTransaction;
+use App\Models\User;
 use App\Models\Warehouse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -22,9 +24,29 @@ class ProductionRunService
      *
      * @param  array<string, mixed>  $data
      */
-    public static function create(array $data): ProductionRun
+    public static function create(array $data, ?User $actor = null): ProductionRun
     {
-        return DB::transaction(function () use ($data) {
+        return DB::transaction(function () use ($data, $actor) {
+            $bom = filled($data['bill_of_material_id'] ?? null)
+                ? BillOfMaterial::query()->with('items')->find($data['bill_of_material_id'])
+                : null;
+
+            if ($bom) {
+                $data['product_type_id'] = $data['product_type_id'] ?? $bom->product_type_id;
+                $data['grammage'] = $data['grammage'] ?? $bom->grammage;
+                $data['output_name'] = $data['output_name'] ?? $bom->name;
+                $data['output_unit'] = $data['output_unit'] ?? $bom->output_unit;
+                $data['output_quantity'] = $data['output_quantity'] ?? $bom->output_quantity;
+                $data['finished_quantity'] = $data['finished_quantity'] ?? (int) max(1, round((float) $bom->output_quantity));
+
+                if (empty($data['raw_materials'])) {
+                    $data['raw_materials'] = BillOfMaterialService::materialsForRun(
+                        $bom,
+                        (float) ($data['finished_quantity'] ?? $bom->output_quantity),
+                    );
+                }
+            }
+
             $materials = $data['raw_materials'] ?? [];
 
             if (empty($materials)) {
@@ -38,6 +60,10 @@ class ProductionRunService
             self::applyDeductions($deductions);
 
             $data['status'] = $data['status'] ?? 'pending_review';
+            $data['work_order_number'] = $data['work_order_number']
+                ?? ($bom ? DocumentNumberService::next('work_order') : null);
+            $data['planned_output_quantity'] = $data['planned_output_quantity']
+                ?? ($data['finished_quantity'] ?? $bom?->output_quantity ?? 0);
 
             $run = ProductionRun::create($data);
 
@@ -47,7 +73,22 @@ class ProductionRunService
             }
             $run->rawMaterials()->sync($syncData);
 
-            return $run;
+            self::updateCosts($run->fresh('rawMaterials'), $bom);
+
+            $actor ??= auth()->user();
+
+            if ($actor && AccountingService::configured()) {
+                $entry = AccountingPostingService::postProductionWip($run->fresh('rawMaterials'), $actor);
+
+                if ($entry) {
+                    $run->update([
+                        'wip_journal_entry_id' => $entry->id,
+                        'wip_posted_at' => now(),
+                    ]);
+                }
+            }
+
+            return $run->fresh(['rawMaterials', 'billOfMaterial']);
         });
     }
 
@@ -88,8 +129,43 @@ class ProductionRunService
             }
             $run->rawMaterials()->sync($syncData);
 
-            return $run;
+            self::updateCosts($run->fresh('rawMaterials'), $run->billOfMaterial);
+
+            return $run->fresh('rawMaterials');
         });
+    }
+
+    /**
+     * Recalculate actual, standard and variance costs for a run.
+     */
+    public static function updateCosts(ProductionRun $run, ?BillOfMaterial $bom = null): void
+    {
+        $run->loadMissing('rawMaterials');
+        $bom ??= $run->billOfMaterial;
+
+        $actualMaterial = round((float) $run->rawMaterials->sum(
+            fn (RawMaterial $material): float => (float) $material->pivot->quantity_used * (float) $material->unit_cost
+        ), 2);
+
+        $standard = $bom
+            ? BillOfMaterialService::standardCostsForRun($bom, (float) ($run->finished_quantity ?: $run->output_quantity))
+            : [
+                'standard_material' => $actualMaterial,
+                'standard_total' => $actualMaterial,
+                'labor' => 0.0,
+                'overhead' => 0.0,
+            ];
+
+        $total = round($actualMaterial + (float) $standard['labor'] + (float) $standard['overhead'], 2);
+
+        $run->update([
+            'actual_material_cost' => $actualMaterial,
+            'standard_cost' => round((float) $standard['standard_total'], 2),
+            'labor_cost' => round((float) $standard['labor'], 2),
+            'overhead_cost' => round((float) $standard['overhead'], 2),
+            'total_cost' => $total,
+            'variance' => round($total - (float) $standard['standard_total'], 2),
+        ]);
     }
 
     /**
@@ -131,6 +207,18 @@ class ProductionRunService
                     );
                 } else {
                     self::postFinishedGoods($freshRun, $reviewerId);
+
+                    $run->update(['completed_at' => now()]);
+
+                    $reviewer = User::query()->find($reviewerId);
+
+                    if ($reviewer && AccountingService::configured()) {
+                        $entry = AccountingPostingService::postProductionCompletion($run->fresh(), $reviewer);
+
+                        if ($entry) {
+                            $run->update(['completion_journal_entry_id' => $entry->id]);
+                        }
+                    }
                 }
             }
 
@@ -181,9 +269,26 @@ class ProductionRunService
             'grammage' => $run->grammage,
             'quantity' => (int) $run->finished_quantity,
             'disbursed_to' => 'Production Run #'.$run->id,
+            'reference_type' => ProductionRun::class,
+            'reference_id' => $run->id,
             'user_id' => $reviewerId,
             'warehouse_id' => $store->id,
         ]);
+
+        $unitCost = (int) $run->finished_quantity > 0
+            ? round((float) $run->total_cost / (int) $run->finished_quantity, 4)
+            : 0.0;
+
+        StockBatchService::receive([
+            'warehouse_id' => $store->id,
+            'product_type_id' => $run->product_type_id,
+            'grammage' => $run->grammage,
+            'quantity' => (int) $run->finished_quantity,
+            'unit_cost' => $unitCost,
+            'batch_number' => 'PR-'.$run->id,
+            'reason' => 'Production output',
+            'received_at' => now(),
+        ], User::query()->find($reviewerId), ProductionRun::class, $run->id);
     }
 
     public static function restoreMaterials(ProductionRun $run): void

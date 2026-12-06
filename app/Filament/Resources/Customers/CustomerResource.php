@@ -11,6 +11,7 @@ use App\Filament\Resources\Customers\RelationManagers\OrdersRelationManager;
 use App\Filament\Resources\Customers\Schemas\CustomerForm;
 use App\Filament\Resources\Customers\Tables\CustomersTable;
 use App\Models\Customer;
+use App\Support\AccountantScope;
 use BackedEnum;
 use EslamRedaDiv\FilamentCopilot\Contracts\CopilotResource;
 use Filament\Resources\Resource;
@@ -23,7 +24,7 @@ class CustomerResource extends Resource implements CopilotResource
 {
     use HasRoleBasedNavigationGroup;
 
-    protected static array $navigationRoles = ['admin', 'manager', 'supervisor', 'lead', 'rep'];
+    protected static array $navigationRoles = ['admin', 'manager', 'supervisor', 'lead', 'rep', 'merchandiser'];
 
     protected static ?string $model = Customer::class;
 
@@ -33,7 +34,7 @@ class CustomerResource extends Resource implements CopilotResource
 
     public static function canCreate(): bool
     {
-        return ! auth()->user()->hasAnyRole(['sales', 'supervisor', 'accountant', 'warehouse_manager', 'general_accountant']);
+        return ! auth()->user()->hasAnyRole(['sales', 'supervisor', 'accountant', 'warehouse_manager', 'general_accountant', 'auditor']);
     }
 
     public static function shouldRegisterNavigation(): bool
@@ -82,8 +83,14 @@ class CustomerResource extends Resource implements CopilotResource
     {
         $user = auth()->user();
 
-        if ($user->hasAnyRole(['admin', 'manager', 'accountant', 'general_manager', 'general_accountant'])) {
-            return parent::getEloquentQuery();
+        if ($user->hasAnyRole(['admin', 'manager', 'accountant', 'general_manager', 'general_accountant', 'auditor'])) {
+            $query = parent::getEloquentQuery();
+
+            if ($user->hasRole('accountant')) {
+                $query = AccountantScope::for($user)->applyToCustomers($query);
+            }
+
+            return $query;
         }
 
         // Sales personnel see customers whose orders are pending or dispatched delivery

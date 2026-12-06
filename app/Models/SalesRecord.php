@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Enums\DocumentKind;
 use App\Models\Concerns\HasSanitization;
+use App\Models\Concerns\TracksUploadedDocuments;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -16,7 +18,7 @@ use OwenIt\Auditing\Contracts\Auditable;
 
 class SalesRecord extends Model implements Auditable
 {
-    use AuditableTrait, HasFactory, HasSanitization;
+    use AuditableTrait, HasFactory, HasSanitization, TracksUploadedDocuments;
 
     protected array $sanitizableFields = [
         'vendor_name',
@@ -31,8 +33,12 @@ class SalesRecord extends Model implements Auditable
 
     protected $fillable = [
         'agent_id',
+        'sales_region_id',
+        'state_id',
+        'area_sales_manager_id',
         'agent_type',
         'warehouse_id',
+        'distributor_id',
         'stock_source',
         'customer_id',
         'products',
@@ -55,6 +61,17 @@ class SalesRecord extends Model implements Auditable
         'accountant_verified_by',
         'supervisor_verified_at',
         'supervisor_verified_by',
+        'field_approved_by',
+        'field_approved_at',
+        'field_approval_role',
+        'field_rejected_by',
+        'field_rejected_at',
+        'accountant_flagged_by',
+        'accountant_flagged_at',
+        'accountant_flag_reason',
+        'accountant_flag_resolved_by',
+        'accountant_flag_resolved_at',
+        'accountant_flag_resolution_notes',
         'accountant_notes',
         'supervisor_notes',
         'is_credit',
@@ -77,6 +94,10 @@ class SalesRecord extends Model implements Auditable
             'proof_review_requested_at' => 'datetime',
             'accountant_verified_at' => 'datetime',
             'supervisor_verified_at' => 'datetime',
+            'field_approved_at' => 'datetime',
+            'field_rejected_at' => 'datetime',
+            'accountant_flagged_at' => 'datetime',
+            'accountant_flag_resolved_at' => 'datetime',
             'is_credit' => 'boolean',
             'expected_collection_date' => 'date',
             'collected_at' => 'datetime',
@@ -85,9 +106,57 @@ class SalesRecord extends Model implements Auditable
 
     protected static function booted(): void
     {
+        static::creating(function (SalesRecord $salesRecord): void {
+            if (! $salesRecord->agent_id) {
+                return;
+            }
+
+            $agent = User::find($salesRecord->agent_id);
+
+            if (! $agent) {
+                return;
+            }
+
+            $stateId = $agent->state_id ?? $agent->lga?->state_id;
+
+            $salesRecord->state_id ??= $stateId;
+            $salesRecord->sales_region_id ??= $stateId
+                ? State::find($stateId)?->sales_region_id
+                : null;
+            $salesRecord->area_sales_manager_id ??= $agent->isCommunitySalesRep()
+                ? $agent->area_sales_manager_id
+                : null;
+        });
+
         static::saving(function (SalesRecord $salesRecord) {
             $salesRecord->sanitizeFields($salesRecord->sanitizableFields);
         });
+    }
+
+    /**
+     * @return array<string, DocumentKind>
+     */
+    public function documentUploads(): array
+    {
+        return [
+            'receipt_path' => DocumentKind::SalesReceipt,
+            'payment_proof_path' => DocumentKind::SalesPaymentProof,
+            'credit_authorization_path' => DocumentKind::SalesCreditAuthorization,
+        ];
+    }
+
+    public function documentOwnerId(string $field): ?int
+    {
+        return $this->agent_id ?? auth()->id();
+    }
+
+    public function documentUploaderId(string $field): ?int
+    {
+        if ($field === 'payment_proof_path') {
+            return $this->payment_proof_uploaded_by ?? auth()->id() ?? $this->agent_id;
+        }
+
+        return auth()->id() ?? $this->agent_id;
     }
 
     public function isLocked(): bool
@@ -98,6 +167,23 @@ class SalesRecord extends Model implements Auditable
     public function isCsrSale(): bool
     {
         return $this->agent?->hasRole('community_sales_representative') ?? false;
+    }
+
+    public function isMerchandiserSale(): bool
+    {
+        return $this->agent_type === 'merchandiser'
+            || $this->agent?->hasRole('merchandiser') === true;
+    }
+
+    public function isFlaggedByAccountant(): bool
+    {
+        return $this->accountant_flagged_at !== null
+            && $this->accountant_flag_resolved_at === null;
+    }
+
+    public function requiresFieldApproval(): bool
+    {
+        return $this->isMerchandiserSale() && $this->field_approved_at === null;
     }
 
     public function requiresWarehouseAllocation(): bool
@@ -248,9 +334,19 @@ class SalesRecord extends Model implements Auditable
         return $this->belongsTo(Customer::class, 'customer_id');
     }
 
+    public function invoice(): HasOne
+    {
+        return $this->hasOne(Invoice::class);
+    }
+
     public function warehouse(): BelongsTo
     {
         return $this->belongsTo(Warehouse::class, 'warehouse_id');
+    }
+
+    public function distributor(): BelongsTo
+    {
+        return $this->belongsTo(Distributor::class, 'distributor_id');
     }
 
     public function stockTransfer(): HasOne
@@ -273,6 +369,21 @@ class SalesRecord extends Model implements Auditable
         return $this->belongsTo(User::class, 'agent_id');
     }
 
+    public function salesRegion(): BelongsTo
+    {
+        return $this->belongsTo(SalesRegion::class);
+    }
+
+    public function state(): BelongsTo
+    {
+        return $this->belongsTo(State::class);
+    }
+
+    public function areaSalesManager(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'area_sales_manager_id');
+    }
+
     public function accountantVerifier(): BelongsTo
     {
         return $this->belongsTo(User::class, 'accountant_verified_by');
@@ -281,6 +392,26 @@ class SalesRecord extends Model implements Auditable
     public function supervisorVerifier(): BelongsTo
     {
         return $this->belongsTo(User::class, 'supervisor_verified_by');
+    }
+
+    public function fieldApprover(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'field_approved_by');
+    }
+
+    public function fieldRejector(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'field_rejected_by');
+    }
+
+    public function accountantFlagger(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'accountant_flagged_by');
+    }
+
+    public function accountantFlagResolver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'accountant_flag_resolved_by');
     }
 
     public function collector(): BelongsTo

@@ -41,7 +41,7 @@ class ManagerPeopleByStateWidget extends TableWidget
             ->pluck('count', 'state_id');
 
         return [
-            'agents' => $countsFor(['field_agent', 'community_sales_representative', 'open_market', 'retail_market']),
+            'agents' => $countsFor(['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market']),
             'leads' => $countsFor('lead'),
             'reps' => $countsFor('rep'),
         ];

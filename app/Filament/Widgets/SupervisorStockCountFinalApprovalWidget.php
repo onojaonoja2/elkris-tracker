@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Filament\Traits\HasBreakdownViewAction;
 use App\Models\StockCount;
 use App\Services\StockCountService;
+use App\Support\SalesScope;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
@@ -28,14 +29,25 @@ class SupervisorStockCountFinalApprovalWidget extends BaseWidget
 
     public function table(Table $table): Table
     {
+        $scope = SalesScope::for(auth()->user());
+
+        $query = StockCount::where('status', 'pending')
+            ->where(function ($query) {
+                $query->where('supervisor_status', 'verified')
+                    ->orWhereNotNull('warehouse_id')
+                    ->orWhereHas('user', fn ($query) => $query->where('role', '!=', UserRole::CommunitySalesRepresentative->value));
+            });
+
+        if (! $scope->isNational()) {
+            $query->where(function ($query) use ($scope) {
+                $query->whereIn('user_id', $scope->csrIds())
+                    ->orWhereHas('warehouse', fn ($query) => $query->whereIn('state_id', $scope->stateIds()));
+            });
+        }
+
         return $table
             ->query(
-                StockCount::where('status', 'pending')
-                    ->where(function ($query) {
-                        $query->where('supervisor_status', 'verified')
-                            ->orWhereNotNull('warehouse_id')
-                            ->orWhereHas('user', fn ($query) => $query->where('role', '!=', UserRole::CommunitySalesRepresentative->value));
-                    })
+                $query
                     ->with('user', 'items.productType')
                     ->orderBy('created_at', 'desc')
             )

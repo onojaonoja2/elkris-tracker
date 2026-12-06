@@ -4,7 +4,9 @@ namespace Tests\Feature\Sales;
 
 use App\Filament\Resources\SalesRecords\Pages\EditSalesRecord;
 use App\Models\ProductType;
+use App\Models\Region;
 use App\Models\SalesRecord;
+use App\Models\State;
 use App\Models\User;
 use App\Models\Warehouse;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -16,6 +18,19 @@ use Tests\TestCase;
 class EditSalesRecordTest extends TestCase
 {
     use RefreshDatabase;
+
+    private function makeState(): State
+    {
+        $region = Region::firstOrCreate(
+            ['code' => 'SW'],
+            ['name' => 'South West'],
+        );
+
+        return State::firstOrCreate(
+            ['code' => 'NG-LA'],
+            ['name' => 'Lagos', 'region_id' => $region->id],
+        );
+    }
 
     public function test_edit_form_prefills_cartons_and_units_from_stored_pieces(): void
     {
@@ -107,6 +122,7 @@ class EditSalesRecordTest extends TestCase
                 'business_name' => 'Test Store',
                 'customer_name' => 'Jane Doe',
                 'customer_phone' => '08012345678',
+                'customer_state_id' => $this->makeState()->id,
                 'expected_collection_date' => now()->addDays(7)->toDateString(),
                 'credit_authorization_path' => UploadedFile::fake()->image('credit-authorization.png'),
                 'products' => [[

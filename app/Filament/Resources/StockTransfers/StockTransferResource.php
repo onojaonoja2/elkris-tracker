@@ -11,6 +11,7 @@ use App\Filament\Resources\StockTransfers\Tables\StockTransfersTable;
 use App\Filament\Traits\HasViewModal;
 use App\Models\StockTransfer;
 use App\Models\User;
+use App\Support\AccountantScope;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -33,7 +34,7 @@ class StockTransferResource extends Resource
         $user = auth()->user();
         $count = StockTransfer::whereIn('status', ['requested', 'approved', 'collected']);
 
-        if ($user->hasRole('accountant')) {
+        if ($user->hasAnyRole(['accountant', 'auditor'])) {
             $count->where('status', 'requested');
         }
 
@@ -98,6 +99,10 @@ class StockTransferResource extends Resource
                 'label' => 'Transfer Items',
                 'columns' => ['productType.name', 'grammage', 'quantity', 'rejected_quantity'],
             ],
+            'deliveryStops' => [
+                'label' => 'Delivery Stops',
+                'columns' => ['sequence', 'status', 'recipient_name', 'delivered_at'],
+            ],
         ];
     }
 
@@ -105,7 +110,8 @@ class StockTransferResource extends Resource
     {
         return auth()->user()->hasAnyRole([
             'admin', 'warehouse_manager', 'manager', 'supervisor',
-            'accountant', 'sales', 'community_sales_representative', 'open_market',
+            'accountant', 'sales', 'community_sales_representative', 'merchandiser', 'open_market',
+            'auditor',
             'retail_market',
         ]);
     }
@@ -138,11 +144,15 @@ class StockTransferResource extends Resource
             });
         }
 
-        if (auth()->user()->hasAnyRole(['community_sales_representative', 'open_market', 'retail_market'])) {
+        if (auth()->user()->hasAnyRole(['community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])) {
             $query->where(function (Builder $q) use ($user) {
                 $q->where('requested_by', $user->id)
                     ->orWhere('to_agent_id', $user->id);
             });
+        }
+
+        if ($user->hasRole('accountant')) {
+            $query = AccountantScope::for($user)->applyToStockTransfers($query);
         }
 
         if ($user->hasRole('sales')) {

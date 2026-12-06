@@ -3,18 +3,25 @@
 namespace App\Filament\Resources\SalesRecords\Tables;
 
 use App\Filament\Resources\SalesRecords\SalesRecordResource;
+use App\Models\ProductType;
 use App\Models\SalesRecord;
+use App\Services\SalesRecordDeletionService;
 use App\Services\SalesRecordService;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\ValidationException;
 
 class SalesRecordsTable
@@ -106,13 +113,13 @@ class SalesRecordsTable
                     ->state(fn (SalesRecord $record): bool => $record->hasPaymentProof())
                     ->formatStateUsing(fn (bool $state): string => $state ? 'Uploaded' : 'Missing')
                     ->color(fn (bool $state): string => $state ? 'success' : 'danger')
-                    ->visible(fn (): bool => auth()->user()->hasAnyRole(['accountant', 'general_accountant', 'supervisor', 'admin'])),
+                    ->visible(fn (): bool => auth()->user()->hasAnyRole(['accountant', 'general_accountant', 'auditor', 'supervisor', 'admin'])),
                 TextColumn::make('proof_review_status')
                     ->label('Proof Review')
                     ->badge()
                     ->state(fn (SalesRecord $record): string => $record->hasPendingProofReview() ? 'Pending' : 'Not Requested')
                     ->color(fn (SalesRecord $record): string => $record->hasPendingProofReview() ? 'danger' : 'gray')
-                    ->visible(fn (): bool => auth()->user()->hasAnyRole(['accountant', 'general_accountant', 'supervisor', 'admin'])),
+                    ->visible(fn (): bool => auth()->user()->hasAnyRole(['accountant', 'general_accountant', 'auditor', 'supervisor', 'admin'])),
                 TextColumn::make('credit_authorization_status')
                     ->label('Credit Auth')
                     ->badge()
@@ -124,7 +131,7 @@ class SalesRecordsTable
                         'Missing' => 'danger',
                         default => 'gray',
                     })
-                    ->visible(fn (): bool => auth()->user()->hasAnyRole(['supervisor', 'manager', 'accountant', 'general_accountant', 'admin'])),
+                    ->visible(fn (): bool => auth()->user()->hasAnyRole(['supervisor', 'manager', 'accountant', 'general_accountant', 'auditor', 'admin'])),
                 TextColumn::make('status')
                     ->badge()
                     ->color(fn (string $state): string => match ($state) {
@@ -222,12 +229,113 @@ class SalesRecordsTable
 
                 SalesRecordResource::getViewActionForResource(SalesRecordResource::class),
 
+                Action::make('adjustCartonPrice')
+                    ->label('Adjust Carton Price')
+                    ->icon('heroicon-o-banknotes')
+                    ->color('warning')
+                    ->visible(fn (SalesRecord $record): bool => (auth()->user()?->canSetTransactionCartonPrice() ?? false)
+                        && ! $record->isLocked()
+                        && ! empty($record->products))
+                    ->form(function (SalesRecord $record): array {
+                        return [
+                            Repeater::make('prices')
+                                ->label('Sale Items')
+                                ->schema([
+                                    Hidden::make('line_index'),
+                                    TextInput::make('product')
+                                        ->label('Product')
+                                        ->disabled()
+                                        ->dehydrated(false),
+                                    TextInput::make('quantity')
+                                        ->label('Total Pieces')
+                                        ->disabled()
+                                        ->dehydrated(false),
+                                    TextInput::make('carton_price')
+                                        ->label('Carton Price (₦)')
+                                        ->numeric()
+                                        ->prefix('₦')
+                                        ->minValue(0)
+                                        ->nullable()
+                                        ->helperText('Leave blank to use the system default, if one exists.'),
+                                ])
+                                ->default(fn (): array => collect($record->products ?? [])->map(function (array $product, int $index): array {
+                                    $productType = ProductType::where('name', $product['product_name'] ?? null)->first();
+
+                                    return [
+                                        'line_index' => $index,
+                                        'product' => ($product['product_name'] ?? 'Unknown')
+                                            .' ('.ProductType::formatGrammage($productType, (int) ($product['grammage'] ?? 0)).')',
+                                        'quantity' => $product['quantity'] ?? 0,
+                                        'carton_price' => $product['carton_price'] ?? null,
+                                    ];
+                                })->all())
+                                ->addable(false)
+                                ->deletable(false)
+                                ->reorderable(false),
+                        ];
+                    })
+                    ->action(function (SalesRecord $record, array $data): void {
+                        $prices = collect($data['prices'] ?? [])
+                            ->mapWithKeys(fn (array $line): array => [
+                                (int) ($line['line_index'] ?? 0) => $line['carton_price'] ?? null,
+                            ])
+                            ->all();
+
+                        try {
+                            SalesRecordService::updateCartonPrices($record, $prices, auth()->id());
+                        } catch (ValidationException $e) {
+                            Notification::make()
+                                ->danger()
+                                ->title('Carton prices could not be updated')
+                                ->body(collect($e->errors())->flatten()->implode(' '))
+                                ->send();
+
+                            return;
+                        }
+
+                        Notification::make()
+                            ->success()
+                            ->title('Carton prices updated')
+                            ->body('The sales record total has been recalculated.')
+                            ->send();
+                    })
+                    ->modalHeading('Adjust Carton Prices')
+                    ->modalDescription('Set a carton price for this transaction. This overrides the system-wide default for this sale only.')
+                    ->modalSubmitActionLabel('Save Carton Prices'),
+
+                Action::make('flagMerchandiserSale')
+                    ->label('Flag Issue')
+                    ->icon('heroicon-o-flag')
+                    ->color('warning')
+                    ->visible(fn (SalesRecord $record): bool => $record->isMerchandiserSale()
+                        && ! $record->isFlaggedByAccountant()
+                        && (auth()->user()?->isFinanceViewer() ?? false))
+                    ->form([
+                        Textarea::make('reason')
+                            ->label('Issue / Clarification Needed')
+                            ->required()
+                            ->rows(3),
+                    ])
+                    ->requiresConfirmation()
+                    ->modalHeading('Flag Merchandiser Sale')
+                    ->action(function (SalesRecord $record, array $data) {
+                        try {
+                            SalesRecordService::flagMerchandiserSale($record, $data['reason'], auth()->id());
+                        } catch (ValidationException $e) {
+                            Notification::make()->danger()->title('Flag failed')->body($e->getMessage())->send();
+
+                            return;
+                        }
+
+                        Notification::make()->warning()->title('Sale flagged for ASM clarification')->send();
+                    }),
+
                 // ACCOUNTANT: Approve (verify + confirm stock already deducted)
                 Action::make('approveByAccountant')
                     ->label('Approve (Accountant)')
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
-                    ->visible(fn (SalesRecord $record) => $record->status === 'pending' && auth()->user()->hasRole('accountant'))
+                    ->visible(fn (SalesRecord $record) => ! $record->isMerchandiserSale() && $record->status === 'pending' && (auth()->user()?->isFinanceViewer() ?? false))
                     ->form(function () {
                         return [
                             Textarea::make('accountant_notes')
@@ -258,7 +366,7 @@ class SalesRecordsTable
                     ->label('Reject (Accountant)')
                     ->icon('heroicon-o-x-circle')
                     ->color('danger')
-                    ->visible(fn (SalesRecord $record) => $record->status === 'pending' && auth()->user()->hasRole('accountant'))
+                    ->visible(fn (SalesRecord $record) => ! $record->isMerchandiserSale() && $record->status === 'pending' && (auth()->user()?->isFinanceViewer() ?? false))
                     ->form([
                         Textarea::make('rejection_reason')
                             ->label('Reason for Rejection')
@@ -325,7 +433,7 @@ class SalesRecordsTable
                     ->icon('heroicon-o-photo')
                     ->color('info')
                     ->visible(fn (SalesRecord $record): bool => (bool) $record->payment_proof_path
-                        && (auth()->user()->hasAnyRole(['accountant', 'general_accountant', 'supervisor', 'admin', 'sales'])
+                        && (auth()->user()->hasAnyRole(['accountant', 'general_accountant', 'auditor', 'supervisor', 'admin', 'sales'])
                             || $record->agent_id === auth()->id()))
                     ->modalContent(fn (SalesRecord $record) => view('filament.payment-proof', ['record' => $record]))
                     ->modalSubmitAction(false)
@@ -379,7 +487,7 @@ class SalesRecordsTable
                         && $record->status === 'approved'
                         && $record->isOutstanding()
                         && $record->hasPaymentProof()
-                        && auth()->user()->hasRole('accountant'))
+                        && (auth()->user()?->isFinanceViewer() ?? false))
                     ->form([
                         Textarea::make('credit_notes')
                             ->label('Collection Notes'),
@@ -409,7 +517,7 @@ class SalesRecordsTable
                     ->icon('heroicon-o-photo')
                     ->color('info')
                     ->visible(fn (SalesRecord $record) => (bool) $record->receipt_path
-                        && (auth()->user()->hasAnyRole(['accountant', 'supervisor', 'admin'])
+                        && (auth()->user()->hasAnyRole(['accountant', 'general_accountant', 'auditor', 'supervisor', 'manager', 'general_manager', 'admin'])
                             || $record->agent_id === auth()->id()))
                     ->modalContent(fn (SalesRecord $record) => view('filament.sales-record-receipt', ['record' => $record]))
                     ->modalSubmitAction(false)
@@ -442,6 +550,92 @@ class SalesRecordsTable
                     ]),
 
                 self::makeReplaceCreditAuthorizationAction(),
+
+                Action::make('deleteSalesRecord')
+                    ->label('Delete')
+                    ->icon('heroicon-o-trash')
+                    ->color('danger')
+                    ->visible(fn (): bool => auth()->user()?->hasRole('admin') ?? false)
+                    ->form([
+                        Textarea::make('reason')
+                            ->label('Reason for deletion')
+                            ->helperText('This is recorded on the reversal entries and related financial documents.')
+                            ->required()
+                            ->rows(3),
+                    ])
+                    ->modalHeading('Permanently delete this sales record')
+                    ->modalDescription('Stock, agent balances, invoices, vouchers, collections and uploaded files will be reversed or removed. This cannot be undone.')
+                    ->modalSubmitActionLabel('Delete Sales Record')
+                    ->action(function (SalesRecord $record, array $data): void {
+                        try {
+                            SalesRecordDeletionService::delete($record, auth()->id(), $data['reason']);
+                        } catch (ValidationException $exception) {
+                            Notification::make()
+                                ->danger()
+                                ->title('Sales record could not be deleted')
+                                ->body(collect($exception->errors())->flatten()->implode(' '))
+                                ->send();
+
+                            return;
+                        }
+
+                        Notification::make()
+                            ->success()
+                            ->title('Sales record deleted')
+                            ->body('Sales record #SR-'.str_pad((string) $record->id, 6, '0', STR_PAD_LEFT).' and its effects were reversed.')
+                            ->send();
+                    }),
+            ])
+            ->toolbarActions([
+                BulkAction::make('deleteSalesRecords')
+                    ->label('Delete Sales Records')
+                    ->icon('heroicon-o-trash')
+                    ->color('danger')
+                    ->visible(fn (): bool => auth()->user()?->hasRole('admin') ?? false)
+                    ->form([
+                        Textarea::make('reason')
+                            ->label('Reason for deletion')
+                            ->helperText('The same reason is recorded for every selected sales record.')
+                            ->required()
+                            ->rows(3),
+                    ])
+                    ->requiresConfirmation()
+                    ->modalHeading('Permanently delete selected sales records')
+                    ->modalDescription('Every selected sale, its stock movements, financial documents and files will be reversed or removed. This cannot be undone.')
+                    ->deselectRecordsAfterCompletion()
+                    ->action(function (Collection $records, array $data): void {
+                        $deleted = 0;
+                        $failures = [];
+
+                        foreach ($records as $record) {
+                            if (! $record instanceof SalesRecord) {
+                                continue;
+                            }
+
+                            try {
+                                SalesRecordDeletionService::delete($record, auth()->id(), $data['reason']);
+                                $deleted++;
+                            } catch (ValidationException $exception) {
+                                $failures[] = 'SR-'.str_pad((string) $record->id, 6, '0', STR_PAD_LEFT).': '
+                                    .collect($exception->errors())->flatten()->implode(' ');
+                            }
+                        }
+
+                        if ($deleted > 0) {
+                            Notification::make()
+                                ->success()
+                                ->title("{$deleted} sales record(s) deleted")
+                                ->send();
+                        }
+
+                        if ($failures !== []) {
+                            Notification::make()
+                                ->danger()
+                                ->title('Some sales records were not deleted')
+                                ->body(implode(PHP_EOL, $failures))
+                                ->send();
+                        }
+                    }),
             ]);
     }
 
@@ -453,7 +647,7 @@ class SalesRecordsTable
             return false;
         }
 
-        if ($user->hasAnyRole(['admin', 'supervisor', 'accountant', 'general_accountant', 'sales'])) {
+        if ($user->hasAnyRole(['admin', 'supervisor', 'accountant', 'general_accountant', 'auditor', 'sales'])) {
             return true;
         }
 
@@ -561,7 +755,7 @@ class SalesRecordsTable
             return false;
         }
 
-        if ($user->hasAnyRole(['supervisor', 'manager', 'accountant', 'general_accountant', 'admin'])) {
+        if ($user->hasAnyRole(['supervisor', 'manager', 'accountant', 'general_accountant', 'auditor', 'admin'])) {
             return true;
         }
 

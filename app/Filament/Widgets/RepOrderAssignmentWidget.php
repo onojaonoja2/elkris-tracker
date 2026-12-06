@@ -2,6 +2,7 @@
 
 namespace App\Filament\Widgets;
 
+use App\Filament\Traits\HasOrderDeletionAction;
 use App\Models\Order;
 use App\Models\ProductType;
 use App\Models\User;
@@ -19,6 +20,8 @@ use Livewire\Attributes\On;
 
 class RepOrderAssignmentWidget extends TableWidget
 {
+    use HasOrderDeletionAction;
+
     protected static ?string $heading = 'Assign Orders to CSR';
 
     protected int|string|array $columnSpan = 'full';
@@ -103,11 +106,21 @@ class RepOrderAssignmentWidget extends TableWidget
                             return;
                         }
 
-                        OrderAssignmentService::assignToCsr(
-                            $record,
-                            $csr,
-                            $data['notes'] ?? null
-                        );
+                        try {
+                            OrderAssignmentService::assignToCsr(
+                                $record,
+                                $csr,
+                                $data['notes'] ?? null
+                            );
+                        } catch (ValidationException $exception) {
+                            Notification::make()
+                                ->title('Order cannot be assigned')
+                                ->body(collect($exception->errors())->flatten()->implode(' '))
+                                ->danger()
+                                ->send();
+
+                            return;
+                        }
 
                         Notification::make()
                             ->title('Order assigned')
@@ -159,6 +172,8 @@ class RepOrderAssignmentWidget extends TableWidget
                     ->modalHeading('Send Order to Warehouse')
                     ->modalDescription('The warehouse manager will be notified to dispatch stock for this order.')
                     ->modalButton('Send to Warehouse'),
+
+                $this->deleteOrderAction(),
             ])
             ->paginated([10, 25, 50]);
     }

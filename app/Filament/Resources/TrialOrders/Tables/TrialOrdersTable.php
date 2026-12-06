@@ -96,7 +96,7 @@ class TrialOrdersTable
                     ->label('Approve (Accountant)')
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
-                    ->visible(fn (TrialOrder $record) => $record->status === TrialOrderStatus::ReceiptUploaded && auth()->user()->hasRole('accountant'))
+                    ->visible(fn (TrialOrder $record) => $record->status === TrialOrderStatus::ReceiptUploaded && auth()->user()->hasAnyRole(['accountant', 'auditor']))
                     ->form(function () {
                         return [
                             Textarea::make('accountant_notes')
@@ -116,7 +116,7 @@ class TrialOrdersTable
                     ->label('Reject (Accountant)')
                     ->icon('heroicon-o-x-circle')
                     ->color('danger')
-                    ->visible(fn (TrialOrder $record) => $record->status === TrialOrderStatus::ReceiptUploaded && auth()->user()->hasRole('accountant'))
+                    ->visible(fn (TrialOrder $record) => $record->status === TrialOrderStatus::ReceiptUploaded && auth()->user()->hasAnyRole(['accountant', 'auditor']))
                     ->form([
                         Textarea::make('accountant_notes')
                             ->label('Reason for Rejection')
@@ -133,7 +133,7 @@ class TrialOrdersTable
                     ->label('View Receipt')
                     ->icon('heroicon-o-photo')
                     ->color('info')
-                    ->visible(fn (TrialOrder $record) => $record->receipt_path && auth()->user()->hasAnyRole(['accountant', 'supervisor', 'admin']))
+                    ->visible(fn (TrialOrder $record) => $record->receipt_path && auth()->user()->hasAnyRole(['accountant', 'auditor', 'supervisor', 'admin']))
                     ->modalContent(fn (TrialOrder $record) => view('filament.trial-order-receipt', ['record' => $record]))
                     ->modalSubmitAction(false)
                     ->modalCancelActionLabel('Close'),

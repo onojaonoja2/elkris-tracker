@@ -2,6 +2,7 @@
 
 namespace App\Filament\Widgets;
 
+use App\Filament\Traits\HasOrderDeletionAction;
 use App\Models\Order;
 use App\Models\ProductType;
 use App\Models\User;
@@ -13,10 +14,13 @@ use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\On;
 
 class LeadOrderAssignmentWidget extends TableWidget
 {
+    use HasOrderDeletionAction;
+
     protected static ?string $heading = 'Assign Orders to CSR';
 
     protected int|string|array $columnSpan = 'full';
@@ -106,11 +110,21 @@ class LeadOrderAssignmentWidget extends TableWidget
                             return;
                         }
 
-                        OrderAssignmentService::assignToCsr(
-                            $record,
-                            $csr,
-                            $data['notes'] ?? null
-                        );
+                        try {
+                            OrderAssignmentService::assignToCsr(
+                                $record,
+                                $csr,
+                                $data['notes'] ?? null
+                            );
+                        } catch (ValidationException $exception) {
+                            Notification::make()
+                                ->title('Order cannot be assigned')
+                                ->body(collect($exception->errors())->flatten()->implode(' '))
+                                ->danger()
+                                ->send();
+
+                            return;
+                        }
 
                         Notification::make()
                             ->title('Order assigned')
@@ -120,6 +134,8 @@ class LeadOrderAssignmentWidget extends TableWidget
 
                         $this->dispatch('refresh-dashboard');
                     }),
+
+                $this->deleteOrderAction(),
             ])
             ->paginated([10, 25, 50]);
     }

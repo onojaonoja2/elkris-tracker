@@ -5,6 +5,7 @@ namespace App\Filament\Widgets;
 use App\Filament\Traits\HasBreakdownViewAction;
 use App\Models\SalesRecord;
 use App\Services\SalesRecordService;
+use App\Support\AccountantScope;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Textarea;
@@ -29,16 +30,17 @@ class AccountantCreditSalesWidget extends TableWidget
 
     public static function canView(): bool
     {
-        return auth()->user()->hasAnyRole(['accountant', 'general_accountant']);
+        return auth()->user()?->isFinanceViewer() ?? false;
     }
 
     public function table(Table $table): Table
     {
         return $table
             ->query(
-                SalesRecord::where('is_credit', true)
-                    ->where('status', 'approved')
-                    ->with('agent')
+                AccountantScope::for(auth()->user())->applyToSalesRecords(
+                    SalesRecord::where('is_credit', true)
+                        ->where('status', 'approved')
+                )->with('agent')
             )
             ->columns([
                 TextColumn::make('agent.name')

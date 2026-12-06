@@ -6,6 +6,7 @@ use App\Filament\Pages\Concerns\HasDashboardBreakdownModals;
 use App\Filament\Pages\Concerns\HasDashboardDateFilter;
 use App\Filament\Widgets\AccountantCreditSalesWidget;
 use App\Filament\Widgets\AccountantCsrOverviewWidget;
+use App\Filament\Widgets\AccountantCustomersWidget;
 use App\Filament\Widgets\AccountantDamagedReturnsWidget;
 use App\Filament\Widgets\AccountantRepSalesWidget;
 use App\Filament\Widgets\AccountantSalesRecordsWidget;
@@ -15,12 +16,8 @@ use App\Filament\Widgets\AccountantStockMovementsWidget;
 use App\Filament\Widgets\AccountantStockReceiveRequestsWidget;
 use App\Filament\Widgets\CreditSalesOutstandingStatsWidget;
 use App\Filament\Widgets\DamagedReturnsBreakdownWidget;
+use App\Filament\Widgets\FinanceOverviewWidget;
 use App\Filament\Widgets\GeneralAccountantStatsWidget;
-use App\Filament\Widgets\ManagerConversionWidget;
-use App\Filament\Widgets\ManagerCreditSalesWidget;
-use App\Filament\Widgets\ManagerCustomersWidget;
-use App\Filament\Widgets\ManagerPortfolioPerAgentWidget;
-use App\Filament\Widgets\ManagerStockLevelsOverviewWidget;
 use App\Filament\Widgets\OfficeSalesStatsWidget;
 use App\Filament\Widgets\OrderStatsWidget;
 use App\Filament\Widgets\ProductionActivityWidget;
@@ -41,21 +38,31 @@ class GeneralAccountantDashboard extends BaseDashboard
 
     protected static ?string $navigationLabel = 'Dashboard';
 
-    protected static ?int $navigationSort = -1;
+    protected static ?int $navigationSort = 1;
 
     public static function shouldRegisterNavigation(): bool
     {
-        return auth()->check() && auth()->user()->hasRole('general_accountant');
+        return auth()->check() && auth()->user()->isFinanceViewer() && ! auth()->user()->hasRole('auditor');
     }
 
     public static function canViewNavigation(): bool
     {
-        return auth()->check() && auth()->user()->hasRole('general_accountant');
+        return auth()->check() && auth()->user()->isFinanceViewer() && ! auth()->user()->hasRole('auditor');
+    }
+
+    public static function canAccess(): bool
+    {
+        return auth()->check() && auth()->user()->isFinanceViewer();
+    }
+
+    public static function getNavigationLabel(): string
+    {
+        return auth()->user()?->hasRole('general_accountant') ? 'Dashboard' : 'General Accountant Dashboard';
     }
 
     public function mount()
     {
-        if (! auth()->check() || ! auth()->user()->hasRole('general_accountant')) {
+        if (! auth()->check() || ! auth()->user()->isFinanceViewer()) {
             return redirect()->to(Dashboard::getUrl([], isAbsolute: false, panel: 'admin'));
         }
     }
@@ -65,6 +72,7 @@ class GeneralAccountantDashboard extends BaseDashboard
         return [
             OfficeSalesStatsWidget::class,
             GeneralAccountantStatsWidget::class,
+            FinanceOverviewWidget::class,
             CreditSalesOutstandingStatsWidget::class,
             OrderStatsWidget::class,
             ProductionActivityWidget::class,
@@ -91,19 +99,15 @@ class GeneralAccountantDashboard extends BaseDashboard
     public function getWidgets(): array
     {
         return [
-            ManagerCustomersWidget::class,
-            ManagerPortfolioPerAgentWidget::class,
-            ManagerConversionWidget::class,
+            AccountantCustomersWidget::class,
             AccountantStockReceiveRequestsWidget::class,
             AccountantStockCountApprovalWidget::class,
             AccountantDamagedReturnsWidget::class,
             DamagedReturnsBreakdownWidget::class,
             AccountantCreditSalesWidget::class,
-            ManagerCreditSalesWidget::class,
             AccountantSalesRecordsWidget::class,
             AccountantCsrOverviewWidget::class,
             AccountantRepSalesWidget::class,
-            ManagerStockLevelsOverviewWidget::class,
             AccountantStockLevelsWidget::class,
             AccountantStockMovementsWidget::class,
             ProductionRunsWidget::class,

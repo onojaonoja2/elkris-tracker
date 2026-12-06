@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use App\Enums\DocumentKind;
 use App\Enums\PaymentStatus;
 use App\Enums\TrialOrderStatus;
 use App\Models\Concerns\HasSanitization;
+use App\Models\Concerns\TracksUploadedDocuments;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,7 +15,7 @@ use OwenIt\Auditing\Contracts\Auditable;
 
 class TrialOrder extends Model implements Auditable
 {
-    use AuditableTrait, HasFactory, HasSanitization;
+    use AuditableTrait, HasFactory, HasSanitization, TracksUploadedDocuments;
 
     protected $fillable = [
         'agent_id',
@@ -56,6 +58,26 @@ class TrialOrder extends Model implements Auditable
         static::saving(function (TrialOrder $trialOrder) {
             $trialOrder->sanitizeFields($trialOrder->sanitizableFields);
         });
+    }
+
+    /**
+     * @return array<string, DocumentKind>
+     */
+    public function documentUploads(): array
+    {
+        return [
+            'receipt_path' => DocumentKind::TrialOrderReceipt,
+        ];
+    }
+
+    public function documentOwnerId(string $field): ?int
+    {
+        return $this->agent_id ?? auth()->id();
+    }
+
+    public function documentUploaderId(string $field): ?int
+    {
+        return auth()->id() ?? $this->agent_id;
     }
 
     /**

@@ -39,24 +39,131 @@ class OrderAssignmentService
     }
 
     /**
+     * Aggregate the stock required to fulfil every line on an order,
+     * combining repeated product/weight lines so they cannot bypass the check.
+     *
+     * @return array<int, array{product_type_id: ?int, product_name: string, grammage: int, quantity: int}>
+     */
+    public static function requiredStockLines(Order $order): array
+    {
+        $order->loadMissing('products');
+
+        $lines = [];
+
+        foreach ($order->products as $product) {
+            $quantity = (int) $product->quantity + (int) ($product->free_quantity ?? 0);
+
+            if ($quantity <= 0) {
+                continue;
+            }
+
+            $key = ($product->product_type_id ?: 'name:'.$product->product_name).'|'.(int) $product->grammage;
+
+            if (! isset($lines[$key])) {
+                $lines[$key] = [
+                    'product_type_id' => $product->product_type_id,
+                    'product_name' => $product->product_name,
+                    'grammage' => (int) $product->grammage,
+                    'quantity' => 0,
+                ];
+            }
+
+            $lines[$key]['quantity'] += $quantity;
+        }
+
+        return array_values($lines);
+    }
+
+    /**
+     * Returns each product line the agent cannot currently fulfil.
+     *
+     * @return array<int, array{product_type_id: ?int, product_name: string, grammage: int, required: int, available: int}>
+     */
+    public static function stockShortages(User $user, Order $order, bool $lockForUpdate = false): array
+    {
+        $shortages = [];
+
+        foreach (static::requiredStockLines($order) as $line) {
+            $query = static::stockQueryForLine($user, $line);
+
+            if ($lockForUpdate) {
+                $query->lockForUpdate();
+            }
+
+            $available = (int) $query->sum('quantity');
+
+            if ($available < $line['quantity']) {
+                $shortages[] = [
+                    'product_type_id' => $line['product_type_id'],
+                    'product_name' => $line['product_name'],
+                    'grammage' => $line['grammage'],
+                    'required' => $line['quantity'],
+                    'available' => $available,
+                ];
+            }
+        }
+
+        return $shortages;
+    }
+
+    /**
      * Determines whether an agent currently holds enough stock to deliver
      * every item on an order.
      */
     public static function hasSufficientStock(User $user, Order $order): bool
     {
-        foreach ($order->products as $product) {
-            $stock = static::stockQueryForProduct($user, $product)->first();
+        return static::stockShortages($user, $order) === [];
+    }
 
-            if (! $stock || $stock->quantity < $product->quantity) {
-                return false;
-            }
+    /**
+     * @throws ValidationException
+     */
+    public static function assertSufficientStock(User $user, Order $order, bool $lockForUpdate = false): void
+    {
+        $shortages = static::stockShortages($user, $order, $lockForUpdate);
+
+        if ($shortages === []) {
+            return;
         }
 
-        return true;
+        $details = collect($shortages)
+            ->map(function (array $shortage): string {
+                $productType = $shortage['product_type_id']
+                    ? ProductType::find($shortage['product_type_id'])
+                    : ProductType::where('name', $shortage['product_name'])->first();
+
+                return $shortage['product_name'].' '.ProductType::formatGrammage($productType, (int) $shortage['grammage'])
+                    ." (required {$shortage['required']}, available {$shortage['available']})";
+            })
+            ->implode('; ');
+
+        throw ValidationException::withMessages([
+            'stock' => "Insufficient stock for: {$details}.",
+        ]);
+    }
+
+    /**
+     * @param  array{product_type_id: ?int, product_name: string, grammage: int, quantity: int}  $line
+     */
+    protected static function stockQueryForLine(User $user, array $line): Builder
+    {
+        return AgentStock::query()
+            ->where('user_id', $user->id)
+            ->where(function (Builder $query) use ($line) {
+                if ($line['product_type_id']) {
+                    $query->where('product_type_id', $line['product_type_id'])
+                        ->orWhere('product_name', $line['product_name']);
+                } else {
+                    $query->where('product_name', $line['product_name']);
+                }
+            })
+            ->where('grammage', $line['grammage']);
     }
 
     public static function assignToCsr(Order $order, User $csr, ?string $notes = null): void
     {
+        static::assertSufficientStock($csr, $order);
+
         DB::transaction(function () use ($order, $csr, $notes) {
             $order->update([
                 'assigned_to' => $csr->id,
@@ -74,6 +181,18 @@ class OrderAssignmentService
     public static function acceptAssignment(Order $order): void
     {
         DB::transaction(function () use ($order) {
+            $order = Order::query()->lockForUpdate()->findOrFail($order->getKey());
+
+            $csr = $order->assignedTo;
+
+            if (! $csr) {
+                throw ValidationException::withMessages([
+                    'assignment' => 'This order is not assigned to a CSR.',
+                ]);
+            }
+
+            static::assertSufficientStock($csr, $order, true);
+
             $order->update([
                 'assignment_status' => AssignmentStatus::Accepted,
             ]);
@@ -177,6 +296,9 @@ class OrderAssignmentService
                 'payment_proof_path' => $path,
                 'payment_proof_uploaded_by' => $uploadedBy,
                 'payment_proof_uploaded_at' => now(),
+                'payment_verified_at' => $order->requiresPaymentVerification() ? null : $order->payment_verified_at,
+                'payment_verified_by' => $order->requiresPaymentVerification() ? null : $order->payment_verified_by,
+                'payment_rejection_reason' => $order->requiresPaymentVerification() ? null : $order->payment_rejection_reason,
             ]);
         });
     }
@@ -200,6 +322,9 @@ class OrderAssignmentService
                 'payment_proof_path' => $path,
                 'payment_proof_uploaded_by' => $uploadedBy,
                 'payment_proof_uploaded_at' => now(),
+                'payment_verified_at' => $order->requiresPaymentVerification() ? null : $order->payment_verified_at,
+                'payment_verified_by' => $order->requiresPaymentVerification() ? null : $order->payment_verified_by,
+                'payment_rejection_reason' => $order->requiresPaymentVerification() ? null : $order->payment_rejection_reason,
             ]);
 
             if ($oldPath && $oldPath !== $path) {
@@ -216,42 +341,17 @@ class OrderAssignmentService
             ]);
         }
 
+        if (! $order->isPaymentClearedForDelivery()) {
+            throw ValidationException::withMessages([
+                'payment' => 'This order payment must be verified before delivery.',
+            ]);
+        }
+
         DB::transaction(function () use ($order) {
             $processor = $order->assignedTo;
 
             if ($processor) {
-                foreach ($order->products as $product) {
-                    $stock = static::stockQueryForProduct($processor, $product)
-                        ->lockForUpdate()
-                        ->first();
-
-                    if (! $stock || $stock->quantity < $product->quantity) {
-                        $available = $stock?->quantity ?? 0;
-                        throw ValidationException::withMessages([
-                            'stock' => 'Insufficient stock for '.$product->product_name.' ('.ProductType::formatGrammage(ProductType::find($product->product_type_id), (int) $product->grammage)."). Available: {$available}, required: {$product->quantity}.",
-                        ]);
-                    }
-                }
-
-                foreach ($order->products as $product) {
-                    $stock = static::stockQueryForProduct($processor, $product)
-                        ->lockForUpdate()
-                        ->first();
-
-                    $stock?->decrement('quantity', $product->quantity);
-
-                    StockTransaction::create([
-                        'type' => 'disbursed',
-                        'transaction_date' => now()->toDateString(),
-                        'product_type_id' => $product->product_type_id,
-                        'product_name' => $product->product_name,
-                        'grammage' => $product->grammage,
-                        'quantity' => $product->quantity,
-                        'disbursed_to' => 'Order #'.$order->id.' delivery',
-                        'user_id' => $processor->id,
-                    ]);
-                }
-
+                static::deductStockForOrder($processor, $order);
                 $processor->increment('stock_balance', $order->total_price);
             }
 
@@ -349,37 +449,7 @@ class OrderAssignmentService
             $processor = $order->assignedTo;
 
             if ($processor) {
-                foreach ($order->products as $product) {
-                    $stock = static::stockQueryForProduct($processor, $product)
-                        ->lockForUpdate()
-                        ->first();
-
-                    if (! $stock || $stock->quantity < $product->quantity) {
-                        $available = $stock?->quantity ?? 0;
-                        throw ValidationException::withMessages([
-                            'stock' => 'Insufficient stock for '.$product->product_name.' ('.ProductType::formatGrammage(ProductType::find($product->product_type_id), (int) $product->grammage)."). Available: {$available}, required: {$product->quantity}.",
-                        ]);
-                    }
-                }
-
-                foreach ($order->products as $product) {
-                    $stock = static::stockQueryForProduct($processor, $product)
-                        ->lockForUpdate()
-                        ->first();
-
-                    $stock?->decrement('quantity', $product->quantity);
-
-                    StockTransaction::create([
-                        'type' => 'disbursed',
-                        'transaction_date' => now()->toDateString(),
-                        'product_type_id' => $product->product_type_id,
-                        'product_name' => $product->product_name,
-                        'grammage' => $product->grammage,
-                        'quantity' => $product->quantity,
-                        'disbursed_to' => 'Order #'.$order->id.' delivery',
-                        'user_id' => $processor->id,
-                    ]);
-                }
+                static::deductStockForOrder($processor, $order);
             }
 
             $creator = $order->user;
@@ -392,5 +462,67 @@ class OrderAssignmentService
                 'assignment_status' => AssignmentStatus::Delivered,
             ]);
         });
+    }
+
+    /**
+     * Deduct the aggregated order quantities from the processor's stock and
+     * write one stock-ledger row per order line.
+     */
+    protected static function deductStockForOrder(User $processor, Order $order): void
+    {
+        foreach (static::requiredStockLines($order) as $line) {
+            $stocks = static::stockQueryForLine($processor, $line)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            $available = (int) $stocks->sum('quantity');
+
+            if ($available < $line['quantity']) {
+                $productType = $line['product_type_id']
+                    ? ProductType::find($line['product_type_id'])
+                    : ProductType::where('name', $line['product_name'])->first();
+
+                throw ValidationException::withMessages([
+                    'stock' => 'Insufficient stock for '.$line['product_name'].' ('.ProductType::formatGrammage($productType, (int) $line['grammage'])."). Available: {$available}, required: {$line['quantity']}.",
+                ]);
+            }
+
+            $remaining = $line['quantity'];
+
+            foreach ($stocks as $stock) {
+                if ($remaining <= 0) {
+                    break;
+                }
+
+                $take = min($remaining, (int) $stock->quantity);
+
+                if ($take <= 0) {
+                    continue;
+                }
+
+                $stock->decrement('quantity', $take);
+                $remaining -= $take;
+            }
+        }
+
+        foreach ($order->products as $product) {
+            $quantity = (int) $product->quantity + (int) ($product->free_quantity ?? 0);
+
+            if ($quantity <= 0) {
+                continue;
+            }
+
+            StockTransaction::create([
+                'type' => 'disbursed',
+                'transaction_date' => now()->toDateString(),
+                'product_type_id' => $product->product_type_id,
+                'product_name' => $product->product_name,
+                'grammage' => $product->grammage,
+                'quantity' => $quantity,
+                'disbursed_to' => 'Order #'.$order->id.' delivery',
+                'user_id' => $processor->id,
+            ]);
+        }
     }
 }

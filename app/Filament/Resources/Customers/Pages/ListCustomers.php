@@ -17,7 +17,7 @@ class ListCustomers extends ListRecords
     {
         return [
             CreateAction::make()
-                ->hidden(fn () => auth()->user()->hasAnyRole(['sales', 'accountant', 'warehouse_manager'])),
+                ->hidden(fn () => auth()->user()->hasAnyRole(['sales', 'accountant', 'auditor', 'warehouse_manager'])),
             ExportAction::make()
                 ->exporter(CustomerExporter::class),
             Action::make('import')

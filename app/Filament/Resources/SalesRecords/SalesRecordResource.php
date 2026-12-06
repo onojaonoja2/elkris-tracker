@@ -10,6 +10,7 @@ use App\Filament\Resources\SalesRecords\Schemas\SalesRecordForm;
 use App\Filament\Resources\SalesRecords\Tables\SalesRecordsTable;
 use App\Filament\Traits\HasViewModal;
 use App\Models\SalesRecord;
+use App\Support\AccountantScope;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -25,7 +26,7 @@ class SalesRecordResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedDocumentText;
 
-    protected static array $navigationRoles = ['admin', 'manager', 'supervisor', 'accountant', 'general_accountant'];
+    protected static array $navigationRoles = ['admin', 'manager', 'supervisor', 'accountant', 'general_accountant', 'auditor', 'merchandiser'];
 
     protected static bool $shouldRegisterNavigation = true;
 
@@ -47,14 +48,15 @@ class SalesRecordResource extends Resource
     public static function canViewAny(): bool
     {
         return auth()->user()->hasAnyRole([
-            'open_market', 'retail_market', 'community_sales_representative',
+            'open_market', 'retail_market', 'community_sales_representative', 'merchandiser',
             'supervisor', 'accountant', 'admin', 'manager',
+            'auditor',
         ]);
     }
 
     public static function canCreate(): bool
     {
-        return auth()->user()->hasAnyRole(['open_market', 'retail_market', 'community_sales_representative', 'admin']);
+        return auth()->user()->hasAnyRole(['open_market', 'retail_market', 'community_sales_representative', 'merchandiser', 'admin']);
     }
 
     public static function canEditAny(): bool
@@ -74,7 +76,7 @@ class SalesRecordResource extends Resource
 
     public static function canDeleteRecord(SalesRecord $record): bool
     {
-        return ! $record->isLocked() && self::canDeleteAny();
+        return self::canDeleteAny();
     }
 
     public static function getEloquentQuery(): Builder
@@ -82,8 +84,12 @@ class SalesRecordResource extends Resource
         $query = parent::getEloquentQuery();
         $user = auth()->user();
 
-        if (auth()->user()->hasAnyRole(['open_market', 'retail_market', 'community_sales_representative'])) {
+        if (auth()->user()->hasAnyRole(['open_market', 'retail_market', 'community_sales_representative', 'merchandiser'])) {
             $query->where('agent_id', $user->id);
+        }
+
+        if ($user->hasRole('accountant')) {
+            $query = AccountantScope::for($user)->applyToSalesRecords($query);
         }
 
         return $query;

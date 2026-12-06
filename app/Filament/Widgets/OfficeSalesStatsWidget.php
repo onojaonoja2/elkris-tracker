@@ -4,6 +4,7 @@ namespace App\Filament\Widgets;
 
 use App\Models\SalesRecord;
 use App\Models\User;
+use App\Support\AccountantScope;
 use App\Support\DashboardDateScope;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
@@ -22,6 +23,12 @@ class OfficeSalesStatsWidget extends StatsOverviewWidget
 
         if (auth()->user()->hasRole('sales')) {
             $query->where('agent_id', auth()->id());
+        } elseif (auth()->user()->hasRole('accountant')) {
+            $scope = AccountantScope::for(auth()->user());
+            $agentIds = $scope->isScoped()
+                ? User::where('role', 'sales')->whereIn('state_id', $scope->stateIds())->pluck('id')
+                : User::where('role', 'sales')->active()->pluck('id');
+            $query->whereIn('agent_id', $agentIds);
         } else {
             $agentIds = User::where('role', 'sales')->active()->pluck('id');
             $query->whereIn('agent_id', $agentIds);
@@ -51,6 +58,7 @@ class OfficeSalesStatsWidget extends StatsOverviewWidget
             'general_manager',
             'accountant',
             'general_accountant',
+            'auditor',
         ]);
     }
 }

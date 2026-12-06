@@ -5,6 +5,7 @@ namespace App\Filament\Widgets;
 use App\Models\AgentStock;
 use App\Models\Inventory;
 use App\Models\ProductType;
+use App\Support\AccountantScope;
 use Filament\Widgets\Widget;
 use Livewire\Attributes\On;
 
@@ -21,7 +22,7 @@ class AccountantStockLevelsWidget extends Widget
 
     public static function canView(): bool
     {
-        return auth()->user()->hasAnyRole(['accountant', 'general_accountant']);
+        return auth()->user()?->isFinanceViewer() ?? false;
     }
 
     protected function makeRow(array $data): object
@@ -84,15 +85,23 @@ class AccountantStockLevelsWidget extends Widget
         $centralWarehouse = collect();
         $stateWarehouses = collect();
 
-        $inventories = Inventory::with(['warehouse', 'productType'])
-            ->where('quantity', '>', 0)
-            ->get();
+        $scope = AccountantScope::for(auth()->user());
+
+        $inventories = $scope->applyToInventory(Inventory::with(['warehouse', 'productType'])->where('quantity', '>', 0))->get();
 
         foreach ($inventories as $inv) {
             $row = $this->makeRow([
                 'location' => $inv->warehouse?->name ?? 'Unknown Warehouse',
-                'type' => $inv->warehouse?->type === 'central' ? 'Central Warehouse' : 'State Warehouse',
-                'type_color' => $inv->warehouse?->type === 'central' ? 'warning' : 'info',
+                'type' => match ($inv->warehouse?->type) {
+                    'central' => 'Central Warehouse',
+                    'mini' => 'Mini Warehouse',
+                    default => 'State Warehouse',
+                },
+                'type_color' => match ($inv->warehouse?->type) {
+                    'central' => 'warning',
+                    'mini' => 'success',
+                    default => 'info',
+                },
                 'product' => $inv->productType?->name ?? 'Unknown',
                 'product_type_id' => $inv->product_type_id,
                 'grammage' => $inv->grammage,
@@ -113,6 +122,7 @@ class AccountantStockLevelsWidget extends Widget
 
         $agentStocks = AgentStock::with('agent.state.region')
             ->where('quantity', '>', 0)
+            ->when($scope->isScoped(), fn ($query) => $query->whereIn('user_id', $scope->agentIds()))
             ->get();
 
         $csrsByRegion = collect();

@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Models\ProductType;
 use App\Models\State;
 use App\Models\User;
+use App\Rules\ElevenDigitPhoneNumber;
 use App\Rules\UniquePhoneWithOwner;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
@@ -54,22 +55,19 @@ class CustomerForm
                     ->tel()
                     ->required()
                     ->rule(fn (?Customer $record) => new UniquePhoneWithOwner(ignoreId: $record?->id))
-                    ->maxLength(11)
-                    ->regex('/^[0-9]{11}$/')
-                    ->validationMessages([
-                        'regex' => 'The phone number must be exactly 11 numeric digits without spaces or dashes.',
-                    ]),
+                    ->rule(new ElevenDigitPhoneNumber)
+                    ->maxLength(11),
 
                 TextInput::make('age')
                     ->numeric()
-                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])),
+                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])),
 
                 Select::make('gender')
                     ->options([
                         'male' => 'Male',
                         'female' => 'Female',
                     ])
-                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])),
+                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])),
 
                 Select::make('state_id')
                     ->label('State')
@@ -77,7 +75,7 @@ class CustomerForm
                     ->searchable()
                     ->required()
                     ->live(debounce: 300)
-                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'open_market', 'retail_market']))
+                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market']))
                     ->default(fn () => self::getDefaultStateId())
                     ->afterStateUpdated(function (Set $set, $stateId) {
                         $set('lga_id', null);
@@ -88,7 +86,7 @@ class CustomerForm
 
                 Hidden::make('state_id')
                     ->default(fn () => self::getDefaultStateId())
-                    ->visible(fn () => auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])),
+                    ->visible(fn () => auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])),
 
                 Select::make('lga_id')
                     ->label('Local Government Area')
@@ -98,12 +96,12 @@ class CustomerForm
                     ->searchable()
                     ->required()
                     ->live()
-                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'open_market', 'retail_market']))
+                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market']))
                     ->default(fn () => self::getDefaultLgaId()),
 
                 Hidden::make('lga_id')
                     ->default(fn () => self::getDefaultLgaId())
-                    ->visible(fn () => auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])),
+                    ->visible(fn () => auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])),
 
                 TextInput::make('city')
                     ->required(),
@@ -115,7 +113,7 @@ class CustomerForm
                     ->default(fn () => State::find(self::getDefaultStateId())?->region?->name),
 
                 Textarea::make('address')
-                    ->required(fn () => auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'open_market', 'retail_market']))
+                    ->required(fn () => auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market']))
                     ->columnSpanFull(),
 
                 Hidden::make('agent_id'),
@@ -141,34 +139,34 @@ class CustomerForm
                         'no' => 'No',
                         'unknown' => 'Unknown',
                     ])
-                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])),
+                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])),
 
                 DatePicker::make('call_date')
                     ->native(false)
                     ->displayFormat('d/m/Y')
-                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])),
+                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])),
 
                 TextInput::make('preffered_call_time')
-                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])),
+                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])),
 
                 Textarea::make('feedback')
                     ->rows(3)
                     ->columnSpanFull()
-                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])),
+                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])),
 
                 Textarea::make('remarks')
                     ->rows(3)
                     ->columnSpanFull()
-                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])),
+                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])),
 
                 DatePicker::make('follow_up_date')
                     ->native(false)
                     ->displayFormat('d/m/Y')
-                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])),
+                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])),
 
                 Section::make('Lifetime Purchases')
                     ->columnSpanFull()
-                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'open_market', 'retail_market']))
+                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market']))
                     ->schema([
                         Text::make(fn (?Customer $record): HtmlString => new HtmlString(
                             $record ? self::renderLifetimePurchasesTable($record) : 'No purchases recorded.'
@@ -241,8 +239,12 @@ class CustomerForm
     {
         $user = auth()->user();
 
-        if (auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'open_market', 'retail_market']) && $user->lga) {
-            return State::whereHas('lgas', fn ($q) => $q->where('id', $user->lga_id))->first()?->id;
+        if (auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])) {
+            if ($user->lga) {
+                return State::whereHas('lgas', fn ($q) => $q->where('id', $user->lga_id))->first()?->id;
+            }
+
+            return $user->state_id ? (int) $user->state_id : null;
         }
 
         return null;
@@ -252,7 +254,7 @@ class CustomerForm
     {
         $user = auth()->user();
 
-        if (auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])) {
+        if (auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])) {
             return $user->lga_id;
         }
 

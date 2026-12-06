@@ -19,6 +19,7 @@ class PendingStockRequests extends BaseWidget
         return auth()->user()->hasAnyRole([
             'admin', 'supervisor', 'warehouse_manager',
             'accountant', 'sales', 'manager', 'community_sales_representative',
+            'auditor',
         ]);
     }
 

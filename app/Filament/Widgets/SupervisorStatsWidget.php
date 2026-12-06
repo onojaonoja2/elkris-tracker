@@ -3,6 +3,7 @@
 namespace App\Filament\Widgets;
 
 use App\Enums\StockTransferStatus;
+use App\Filament\Resources\Merchandisers\MerchandiserAssignmentResource;
 use App\Filament\Resources\Users\UserResource;
 use App\Models\AgentStock;
 use App\Models\DamagedStockReturn;
@@ -10,8 +11,8 @@ use App\Models\Order;
 use App\Models\SalesRecord;
 use App\Models\StockCount;
 use App\Models\StockTransfer;
-use App\Models\User;
 use App\Support\DashboardDateScope;
+use App\Support\SalesScope;
 use Carbon\Carbon;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
@@ -29,7 +30,9 @@ class SupervisorStatsWidget extends StatsOverviewWidget
     {
         [$from, $to] = DashboardDateScope::fromSession();
 
-        $csrIds = User::where('role', 'community_sales_representative')->active()->pluck('id');
+        $scope = SalesScope::for(auth()->user());
+        $csrIds = collect($scope->csrIds());
+        $merchandiserCount = count($scope->merchandiserIds());
 
         $csrCount = $csrIds->count();
 
@@ -63,6 +66,7 @@ class SupervisorStatsWidget extends StatsOverviewWidget
         $pendingStockTransfers = StockTransfer::where('status', StockTransferStatus::Requested)
             ->whereNull('supervisor_approved_by')
             ->where('requires_approval', true)
+            ->whereIn('to_agent_id', $csrIds)
             ->count();
 
         $pendingStockCounts = StockCount::where('status', 'pending')
@@ -86,6 +90,12 @@ class SupervisorStatsWidget extends StatsOverviewWidget
                 ->icon('heroicon-o-users')
                 ->color('primary')
                 ->url(UserResource::getUrl('index')),
+
+            Stat::make('Merchandisers', number_format($merchandiserCount))
+                ->description('Registered merchandisers')
+                ->icon('heroicon-o-user-group')
+                ->color('warning')
+                ->url(MerchandiserAssignmentResource::getUrl('index')),
 
             Stat::make('Sales', number_format($salesCount))
                 ->description('Sales records in period')

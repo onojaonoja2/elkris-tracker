@@ -7,6 +7,7 @@ use App\Filament\Resources\Users\UserResource;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\User;
+use App\Services\SalesHierarchyService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -31,12 +32,66 @@ class EditUser extends EditRecord
             abort(403, 'You are not permitted to assign this role.');
         }
 
-        return $data;
+        if (($data['role'] ?? null) === 'auditor') {
+            abort_unless(
+                auth()->user()->hasAnyRole(['admin', 'general_manager']),
+                403,
+                'Only an Administrator or General Manager can assign the Auditor role.',
+            );
+        }
+
+        if (in_array('auditor', $data['additional_roles'] ?? [], true)) {
+            abort_unless(
+                auth()->user()->hasAnyRole(['admin', 'general_manager']),
+                403,
+                'Only an Administrator or General Manager can assign the Auditor role.',
+            );
+
+            abort_unless(
+                in_array($data['role'] ?? $this->getRecord()->role, ['accountant', 'general_accountant', 'auditor'], true),
+                403,
+                'The Auditor role can only be added to an Accountant or General Accountant.',
+            );
+        }
+
+        $data['assignedStates'] = $this->data['assignedStates'] ?? $data['assignedStates'] ?? [];
+
+        return SalesHierarchyService::prepare($data, auth()->user(), $this->getRecord());
     }
 
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('promoteToAuditor')
+                ->label('Promote to Auditor')
+                ->icon('heroicon-o-shield-check')
+                ->color('warning')
+                ->visible(fn (): bool => auth()->user()->hasAnyRole(['admin', 'general_manager'])
+                    && in_array($this->getRecord()->role, ['accountant', 'general_accountant'], true))
+                ->requiresConfirmation()
+                ->modalHeading('Promote to Auditor')
+                ->modalDescription('This gives the user full Accountant and General Accountant finance access, plus read-only access to the Audit Trail. Continue?')
+                ->modalSubmitActionLabel('Promote to Auditor')
+                ->action(function (): void {
+                    $user = $this->getRecord();
+                    $additionalRoles = collect($user->additional_roles ?? [])
+                        ->reject(fn (string $role): bool => in_array($role, ['accountant', 'general_accountant', 'auditor'], true))
+                        ->values()
+                        ->all();
+
+                    $user->update([
+                        'role' => 'auditor',
+                        'additional_roles' => $additionalRoles,
+                    ]);
+
+                    Notification::make()
+                        ->success()
+                        ->title('Promoted to Auditor')
+                        ->body($user->name.' now has Auditor access.')
+                        ->send();
+
+                    $this->redirect(route('filament.admin.resources.users.index'));
+                }),
             Action::make('deleteUser')
                 ->label('Delete User')
                 ->color('danger')
@@ -77,7 +132,7 @@ class EditUser extends EditRecord
                 ->default(Order::where('user_id', $user->id)->count()),
         ];
 
-        if (in_array($user->role, ['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])) {
+        if (in_array($user->role, ['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])) {
             $schema[] = Select::make('delete_action')
                 ->label('Action')
                 ->options([
@@ -115,7 +170,7 @@ class EditUser extends EditRecord
         $user = $this->getRecord();
         $replacementId = $data['replacement_user_id'] ?? null;
 
-        if (in_array($user->role, ['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])) {
+        if (in_array($user->role, ['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])) {
             $action = $data['delete_action'] ?? 'freeze';
 
             if ($action === 'freeze') {

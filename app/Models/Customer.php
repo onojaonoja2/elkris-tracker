@@ -177,6 +177,23 @@ class Customer extends Model implements Auditable
     }
 
     /**
+     * @return HasMany<SalesRecord, $this>
+     */
+    public function salesRecords(): HasMany
+    {
+        return $this->hasMany(SalesRecord::class);
+    }
+
+    /**
+     * @return HasMany<SalesRecord, $this>
+     */
+    public function creditSales(): HasMany
+    {
+        return $this->hasMany(SalesRecord::class)
+            ->where('is_credit', true);
+    }
+
+    /**
      * Get the call logs for this customer.
      */
     public function callLogs(): HasMany
@@ -397,6 +414,7 @@ class Customer extends Model implements Auditable
         if ($user->hasAnyRole([
             UserRole::FieldAgent->value,
             UserRole::CommunitySalesRepresentative->value,
+            UserRole::Merchandiser->value,
             UserRole::OpenMarket->value,
             UserRole::RetailMarket->value,
         ])) {

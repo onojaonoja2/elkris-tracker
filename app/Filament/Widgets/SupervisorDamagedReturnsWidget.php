@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Filament\Traits\HasBreakdownViewAction;
 use App\Models\DamagedStockReturn;
 use App\Models\ProductType;
+use App\Support\SalesScope;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
@@ -27,7 +28,7 @@ class SupervisorDamagedReturnsWidget extends TableWidget
 
     public static function canView(): bool
     {
-        return auth()->user()->hasAnyRole(['supervisor', 'manager']);
+        return auth()->user()->hasAnyRole(['supervisor', 'manager', 'regional_manager', 'area_sales_manager']);
     }
 
     public function table(Table $table): Table
@@ -35,6 +36,7 @@ class SupervisorDamagedReturnsWidget extends TableWidget
         return $table
             ->query(fn () => DamagedStockReturn::where('status', 'pending')
                 ->whereNull('supervisor_approved_by')
+                ->whereIn('user_id', SalesScope::for(auth()->user())->csrIds())
                 ->whereHas('user', fn ($query) => $query->where('role', UserRole::CommunitySalesRepresentative->value))
                 ->orderBy('created_at', 'desc'))
             ->columns([

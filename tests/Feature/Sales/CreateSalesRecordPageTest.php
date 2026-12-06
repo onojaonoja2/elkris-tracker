@@ -5,7 +5,9 @@ namespace Tests\Feature\Sales;
 use App\Filament\Resources\SalesRecords\Pages\CreateSalesRecord;
 use App\Models\Inventory;
 use App\Models\ProductType;
+use App\Models\Region;
 use App\Models\SalesRecord;
+use App\Models\State;
 use App\Models\StockTransfer;
 use App\Models\User;
 use App\Models\Warehouse;
@@ -25,11 +27,20 @@ class CreateSalesRecordPageTest extends TestCase
 
     private Warehouse $warehouse;
 
+    private State $state;
+
     protected function setUp(): void
     {
         parent::setUp();
 
         Storage::fake('s3');
+
+        $region = Region::create(['name' => 'South West', 'code' => 'SW']);
+        $this->state = State::create([
+            'name' => 'Lagos',
+            'code' => 'NG-LA',
+            'region_id' => $region->id,
+        ]);
 
         $this->retailUser = User::factory()->state(['role' => 'retail_market'])->create();
         $this->productType = ProductType::factory()->create([
@@ -54,6 +65,7 @@ class CreateSalesRecordPageTest extends TestCase
             'is_credit' => true,
             'customer_name' => 'Jane Doe',
             'customer_phone' => '08012345678',
+            'customer_state_id' => $this->state->id,
             'expected_collection_date' => now()->addDays(7)->toDateString(),
             'warehouse_id' => $this->warehouse->id,
             'credit_authorization_path' => UploadedFile::fake()->image('credit-authorization.png'),
@@ -86,6 +98,7 @@ class CreateSalesRecordPageTest extends TestCase
             'is_credit' => true,
             'customer_name' => 'Jane Doe',
             'customer_phone' => '08012345678',
+            'customer_state_id' => $this->state->id,
             'expected_collection_date' => now()->addDays(7)->toDateString(),
             'warehouse_id' => $this->warehouse->id,
             'credit_authorization_path' => UploadedFile::fake()->image('credit-authorization.png'),

@@ -64,6 +64,17 @@ class ProductionRunsTable
                 TextColumn::make('output_unit')
                     ->label('Unit'),
 
+                TextColumn::make('work_order_number')
+                    ->label('Work Order')
+                    ->placeholder('—')
+                    ->searchable()
+                    ->toggleable(),
+
+                TextColumn::make('billOfMaterial.name')
+                    ->label('BOM')
+                    ->placeholder('—')
+                    ->toggleable(),
+
                 TextColumn::make('status')
                     ->badge()
                     ->color(fn (string $state): string => match ($state) {
@@ -71,6 +82,22 @@ class ProductionRunsTable
                         'flagged' => 'danger',
                         default => 'warning',
                     }),
+
+                TextColumn::make('standard_cost')
+                    ->label('Standard Cost')
+                    ->money('NGN')
+                    ->sortable(),
+
+                TextColumn::make('total_cost')
+                    ->label('Actual Cost')
+                    ->money('NGN')
+                    ->sortable(),
+
+                TextColumn::make('variance')
+                    ->label('Variance')
+                    ->money('NGN')
+                    ->color(fn (ProductionRun $record): string => (float) $record->variance > 0 ? 'danger' : 'success')
+                    ->sortable(),
 
                 TextColumn::make('creator.name')
                     ->label('Recorded By')

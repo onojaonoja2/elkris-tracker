@@ -27,7 +27,9 @@ class StockCountService
                 'approved_at' => now(),
             ]);
 
-            if ($record->warehouse_id) {
+            if ($record->distributor_id) {
+                DistributorInventoryService::syncFromCount($record);
+            } elseif ($record->warehouse_id) {
                 self::withWarehouseStock($record);
             } else {
                 self::withAgentStock($record);

@@ -33,6 +33,7 @@ class ProductionRunsWidget extends TableWidget
             'general_manager',
             'accountant',
             'general_accountant',
+            'auditor',
         ]);
     }
 

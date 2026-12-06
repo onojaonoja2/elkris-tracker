@@ -3,10 +3,12 @@
 namespace App\Filament\Widgets;
 
 use App\Enums\OrderStatus;
+use App\Enums\SalesTargetScope;
 use App\Models\AgentStock;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\SalesRecord;
+use App\Services\SalesTargetService;
 use App\Support\DashboardDateScope;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
@@ -61,7 +63,40 @@ class CsrStatsWidget extends StatsOverviewWidget
             })
             ->count();
 
+        $target = SalesTargetService::activeFor(
+            SalesTargetScope::Csr,
+            null,
+            null,
+            $user->id,
+            $from->toDateString(),
+            $to->toDateString(),
+        );
+
+        $periodSales = (float) SalesRecord::query()
+            ->where('agent_id', $user->id)
+            ->whereBetween('created_at', [$from, $to])
+            ->where('status', '!=', 'rejected')
+            ->sum('total_value');
+
+        $attainment = $target && (float) $target->target_amount > 0
+            ? round($periodSales / (float) $target->target_amount * 100, 1)
+            : null;
+
+        $reportedThisWeek = SalesRecord::query()
+            ->where('agent_id', $user->id)
+            ->whereBetween('created_at', [now()->startOfWeek(), now()->endOfWeek()])
+            ->where('status', '!=', 'rejected')
+            ->exists();
+
         return [
+            Stat::make('My Target', $target ? '₦'.number_format((float) $target->target_amount, 2) : 'Not set')
+                ->description('Attainment '.($attainment !== null ? number_format($attainment, 1).'%' : '-'))
+                ->color($attainment !== null && $attainment >= 100 ? 'success' : 'info')
+                ->descriptionIcon('heroicon-o-flag'),
+            Stat::make('This Week Reporting', $reportedThisWeek ? 'Submitted' : 'Pending')
+                ->description('At least one sales record this week')
+                ->color($reportedThisWeek ? 'success' : 'warning')
+                ->descriptionIcon('heroicon-o-clipboard-document-check'),
             Stat::make('Stock Quantity', number_format($stockQuantity))
                 ->description('Current stock on hand')
                 ->color('success')

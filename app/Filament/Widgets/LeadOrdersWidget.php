@@ -4,6 +4,7 @@ namespace App\Filament\Widgets;
 
 use App\Enums\OrderStatus;
 use App\Filament\Exports\OrderExporter;
+use App\Filament\Traits\HasOrderDeletionAction;
 use App\Models\Order;
 use App\Models\User;
 use Filament\Actions\ExportAction;
@@ -18,6 +19,8 @@ use Livewire\Attributes\On;
 
 class LeadOrdersWidget extends TableWidget
 {
+    use HasOrderDeletionAction;
+
     protected static ?string $heading = 'Team Orders';
 
     protected int|string|array $columnSpan = 'full';
@@ -58,6 +61,9 @@ class LeadOrdersWidget extends TableWidget
                 TextColumn::make('created_at')
                     ->label('Date')
                     ->date('d/m/Y'),
+            ])
+            ->recordActions([
+                $this->deleteOrderAction(),
             ])
             ->defaultSort('created_at', 'desc')
             ->filters([

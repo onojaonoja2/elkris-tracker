@@ -26,6 +26,7 @@ class CsrOrderBreakdownTable extends Component
         'manager',
         'accountant',
         'general_accountant',
+        'auditor',
         'general_manager',
         'admin',
     ];

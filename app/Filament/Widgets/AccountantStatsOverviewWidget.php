@@ -11,6 +11,8 @@ use App\Models\Customer;
 use App\Models\Inventory;
 use App\Models\Order;
 use App\Models\SalesRecord;
+use App\Models\SalesRegion;
+use App\Support\AccountantScope;
 use App\Support\DashboardDateScope;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
@@ -24,36 +26,56 @@ class AccountantStatsOverviewWidget extends BaseWidget
     protected function getStats(): array
     {
         [$from, $to] = DashboardDateScope::fromSession();
+        $scope = AccountantScope::for(auth()->user());
 
-        $pendingSalesRecords = SalesRecord::whereIn('status', ['pending', 'receipt_uploaded'])
-            ->whereBetween('created_at', [$from, $to])
-            ->count();
+        $pendingSalesRecords = $scope->applyToSalesRecords(
+            SalesRecord::whereIn('status', ['pending', 'receipt_uploaded'])
+                ->whereBetween('created_at', [$from, $to])
+        )->count();
 
-        $totalCustomers = Customer::assigned()->count();
+        $totalCustomers = $scope->applyToCustomers(Customer::assigned())->count();
 
-        $customersAddedToday = Customer::assigned()->whereDate('created_at', today())->count();
+        $customersAddedToday = $scope->applyToCustomers(Customer::assigned())->whereDate('created_at', today())->count();
 
-        $prospects = Customer::assigned()->hasNotPlacedOrder()->count();
+        $prospects = $scope->applyToCustomers(Customer::assigned())->hasNotPlacedOrder()->count();
 
-        $loyalCustomers = Customer::assigned()->hasPlacedOrder()->count();
+        $loyalCustomers = $scope->applyToCustomers(Customer::assigned())->hasPlacedOrder()->count();
 
-        $repSalesValue = Order::where('status', OrderStatus::Delivered)
-            ->where('is_migrated_order', false)
-            ->whereBetween('created_at', [$from, $to])
-            ->whereHas('customer', fn ($q) => $q->whereNotNull('rep_id'))
-            ->sum('total_price');
+        $repSalesValue = $scope->applyToOrders(
+            Order::where('status', OrderStatus::Delivered)
+                ->where('is_migrated_order', false)
+                ->whereBetween('created_at', [$from, $to])
+                ->whereHas('customer', fn ($q) => $q->whereNotNull('rep_id'))
+        )->sum('total_price');
 
-        $totalWarehouseStock = Inventory::sum('quantity');
+        $totalWarehouseStock = $scope->applyToInventory(Inventory::query())->sum('quantity');
 
-        $totalAgentStock = AgentStock::sum('quantity');
+        $totalAgentStock = $scope->isScoped()
+            ? AgentStock::whereIn('user_id', $scope->agentIds())->sum('quantity')
+            : AgentStock::sum('quantity');
 
-        $totalChannelValue = SalesRecord::revenue(null, $from, $to);
+        $scopedAgentIds = $scope->isScoped()
+            ? ($scope->agentIds() ?: [-1])
+            : null;
+        $totalChannelValue = SalesRecord::revenue($scopedAgentIds, $from, $to);
 
-        $creditSalesOutstanding = SalesRecord::outstanding()
+        $creditSalesOutstanding = $scope->applyToSalesRecords(SalesRecord::outstanding())
             ->whereBetween('created_at', [$from, $to])
             ->sum('total_value');
 
-        return [
+        $stats = [];
+
+        if ($scope->isScoped()) {
+            $stats[] = Stat::make(
+                'Finance Zone',
+                SalesRegion::query()->whereKey($scope->salesRegionId())->value('name') ?? 'Assigned zone',
+            )
+                ->description('Dashboard data is scoped to this zone')
+                ->icon('heroicon-o-map')
+                ->color('info');
+        }
+
+        $stats = array_merge($stats, [
             Stat::make('Total Customers', $totalCustomers)
                 ->icon('heroicon-o-users')
                 ->color('info')
@@ -102,7 +124,9 @@ class AccountantStatsOverviewWidget extends BaseWidget
                 ->description('Total units with agents')
                 ->icon('heroicon-o-users')
                 ->color('gray'),
-        ];
+        ]);
+
+        return $stats;
     }
 
     protected static function formatCurrency(float $amount): string
@@ -122,6 +146,6 @@ class AccountantStatsOverviewWidget extends BaseWidget
 
     public static function canView(): bool
     {
-        return auth()->user()->hasAnyRole(['accountant', 'general_accountant']);
+        return auth()->user()?->isFinanceViewer() ?? false;
     }
 }

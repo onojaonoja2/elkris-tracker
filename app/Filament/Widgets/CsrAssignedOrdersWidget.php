@@ -73,10 +73,35 @@ class CsrAssignedOrdersWidget extends TableWidget
                     ->formatStateUsing(fn (bool $state): string => $state ? 'Uploaded' : 'Missing')
                     ->color(fn (bool $state): string => $state ? 'success' : 'danger'),
 
+                TextColumn::make('payment_verification_status')
+                    ->label('Payment Verification')
+                    ->badge()
+                    ->state(fn (Order $record): string => $this->paymentVerificationLabel($record))
+                    ->color(fn (string $state): string => match ($state) {
+                        'Verified' => 'success',
+                        'Rejected' => 'danger',
+                        'Pending Verification' => 'warning',
+                        'Awaiting Proof' => 'info',
+                        default => 'gray',
+                    }),
+
                 TextColumn::make('assignment_status')
                     ->label('Status')
                     ->badge()
                     ->color(fn ($state): string => $state->color()),
+
+                TextColumn::make('stock_ready')
+                    ->label('Stock')
+                    ->badge()
+                    ->state(function (Order $record): ?bool {
+                        if (! in_array($record->assignment_status, [AssignmentStatus::Assigned, AssignmentStatus::Accepted], true)) {
+                            return null;
+                        }
+
+                        return OrderAssignmentService::hasSufficientStock(auth()->user(), $record);
+                    })
+                    ->formatStateUsing(fn (?bool $state): string => $state === null ? '—' : ($state ? 'Ready' : 'Awaiting stock'))
+                    ->color(fn (?bool $state): string => $state === null ? 'gray' : ($state ? 'success' : 'warning')),
 
                 TextColumn::make('assigned_at')
                     ->label('Assigned At')
@@ -159,12 +184,23 @@ class CsrAssignedOrdersWidget extends TableWidget
                     ->icon('heroicon-o-check')
                     ->color('success')
                     ->size('sm')
-                    ->visible(fn (Order $record): bool => $record->assignment_status === AssignmentStatus::Assigned)
+                    ->visible(fn (Order $record): bool => $record->assignment_status === AssignmentStatus::Assigned
+                        && OrderAssignmentService::hasSufficientStock(auth()->user(), $record))
                     ->requiresConfirmation()
                     ->modalHeading('Accept Assignment')
                     ->modalDescription('Accept this order assignment? You will then need to confirm delivery.')
                     ->action(function (Order $record) {
-                        OrderAssignmentService::acceptAssignment($record);
+                        try {
+                            OrderAssignmentService::acceptAssignment($record);
+                        } catch (ValidationException $exception) {
+                            Notification::make()
+                                ->title('Assignment cannot be accepted')
+                                ->body(collect($exception->errors())->flatten()->implode(' '))
+                                ->danger()
+                                ->send();
+
+                            return;
+                        }
 
                         Notification::make()
                             ->title('Assignment accepted')
@@ -252,7 +288,9 @@ class CsrAssignedOrdersWidget extends TableWidget
                     ->icon('heroicon-o-truck')
                     ->color('primary')
                     ->size('sm')
-                    ->visible(fn (Order $record): bool => $record->assignment_status === AssignmentStatus::Accepted && $record->hasPaymentProof())
+                    ->visible(fn (Order $record): bool => $record->assignment_status === AssignmentStatus::Accepted
+                        && $record->hasPaymentProof()
+                        && $record->isPaymentClearedForDelivery())
                     ->requiresConfirmation()
                     ->modalHeading('Confirm Delivery')
                     ->modalDescription('Confirm that this order has been delivered. Stock will be deducted from your inventory and the value attributed to you.')
@@ -287,6 +325,23 @@ class CsrAssignedOrdersWidget extends TableWidget
     private function canReplacePaymentProof(Order $record): bool
     {
         return $record->assignment_status === AssignmentStatus::Accepted && $record->hasPaymentProof();
+    }
+
+    private function paymentVerificationLabel(Order $record): string
+    {
+        if (! $record->requiresPaymentVerification()) {
+            return 'Not Required';
+        }
+
+        if (filled($record->payment_rejection_reason)) {
+            return 'Rejected';
+        }
+
+        if ($record->hasVerifiedPayment()) {
+            return 'Verified';
+        }
+
+        return $record->hasPaymentProof() ? 'Pending Verification' : 'Awaiting Proof';
     }
 
     private function makeReplacePaymentProofAction(string $name = 'replacePaymentProof'): Action

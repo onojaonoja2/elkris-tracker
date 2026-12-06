@@ -3,8 +3,12 @@
 namespace App\Filament\Resources\SalesRecords\Pages;
 
 use App\Filament\Resources\SalesRecords\SalesRecordResource;
+use App\Models\ProductType;
 use App\Models\SalesRecord;
+use App\Services\CustomerResolver;
+use App\Services\PriceResolver;
 use App\Services\SalesRecordService;
+use App\Support\ProductLinePricing;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Support\Arr;
@@ -18,8 +22,73 @@ class CreateSalesRecord extends CreateRecord
     {
         $data['agent_id'] = auth()->id();
         $data['agent_type'] = auth()->user()->getPrimaryRole();
+        $data['products'] = $this->normaliseCartonLines($data['products'] ?? []);
+        $data = $this->linkCreditCustomer($data);
 
         return $data;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function linkCreditCustomer(array $data): array
+    {
+        if (empty($data['is_credit'])) {
+            unset($data['customer_state_id']);
+
+            return $data;
+        }
+
+        $stateId = isset($data['customer_state_id']) ? (int) $data['customer_state_id'] : null;
+
+        $customer = CustomerResolver::resolveForCreditSale(
+            isset($data['customer_id']) ? (int) $data['customer_id'] : null,
+            $data['customer_name'] ?? null,
+            $data['customer_phone'] ?? null,
+            auth()->id(),
+            $stateId,
+        );
+
+        unset($data['customer_state_id']);
+
+        if (! $customer) {
+            return $data;
+        }
+
+        $data['customer_id'] = $customer->id;
+        $data['customer_name'] = $customer->customer_name;
+        $data['customer_phone'] = $customer->phone_number;
+
+        return $data;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $products
+     * @return array<int, array<string, mixed>>
+     */
+    private function normaliseCartonLines(array $products): array
+    {
+        return array_map(function (array $product): array {
+            $productType = ProductType::where('name', $product['product_name'] ?? null)->first();
+            $cartonQuantity = $productType?->cartonQuantityFor((int) ($product['grammage'] ?? 0)) ?? 1;
+            $cartons = (int) ($product['cartons'] ?? 0);
+            $pieces = (int) ($product['pieces'] ?? 0);
+
+            $product['carton_quantity'] = $cartonQuantity;
+
+            if (blank($product['carton_price'] ?? null)) {
+                $product['carton_price'] = $productType
+                    ? PriceResolver::cartonPrice($productType, (int) ($product['grammage'] ?? 0))
+                    : null;
+            }
+
+            if (($cartons + $pieces) > 0) {
+                $product['quantity'] = ProductLinePricing::quantityFromCartons($cartons, $pieces, $cartonQuantity);
+            }
+
+            return $product;
+        }, $products);
     }
 
     protected function handleRecordCreation(array $data): SalesRecord
