@@ -1,7 +1,7 @@
 # Getting Started
 
 > **Who this is for:** every system user
-> **Last verified:** 27 November 2026
+> **Last verified:** 6 December 2026
 
 ---
 
@@ -40,10 +40,13 @@ Each role lands on a different dashboard. The dashboard shows the tasks and figu
 | Manager | Manager Dashboard |
 | General Manager | General Manager Dashboard |
 | Supervisor | Supervisor Dashboard |
+| Regional Manager | Operations Dashboard |
+| Area Sales Manager | Operations Dashboard |
 | Team Lead | Lead Dashboard |
 | Portfolio Agent | Portfolio Agent Dashboard |
 | Field Agent | Field Agent Dashboard |
 | Community Sales Representative | CSR Dashboard |
+| Merchandiser | Merchandiser Dashboard |
 | Open Market | Agent Dashboard |
 | Retail Market | Agent Dashboard |
 | Sales | Sales Dashboard |
@@ -68,9 +71,12 @@ The sidebar changes with your role. You may see groups such as:
 - **Administration**
 - **Manager**
 - **Supervisor**
+- **Regional Manager**
+- **Area Sales Manager**
 - **Team Lead**
 - **Portfolio Agent**
 - **Field Agent**
+- **Merchandiser**
 - **Sales**
 - **Warehouse**
 - **Production**
@@ -86,7 +92,7 @@ The header contains:
 
 - **Dashboard / Home** link
 - page title and description
-- **header actions** such as **New Customer**, **New Sales Record**, **Request Stock**, **Export** or **Add User**
+- **header actions** such as **New Customer**, **New Sales Record**, **Request Stock**, **Export**, **Add Agent** or **Add Distributor**
 - the **notification bell**
 - your **profile menu**
 

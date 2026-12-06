@@ -1,7 +1,7 @@
 # Customers & Follow-ups
 
-> **Who uses this:** Admin, Manager, General Manager, Supervisor, Team Lead, Portfolio Agent, Field Agent, CSR, Open Market, Retail Market
-> **Last verified:** 27 November 2026
+> **Who uses this:** Admin, Manager, General Manager, Supervisor, Regional Manager, ASM, Team Lead, Portfolio Agent, Field Agent, CSR, Merchandiser, Open Market, Retail Market
+> **Last verified:** 6 December 2026
 
 Customers are the centre of the sales process. A customer can be owned by an agent, assigned to a Team Lead/Rep, followed up by phone, and linked to orders, sales and trial orders.
 
@@ -17,7 +17,16 @@ Customers are the centre of the sales process. A customer can be owned by an age
 | **Agent Customer View** | Supervisor/Manager view of agent-submitted customers |
 | **Customer tab on an order** | Quick customer details when processing an order |
 
-> **Visibility:** A user sees only the customers they are allowed to see. Team Leads see their team; Reps see their portfolio and paired CSRs; field agents see their own customers; Admin/Manager/GM see all.
+> **Visibility:** A user sees only the customers they are allowed to see. Team Leads see their team; Reps see their portfolio and paired CSRs; field agents and merchandisers see their own customers; Admin/Manager/GM see all.
+
+### Merchandiser customers
+
+Merchandisers can add customers from the **Merchandiser Dashboard → New Customer** or from **Customers → Create**.
+
+- The customer is attached to the merchandiser as the owning agent.
+- State and LGA are pre-filled from the merchandiser’s profile.
+- The merchandiser can view and edit only their own customers.
+- Merchandiser customers can be used in merchandiser sales and credit sales.
 
 ---
 

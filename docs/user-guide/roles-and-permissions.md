@@ -1,7 +1,7 @@
 # Roles & Permissions
 
 > **Who this is for:** every user, and administrators setting up accounts
-> **Last verified:** 27 November 2026
+> **Last verified:** 6 December 2026
 
 The system uses **roles**, not individual permissions. A user has one **Primary Role** and may have **Additional Roles**. The primary role controls the landing dashboard; additional roles can open extra screens.
 
@@ -20,24 +20,27 @@ The system uses **roles**, not individual permissions. A user has one **Primary 
 - — No access
 - “Limited” means the role can only act on specific records or specific users
 
-| Area | Admin | Manager / GM | Supervisor | Lead / Rep / Sales | Field / CSR / Open / Retail | Warehouse | Production | Finance | HR |
-|---|---|---|---|---|---|---|---|---|---|
-| Customers | ✅ | 👁 via Customer Search | 👁 | Lead/Rep ✅; Sales 👁 | ✅ | — | — | 👁 | — |
-| Orders | ✅ | 👁 | — | ✍ | CSR: ✅ assigned; Field/Open/Retail: — | — | — | 👁 | — |
-| Sales records | ✅ | ✅ | ✅ ✔ CSR sales | — | CSR/Open/Retail: ✍ | Direct warehouse sale only | — | ✅ ✔ | — |
-| Trial orders | ✅ | — | — | — | Field Agent: ✍ | — | — | — | — |
-| Call logs & follow-ups | ✅ | ✅ | — | ✅ | — | — | — | — | — |
-| Stock requests/transfers | ✅ | ✅ | ✅ ✔ | — | CSR/Open/Retail: ✍; Sales: request only | ✅ ✔ | — | 👁 ✔ | — |
-| Stock counts/adjustments | ✅ | ✅ ✔ | ✅ ✔ | — | Counts via dashboard | ✅ ✔ | — | ✔ adjustments | — |
-| Procurement | ✅ | ✅ ✔ | 👁 ✔ receive | — | — | 👁 ✔ receive | — | 👁 ✔ POs | — |
-| Production | ✅ | 👁 | — | — | — | — | ✅ | 👁 | — |
-| Logistics/delivery | ✅ | ✅ | ✅ | — | — | ✅ | — | — | — |
-| Finance & accounts | ✅ | ✅ | — | — | — | — | 👁 costing | ✅ | — |
-| Payroll | ✅ | ✅ ✔ | — | — | — | — | — | ✅ ✔ | ✅ prepare |
-| Reports & exports | ✅ | ✅ | ✅ | Dashboards/exports | Dashboards/exports | Dashboard | Dashboard | ✅ | HR dashboard |
-| Users | ✅ | GM ✅; Manager limited | ✍ add CSR | — | — | — | — | General Accountant/Auditor limited | — |
-| Settings / Upload Audit | ✅ | — | — | — | — | — | — | — | — |
-| Audit Trail | ✅ | ✅ | — | — | — | — | — | — | — |
+| Area | Admin | Manager / GM | Supervisor | RM / ASM | Lead / Rep / Sales | Field / CSR / Merch / Open / Retail | Warehouse | Production | Finance | HR |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Customers | ✅ | 👁 via Customer Search | 👁 | 👁 scoped | Lead/Rep ✅; Sales 👁 | ✅ | — | — | 👁 | — |
+| Orders | ✅ | 👁 | — | 👁 scoped | ✍ | CSR: ✅ assigned; Merch/Field/Open/Retail: — | — | — | 👁 | — |
+| Sales records | ✅ | ✅ | ✅ ✔ CSR/merch | ✅ ✔ scoped | — | CSR/Merch/Open/Retail: ✍ | Direct warehouse sale only | — | ✅ ✔ | — |
+| Trial orders | ✅ | — | — | — | Field Agent: ✍ | — | — | — | — | — |
+| Call logs & follow-ups | ✅ | ✅ | — | ✅ | — | — | — | — | — | — |
+| Stock requests/transfers | ✅ | ✅ | ✅ ✔ | ✅ ✔ scoped | — | CSR/Merch/Open/Retail: ✍; Sales: request only | ✅ ✔ | — | 👁 ✔ | — |
+| Stock counts/adjustments | ✅ | ✅ ✔ | ✅ ✔ | ✅ ✔ scoped | — | Counts via dashboard | ✅ ✔ | — | ✔ adjustments | — |
+| Distributor inventory | ✅ | ✅ | ✅ submit/returns | ✅ scoped | — | — | — | — | ✅ count approval | — |
+| Mini warehouses | ✅ | ✅ | 👁 | ✅ manage scoped | — | Stock requests | ✅ dispatch | — | 👁 | — |
+| Procurement | ✅ | ✅ ✔ | 👁 ✔ receive | — | — | 👁 ✔ receive | — | 👁 ✔ POs | — | — |
+| Production | ✅ | 👁 | — | — | — | — | ✅ | 👁 | — | — |
+| Logistics/delivery | ✅ | ✅ | ✅ | ✅ scoped | — | — | ✅ | — | — | — |
+| Finance & accounts | ✅ | ✅ | — | — | — | — | 👁 costing | — | ✅ | — |
+| Payroll | ✅ | ✅ ✔ | — | — | — | — | — | ✅ ✔ | ✅ prepare | — |
+| Reports & exports | ✅ | ✅ | ✅ | ✅ scoped | Dashboards/exports | Dashboards/exports | Dashboard | Dashboard | ✅ | HR dashboard |
+| Users | ✅ | GM ✅; Manager limited | ✍ add CSR/merch | — | — | — | — | — | General Accountant/Auditor limited | — |
+| Distributors | ✅ | ✅ create/manage | 👁 scoped | 👁 scoped | — | — | — | — | 👁 scoped | — |
+| Settings / Upload Audit | ✅ | — | — | — | — | — | — | — | — | — |
+| Audit Trail | ✅ | ✅ | — | — | — | — | — | — | — | — |
 
 > **Auditor exception:** The Auditor also has full create access to Chart of Accounts, Accounting Periods, suppliers, purchase orders, goods received notes, bills of materials and stock adjustments.
 
@@ -72,9 +75,26 @@ The system uses **roles**, not individual permissions. A user has one **Primary 
 ### Supervisor
 
 - **Lands on:** Supervisor Dashboard
-- **Can access:** CSR list and performance, customer view, sales records, stock transfer approvals, stock count approvals, damaged returns, dispatch requests, procurement view/receiving, delivery board.
+- **Can access:** CSR and Merchandiser lists and performance, distributor inventory counts, distributor damaged returns, customer view, sales records, stock transfer approvals, stock count approvals, damaged returns, dispatch requests, procurement view/receiving, delivery board.
 - **Cannot access:** finance, payroll, system settings.
-- **Key approvals:** CSR stock requests, CSR sales records before accountant approval, stock counts, customer dispatch.
+- **Key approvals:** CSR stock requests, CSR sales records, merchandiser sales, stock counts, distributor damaged returns, customer dispatch.
+- **Key tasks:** add agents, submit distributor stock counts, manage distributor damaged returns on the distributor’s behalf.
+
+### Regional Manager
+
+- **Lands on:** Operations Dashboard
+- **Can access:** CSR and Merchandiser activity in their region, merchandiser sales approvals, distributor inventory and damaged returns, mini warehouses in the region, stock and credit views, Sales Command.
+- **Cannot access:** finance approval, payroll, system settings.
+- **Key approvals:** scoped merchandiser and CSR sales, stock requests, stock counts and damaged returns.
+- **Key tasks:** manage regional mini warehouses, approve field activity and review distributor inventory.
+
+### Area Sales Manager (ASM)
+
+- **Lands on:** Operations Dashboard
+- **Can access:** CSR and Merchandiser activity in assigned states, merchandiser sales approvals, distributor inventory and damaged returns, mini warehouses in assigned states, Sales Command.
+- **Cannot access:** finance approval, payroll, system settings.
+- **Key approvals:** scoped merchandiser and CSR sales, stock requests, stock counts and damaged returns.
+- **Key tasks:** manage area mini warehouses, resolve accountant-flagged merchandiser sales with merchandisers, approve field activity.
 
 ### Team Lead
 
@@ -103,6 +123,15 @@ The system uses **roles**, not individual permissions. A user has one **Primary 
 - **Can access:** own customers, assigned orders, own sales records, stock at hand, stock requests, credit sales, collections follow-up, damaged/warehouse returns.
 - **Cannot access:** finance approval, procurement, payroll, settings.
 - **Key tasks:** sell, collect payment proofs, request stock, accept assigned orders, confirm delivery, manage credit sales.
+
+### Merchandiser
+
+- **Lands on:** Merchandiser Dashboard
+- **Can access:** own customers, own sales records, stock at hand, distributor inventory when assigned to a distributor, mini warehouse stock requests, credit sales.
+- **Cannot access:** orders, finance approval, payroll, procurement, settings.
+- **Key tasks:** sell from distributor inventory, held stock or an accessible mini warehouse; add customers; request stock; manage credit sales.
+- **Assignment:** one primary Distributor or Team Lead assignment, managed through **Assign Merchandiser**.
+- **Approval:** sales are approved by a scoped Supervisor, ASM or RM. The Accountant may only flag a sale for clarification.
 
 ### Open Market
 
@@ -137,7 +166,9 @@ The system uses **roles**, not individual permissions. A user has one **Primary 
 - **Lands on:** Accountant Dashboard
 - **Can access:** chart of accounts, journals, invoices, payment vouchers, credit notes, bank reconciliation, accounting periods, debtor ageing/statements, finance subledgers, financial reports, tax/statutory, fixed assets, procurement view, production view, sales approvals, payroll approval, scheduled reports.
 - **Cannot access:** System Maintenance, Order Settings, Upload Audit, user administration.
-- **Key approvals:** sales records, stock transfers, stock adjustments, invoices, vouchers, payroll, statutory remittances.
+- **Key approvals:** sales records, stock transfers, stock adjustments, distributor stock counts, invoices, vouchers, payroll, statutory remittances.
+- **Finance Zone:** the Admin/General Manager may assign the Accountant to North or South. The dashboard and linked records are then scoped to that zone; leaving it blank keeps national visibility.
+- **Merchandiser sales:** the Accountant can only **flag** a merchandiser sale for ASM clarification. The Accountant cannot approve or reject merchandiser sales.
 
 ### General Accountant
 
@@ -188,7 +219,12 @@ The system uses **roles**, not individual permissions. A user has one **Primary 
 | Team Lead customer rejection/replacement | Team Lead |
 | Order assignment acceptance | CSR |
 | CSR sales record | Supervisor first, then Accountant/General Accountant/Auditor |
+| Merchandiser sales record | Any scoped Supervisor, ASM or RM |
+| Accountant merchandiser flag | ASM resolves; approver clears the flag |
 | Non-CSR sales record | Accountant/General Accountant/Auditor |
+| Distributor stock count | Supervisor submits; Accountant/General Accountant/Auditor approves |
+| Distributor damaged return | Supervisor manages and approves |
+| Mini warehouse stock receipt | RM/ASM responsible for the mini warehouse |
 | Stock request/transfer | Supervisor, then Accountant/Auditor where required; Warehouse Manager dispatches |
 | Stock adjustment | Manager/GM/Admin/Accountant/General Accountant/Auditor approves |
 | Purchase requisition | Manager/GM/Admin/Accountant/General Accountant/Auditor |
@@ -215,6 +251,8 @@ A user can have more than one role. Examples:
 - A **Warehouse Manager** or **Manager** who also covers **Procurement Officer** duties.
 
 When a user has additional roles, the system checks all of them for access. The **primary role** still determines the dashboard they land on.
+
+> **Distributors are not login users.** A distributor is a directory record used for inventory and merchandiser assignment. Supervisors manage distributor stock counts and damaged returns on the distributor’s behalf.
 
 ---
 

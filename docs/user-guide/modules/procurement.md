@@ -1,7 +1,7 @@
 # Procurement
 
 > **Who uses this:** Procurement Officer, Warehouse Manager, Supervisor, Manager, General Manager, Accountant, General Accountant, Auditor, Admin
-> **Last verified:** 27 November 2026
+> **Last verified:** 6 December 2026
 
 Procurement follows this chain:
 

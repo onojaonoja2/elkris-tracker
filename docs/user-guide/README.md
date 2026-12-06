@@ -4,7 +4,7 @@ Welcome to the Elkris Foods Digital Food Administration System (DFAS) user guide
 
 This manual is written for everyone who uses the system: field agents, CSRs, portfolio agents, supervisors, warehouse teams, procurement, production, finance, HR, management and administrators. It explains what each screen is for, how to complete the common tasks, and what the system does after you click **Save**, **Approve**, **Dispatch** or **Delete**.
 
-> **Last verified against the application:** 27 November 2026
+> **Last verified against the application:** 6 December 2026
 
 ---
 
@@ -38,11 +38,12 @@ This manual is written for everyone who uses the system: field agents, CSRs, por
 1. [Getting Started](getting-started.md)
 2. [Customers & Follow-ups](modules/customers-and-follow-ups.md)
 3. [Orders & Sales](modules/orders-and-sales.md)
-4. [Customer Onboarding Workflow](workflows/customer-onboarding.md)
-5. [Order-to-Delivery Workflow](workflows/order-to-delivery.md)
-6. Your role guide:
-   - [Field Agent / CSR / Open Market / Retail Market](roles/sales-field.md)
-   - [Supervisor / Team Lead / Portfolio Agent / Sales](roles/sales-management.md)
+4. [Agents, Distributors & Mini Warehouses](modules/agents-and-distributors.md)
+5. [Customer Onboarding Workflow](workflows/customer-onboarding.md)
+6. [Order-to-Delivery Workflow](workflows/order-to-delivery.md)
+7. Your role guide:
+   - [Field Agent / CSR / Merchandiser / Open Market / Retail Market](roles/sales-field.md)
+   - [Supervisor / Regional Manager / ASM / Team Lead / Portfolio Agent / Sales](roles/sales-management.md)
 
 ### Warehouse, production and logistics teams
 
@@ -77,9 +78,10 @@ This manual is written for everyone who uses the system: field agents, CSRs, por
 1. [Getting Started](getting-started.md)
 2. [Roles & Permissions](roles-and-permissions.md)
 3. [Settings & Administration](settings-and-admin.md)
-4. [Reporting & Exports](modules/reporting-and-exports.md)
-5. [Admin Delete & Upload Audit Workflow](workflows/admin-delete-and-upload-audit.md)
-6. [Admin / Manager / General Manager](roles/leadership.md)
+4. [Agents, Distributors & Mini Warehouses](modules/agents-and-distributors.md)
+5. [Reporting & Exports](modules/reporting-and-exports.md)
+6. [Admin Delete & Upload Audit Workflow](workflows/admin-delete-and-upload-audit.md)
+7. [Admin / Manager / General Manager](roles/leadership.md)
 
 ### Trainers
 
@@ -102,8 +104,8 @@ This manual is written for everyone who uses the system: field agents, CSRs, por
 ### Role guides
 
 - [Leadership: Admin, Manager, General Manager](roles/leadership.md)
-- [Field Sales: Field Agent, CSR, Open Market, Retail Market](roles/sales-field.md)
-- [Sales Management: Supervisor, Team Lead, Portfolio Agent, Sales](roles/sales-management.md)
+- [Field Sales: Field Agent, CSR, Merchandiser, Open Market, Retail Market](roles/sales-field.md)
+- [Sales Management: Supervisor, Regional Manager, ASM, Team Lead, Portfolio Agent, Sales](roles/sales-management.md)
 - [Operations: Warehouse Manager, Production Management](roles/operations.md)
 - [Finance & HR: Accountant, General Accountant, HR](roles/finance-hr.md)
 
@@ -111,6 +113,7 @@ This manual is written for everyone who uses the system: field agents, CSRs, por
 
 - [Customers & Follow-ups](modules/customers-and-follow-ups.md)
 - [Orders & Sales](modules/orders-and-sales.md)
+- [Agents, Distributors & Mini Warehouses](modules/agents-and-distributors.md)
 - [Inventory & Warehouse](modules/inventory-and-warehouse.md)
 - [Procurement](modules/procurement.md)
 - [Production](modules/production.md)
@@ -164,7 +167,7 @@ This manual is written for everyone who uses the system: field agents, CSRs, por
 |---|---|
 | Version | 1.0 |
 | Owner | System Administrator / Training Lead |
-| Last verified against application | 27 November 2026 |
+| Last verified against application | 6 December 2026 |
 | Review frequency | After every release and at least quarterly |
 | Change log | Add new/changed screens, statuses, roles or workflows |
 

@@ -10,9 +10,9 @@ A comprehensive management system for ElkrisFoods to streamline diabetic food cu
 - **Tooling**: Laravel Boost, Pint, Pail
 
 ## Key Features
-- **Role-Based Dashboards**: Dedicated interfaces for Field Agents, Leads, Sales Reps, Managers, and Supervisors with tailored widgets
+- **Role-Based Dashboards**: Dedicated interfaces for Field Agents, CSRs, Merchandisers, Leads, Sales Reps, Supervisors, Regional Managers and ASMs with tailored widgets
 - **Customer Management**: Track diabetic food customers, trial orders, call logs, and follow-up schedules
-- **Order & Inventory**: Manage orders, products, stockist transactions, and real-time stock balances
+- **Order & Inventory**: Manage orders, distributor inventory, mini warehouses, stockist transactions and real-time stock balances
 - **Sales Analytics**: Visualize order trends, rep performance, conversion rates, and city-wise order distribution
 - **Export Tools**: Export trial orders and stockist data for reporting
 - **AI-Powered Tools**: Copilot integrations for quick customer lookups and list management

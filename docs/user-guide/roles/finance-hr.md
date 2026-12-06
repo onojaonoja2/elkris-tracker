@@ -1,7 +1,7 @@
 # Role Guide — Finance & HR
 
 > **Covers:** Accountant, General Accountant, Auditor, HR
-> **Last verified:** 27 November 2026
+> **Last verified:** 6 December 2026
 
 ---
 
@@ -19,12 +19,17 @@
 4. Review credit sales, collections and overdue debtors.
 5. Check bank statement lines and reconcile.
 6. Review stock adjustments, transfers and inventory valuation.
-7. Review tax/statutory liabilities and fixed assets.
-8. Prepare month-end reports.
+7. Approve distributor stock counts.
+8. Review merchandiser sales and flag any issues for ASM clarification.
+9. Review tax/statutory liabilities and fixed assets.
+10. Prepare month-end reports.
 
 ### What you can do
 
 - Approve sales records and stock transfers where required.
+- Approve distributor stock counts and view distributor inventory.
+- Flag merchandiser sales for ASM clarification; the Accountant cannot approve or reject merchandiser sales.
+- Work within an assigned **Finance Zone (North/South)**. If no zone is assigned, national visibility remains.
 - Create/post invoices, payment vouchers and credit notes.
 - Review the chart of accounts and accounting periods.
 - Reconcile bank statements and review debtors.
@@ -44,6 +49,26 @@
 **Expected result:** the sale becomes **Approved**. If auto-posting is configured, an invoice and journal entry are created.
 
 > **Important:** A CSR sale cannot be approved until the Supervisor has approved it.
+
+### Sample task — approve a distributor stock count
+
+1. Open **Accountant Dashboard → Stock Count Final Approvals**.
+2. Find the distributor count.
+3. Check the products and quantities.
+4. Click **Final Approve** or **Reject**.
+5. Confirm.
+
+**Expected result:** approval creates or updates the distributor inventory. The assigned merchandiser can then sell from it.
+
+### Sample task — flag a merchandiser sale
+
+1. Open **Sales Records** or the **Pending Sales Record Verifications** widget.
+2. Find the merchandiser sale.
+3. Click **Flag Issue**.
+4. Enter the clarification needed, for example: `Receipt does not match the recorded amount.`
+5. Confirm.
+
+**Expected result:** the sale is flagged and the ASM is notified. The Accountant does not approve or reject the sale.
 
 ### Sample task — record a credit collection
 

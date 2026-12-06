@@ -1,7 +1,7 @@
 # Role Guide — Field Sales
 
-> **Covers:** Field Agent, Community Sales Representative (CSR), Open Market, Retail Market
-> **Last verified:** 27 November 2026
+> **Covers:** Field Agent, Community Sales Representative (CSR), Merchandiser, Open Market, Retail Market
+> **Last verified:** 6 December 2026
 
 ---
 
@@ -153,6 +153,89 @@ upload a different proof. Do not rename the same file; the system checks the con
 - **Supervisor** for assignment, stock, customer or credit issues.
 - **Accountant** for payment verification, credit approval or collection.
 - **Team Lead / Rep** for portfolio assignment.
+
+---
+
+## Merchandiser
+
+### You land on
+
+**Merchandiser Dashboard**.
+
+### Your daily routine
+
+1. Check your **Distributor Inventory** or **Stock at Hand**.
+2. Add customers you meet in the field.
+3. Record sales.
+4. Request stock from your mini warehouse where available.
+5. Follow up on credit sales.
+6. Review any **Accountant Flags** raised on your sales.
+
+### What you can do
+
+- Create and edit your own customers.
+- Record sales from:
+  - your assigned distributor’s approved inventory
+  - held stock
+  - an accessible mini warehouse
+- Request stock from a mini warehouse.
+- View your own sales records, stock, customers and credit sales.
+- Review accountant flags and provide clarification to your ASM.
+
+### What you cannot do
+
+- Create or manage orders.
+- Approve your own sales.
+- Access finance approval, payroll, procurement or settings.
+- Sell from a distributor before its inventory count has been approved.
+
+### Your dashboard actions
+
+| Action | Use |
+|---|---|
+| **New Sale** | Record a cash or credit sale |
+| **New Customer** | Add a customer to your own portfolio |
+| **Request Stock** | Request stock from your mini warehouse |
+| **My Sales Records** | View your sales and status |
+| **Distributor Inventory** | See available distributor stock |
+| **My Customers** | View and edit your customers |
+
+### Assignment
+
+A merchandiser is assigned to **one Distributor or one Team Lead** through **Assign Merchandiser**.
+
+- Assigned to a distributor → sell from that distributor’s inventory.
+- Assigned to a team lead → sell from held stock or an accessible mini warehouse.
+
+### Sample task — record a distributor sale
+
+1. Open **New Sale**.
+2. Select **Distributor inventory**.
+3. Add the customer and products.
+4. Save.
+
+**Expected result:** the sale is **Pending** and the distributor’s inventory is reduced immediately.
+
+### Approval and flags
+
+1. A Supervisor, ASM or RM approves the sale.
+2. The Accountant may flag the sale if there is an issue.
+3. Your ASM clarifies the issue with you.
+4. The approver clears the flag and completes the sale.
+
+> **Important:** the Accountant does not approve merchandiser sales. A flag is a request for clarification, not an approval decision.
+
+### Common mistakes
+
+- Trying to sell from a distributor before the opening count is approved.
+- Recording the wrong product or quantity; the field approver will reject the sale and restore stock.
+- Ignoring an accountant flag; the sale remains flagged until the ASM resolves it.
+
+### Escalate to
+
+- **ASM** for flagged sales, clarification and distributor inventory issues.
+- **Supervisor/ASM/RM** for sale approval or rejection.
+- **Accountant** for credit, receipts and finance questions.
 
 ---
 

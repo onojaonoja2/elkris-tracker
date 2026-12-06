@@ -1,7 +1,7 @@
 # Glossary
 
 > **Who this is for:** every user
-> **Last verified:** 27 November 2026
+> **Last verified:** 6 December 2026
 
 ---
 
@@ -10,12 +10,18 @@
 | Term | Meaning |
 |---|---|
 | **Admin / Administrator** | Role with full system access, including settings and deletion |
-| **Agent** | A field sales user (Field Agent, CSR, Open Market or Retail Market) |
+| **Agent** | A field sales user (Field Agent, CSR, Merchandiser, Open Market or Retail Market) |
 | **Assignment status** | Whether a customer/order assignment is pending, accepted, rejected or delivered |
 | **BOM** | Bill of Materials — raw materials and costs needed to produce a batch |
 | **Carton quantity** | Number of pieces in one carton/bag for a product weight |
 | **Chart of accounts** | List of ledger accounts used for posting |
 | **CSR** | Community Sales Representative |
+| **Distributor** | A non-login business record that can hold approved inventory and have merchandisers assigned to it |
+| **Distributor inventory** | Stock held by a distributor, created through an Accountant-approved count and reduced by merchandiser sales/damaged returns |
+| **Finance Zone** | Optional North/South scope assigned to an Accountant |
+| **Merchandiser** | Field agent who sells from distributor inventory, held stock or a mini warehouse |
+| **Mini warehouse** | A warehouse type managed by a Regional Manager or ASM to supply agents in their area |
+| **Accountant flag** | A review marker the Accountant places on a merchandiser sale for ASM clarification; it is not an approval decision |
 | **DFAS** | Digital Food Administration System (this application) |
 | **EPA / Portfolio Agent / Rep** | Elkris Portfolio Agent who manages a customer portfolio and CSRs |
 | **GRN** | Goods Received Note |

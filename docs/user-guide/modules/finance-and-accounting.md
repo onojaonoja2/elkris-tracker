@@ -1,11 +1,32 @@
 # Finance & Accounting
 
 > **Who uses this:** Accountant, General Accountant, Manager, General Manager, Admin; HR only for payroll preparation
-> **Last verified:** 27 November 2026
+> **Last verified:** 6 December 2026
 
 Finance covers the chart of accounts, journals, invoices, payment vouchers, credit notes, bank reconciliation, tax, fixed assets and reports.
 
 > **Golden rule:** Posted records are not edited or deleted. Use **Void**, **Reverse**, or a **Credit Note** to correct them.
+
+### Accountant finance zone
+
+An Administrator or General Manager can assign an Accountant to **North** or **South**.
+
+- The Accountant dashboard and linked records are scoped to that zone.
+- Leaving the Finance Zone blank keeps national visibility.
+- Distributor stock counts, distributor inventory and merchandiser flags are filtered to the assigned zone.
+
+### Merchandiser sales
+
+The Accountant does **not** approve or reject merchandiser sales.
+
+- Use **Flag Issue** on a merchandiser sale when the receipt, amount or product details need clarification.
+- The ASM resolves the flag with the merchandiser.
+- The field approver clears the flag and completes the sale.
+- Flagged pending sales cannot be approved until the flag is resolved.
+
+### Distributor stock counts
+
+Accountants approve or reject distributor stock counts submitted by Supervisors. Approval creates or updates distributor inventory; rejection leaves it unchanged.
 
 ---
 

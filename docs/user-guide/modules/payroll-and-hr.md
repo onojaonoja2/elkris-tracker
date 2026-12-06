@@ -1,7 +1,7 @@
 # Payroll & HR
 
 > **Who uses this:** HR (prepare), Accountant/General Accountant/Manager/GM/Admin (approve, post, pay)
-> **Last verified:** 27 November 2026
+> **Last verified:** 6 December 2026
 
 Payroll is deliberately split:
 

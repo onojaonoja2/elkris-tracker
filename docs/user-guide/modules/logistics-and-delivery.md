@@ -1,7 +1,7 @@
 # Logistics & Delivery
 
 > **Who uses this:** Warehouse Manager, Supervisor, Manager, General Manager, Admin
-> **Last verified:** 27 November 2026
+> **Last verified:** 6 December 2026
 
 Logistics groups customer orders and stock transfers into delivery runs, assigns a driver/vehicle, and records proof of delivery.
 

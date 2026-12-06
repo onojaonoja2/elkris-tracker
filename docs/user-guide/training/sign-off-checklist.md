@@ -1,7 +1,7 @@
 # Competency Sign-off Checklist
 
 > **Who this is for:** trainers and line managers
-> **Last verified:** 27 November 2026
+> **Last verified:** 6 December 2026
 
 A participant is signed off when they can complete the task **without help** and explain the status/next action.
 
@@ -53,6 +53,26 @@ A participant is signed off when they can complete the task **without help** and
 - [ ] Records a credit collection
 - [ ] Submits a stock count
 
+## Merchandiser
+
+- [ ] Creates a customer
+- [ ] Records a sale from distributor inventory
+- [ ] Records a sale from held stock or a mini warehouse
+- [ ] Requests stock from a mini warehouse
+- [ ] Explains the accountant flag and ASM clarification process
+- [ ] Confirms stock is deducted/restored correctly
+
+## Regional Manager / Area Sales Manager
+
+- [ ] Opens the Operations Dashboard
+- [ ] Sees only scoped agents and distributors
+- [ ] Approves/rejects a merchandiser sale
+- [ ] Resolves an accountant flag
+- [ ] Submits/approves distributor stock activity
+- [ ] Receives stock into a mini warehouse
+- [ ] Dispatches mini warehouse stock
+- [ ] Records a mini-warehouse direct sale
+
 ## Open Market / Retail Market
 
 - [ ] Creates a customer/business customer
@@ -95,7 +115,10 @@ A participant is signed off when they can complete the task **without help** and
 - [ ] Approves stock count
 - [ ] Reviews credit/damaged returns
 - [ ] Dispatches stock
-- [ ] Adds a CSR
+- [ ] Adds a CSR/merchandiser through Add Agent
+- [ ] Submits a distributor stock count
+- [ ] Records/approves a distributor damaged return
+- [ ] Approves a merchandiser sale
 
 ## Warehouse Manager
 
@@ -118,6 +141,9 @@ A participant is signed off when they can complete the task **without help** and
 ## Accountant
 
 - [ ] Approves sales record
+- [ ] Approves a distributor stock count
+- [ ] Flags a merchandiser sale for ASM clarification
+- [ ] Explains why the Accountant cannot approve a merchandiser sale
 - [ ] Verifies payment proof
 - [ ] Posts invoice
 - [ ] Posts payment voucher

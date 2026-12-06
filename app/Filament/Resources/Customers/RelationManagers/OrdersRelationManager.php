@@ -153,6 +153,7 @@ class OrdersRelationManager extends RelationManager
                         }
 
                         $data['carton_quantity'] = $cartonQuantity;
+                        $data['line_total'] = ProductLinePricing::lineTotal($data);
 
                         return $data;
                     })
@@ -178,10 +179,12 @@ class OrdersRelationManager extends RelationManager
                     })
                     ->schema([
                         Select::make('product_name')
+                            ->label('Product')
                             ->options(fn () => ProductTypeOptions::forAgentsByName())
                             ->searchable()
                             ->required()
                             ->live()
+                            ->columnSpan(4)
                             ->afterStateUpdated(function (Set $set, Get $get): void {
                                 $set('grammage', null);
                                 $set('price', null);
@@ -202,6 +205,7 @@ class OrdersRelationManager extends RelationManager
                             ->rules([fn (Get $get): ProductGrammageVisibleToAgents => new ProductGrammageVisibleToAgents($get('product_name'))])
                             ->required()
                             ->live()
+                            ->columnSpan(2)
                             ->afterStateUpdated(function (Set $set, Get $get): void {
                                 ProductPriceForm::applyUnitPrice($set, $get);
                                 $set('carton_price', null);
@@ -214,6 +218,7 @@ class OrdersRelationManager extends RelationManager
                             ->default(0)
                             ->minValue(0)
                             ->live()
+                            ->columnSpan(2)
                             ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateQuantity($set, $get)),
                         TextInput::make('pieces')
                             ->label('Units')
@@ -223,6 +228,7 @@ class OrdersRelationManager extends RelationManager
                             ->minValue(0)
                             ->rules(fn (Get $get): array => ((int) $get('cartons') + (int) $get('pieces')) < 1 && (int) ($get('quantity') ?? 0) < 1 ? ['min:1'] : [])
                             ->live()
+                            ->columnSpan(2)
                             ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateQuantity($set, $get)),
                         TextInput::make('quantity')
                             ->label('Total Pieces')
@@ -230,7 +236,9 @@ class OrdersRelationManager extends RelationManager
                             ->integer()
                             ->readOnly()
                             ->default(0)
-                            ->minValue(1),
+                            ->minValue(1)
+                            ->suffix('pcs')
+                            ->columnSpan(2),
                         Hidden::make('carton_quantity')
                             ->default(1),
                         TextInput::make('price')
@@ -241,6 +249,7 @@ class OrdersRelationManager extends RelationManager
                             ->minValue(0.01)
                             ->live(onBlur: true)
                             ->helperText('Auto-filled from the default retail price list.')
+                            ->columnSpan(3)
                             ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateLineTotal($set, $get)),
                         TextInput::make('carton_price')
                             ->label('Carton Price (₦)')
@@ -260,6 +269,7 @@ class OrdersRelationManager extends RelationManager
                                     ? 'Optional. If blank, the unit price applies to every piece.'
                                     : 'System default: ₦'.number_format($default, 2).'. Leave blank to use it.';
                             })
+                            ->columnSpan(3)
                             ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateLineTotal($set, $get)),
                         Select::make('promotion_type')
                             ->label('Promotion')
@@ -267,23 +277,35 @@ class OrdersRelationManager extends RelationManager
                                 'buy_2_get_1_free' => 'Buy 2 Get 1 Free',
                                 'buy_3_get_1_free' => 'Buy 3 Get 1 Free',
                             ])
+                            ->placeholder('No promotion')
                             ->nullable()
                             ->live()
+                            ->columnSpan(3)
                             ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateLineTotal($set, $get)),
                         TextInput::make('free_quantity')
                             ->label('Free Qty')
                             ->numeric()
+                            ->integer()
                             ->readOnly()
-                            ->default(0),
+                            ->default(0)
+                            ->prefixIcon('heroicon-o-gift')
+                            ->suffix('pcs')
+                            ->helperText('Calculated from the selected promotion.')
+                            ->columnSpan(3),
                         TextInput::make('line_total')
                             ->label('Line Total (₦)')
                             ->numeric()
                             ->prefix('₦')
                             ->readOnly()
                             ->dehydrated(false)
-                            ->default(0),
+                            ->default(0)
+                            ->columnSpan(4)
+                            ->columnStart(9),
                     ])
-                    ->columns(9)
+                    ->helperText('Select the product and grammage first. Free Qty is calculated automatically from the promotion.')
+                    ->addActionLabel('Add Product')
+                    ->itemLabel(fn (array $state): ?string => filled($state['product_name'] ?? null) ? (string) $state['product_name'] : null)
+                    ->columns(12)
                     ->deleteAction(fn ($action) => $action->after(fn (Set $set, Get $get) => self::recalculateTotalPrice($set, $get)))
                     ->reorderable(false)
                     ->columnSpanFull(),
@@ -310,6 +332,7 @@ class OrdersRelationManager extends RelationManager
             ])
             ->headerActions([
                 CreateAction::make()
+                    ->modalWidth('7xl')
                     ->mutateFormDataUsing(function (array $data): array {
                         $data['user_id'] = auth()->id();
 
@@ -339,6 +362,7 @@ class OrdersRelationManager extends RelationManager
             ])
             ->recordActions([
                 EditAction::make()
+                    ->modalWidth('7xl')
                     ->hidden(fn (Order $record): bool => $record->status === OrderStatus::Delivered)
                     ->after(function (Order $record, array $data): void {
                         try {
@@ -435,9 +459,9 @@ class OrdersRelationManager extends RelationManager
         $freeQty = 0;
 
         if ($promotionType === 'buy_2_get_1_free' && $quantity >= 2) {
-            $freeQty = floor($quantity / 2);
+            $freeQty = (int) floor($quantity / 2);
         } elseif ($promotionType === 'buy_3_get_1_free' && $quantity >= 3) {
-            $freeQty = floor($quantity / 3);
+            $freeQty = (int) floor($quantity / 3);
         }
 
         $set('free_quantity', $freeQty);

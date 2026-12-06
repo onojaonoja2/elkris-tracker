@@ -1,7 +1,7 @@
 # Role Guide — Leadership
 
 > **Covers:** Administrator, Manager, General Manager
-> **Last verified:** 27 November 2026
+> **Last verified:** 6 December 2026
 
 ---
 
@@ -25,6 +25,7 @@
 - Everything: customers, orders, sales, stock, procurement, production, logistics, finance, payroll, reports and settings.
 - Create and manage users, roles and reporting lines.
 - Configure warehouses, product types, price lists and accounting periods.
+- Create distributors, assign mini warehouses to Regional Managers/ASMs and assign an Accountant’s Finance Zone.
 - Delete orders and sales records (with full reversal).
 - Use **System Maintenance** and **Order Settings**.
 - Approve legacy duplicate uploads.
@@ -65,17 +66,20 @@
 
 1. Review team sales, conversion and customer activity.
 2. Check pending approvals: purchase orders, stock adjustments, payroll, sales exceptions.
-3. Review CSR and field-agent performance.
-4. Check stock transfers and dispatch delays.
-5. Review the **Audit Trail** for unusual changes.
-6. Follow up on overdue credit sales with finance.
+3. Review CSR, merchandiser and field-agent performance.
+4. Check distributor inventory counts, merchandiser sales and mini warehouse activity.
+5. Check stock transfers and dispatch delays.
+6. Review the **Audit Trail** for unusual changes.
+7. Follow up on overdue credit sales with finance.
 
 ### What you can do
 
 - View and manage team performance, customers (via **Customer Search**), orders, sales records and stock.
 - Approve purchase orders, stock adjustments and payroll.
 - Review production, procurement and logistics.
-- Create limited users: CSR, Open Market and Retail Market.
+- Create limited users through **Add Agent**: CSR and Merchandiser.
+- Create distributors and review distributor inventory.
+- Review merchandiser sales approvals and accountant flags.
 - View finance and reports.
 
 ### What you cannot do
@@ -128,7 +132,9 @@
 
 - View all operational and financial dashboards.
 - Approve purchase orders, payroll and management-level reversals.
-- Create users and assign roles.
+- Create users and assign roles, including distributors and mini warehouse assignments.
+- Assign an Accountant’s Finance Zone (North/South).
+- Review distributor inventory, merchandiser sales and mini warehouse activity.
 - Approve legacy uploads? **No** — Upload Audit is Admin-only.
 - View production, procurement, logistics and finance.
 

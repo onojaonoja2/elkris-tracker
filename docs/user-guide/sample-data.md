@@ -1,7 +1,7 @@
 # Sample Data
 
 > **Who this is for:** trainers and anyone practising in a training environment
-> **Last verified:** 27 November 2026
+> **Last verified:** 6 December 2026
 
 Use this single dataset throughout the manual. It keeps names, phone numbers, products and amounts consistent across every exercise.
 
@@ -18,16 +18,19 @@ All sample users use the password **`Training123!`** in a training environment o
 | Admin | Ada Okonkwo | ada.okonkwo@elkris.test | 08035550101 | — |
 | Manager | Musa Bello | musa.bello@elkris.test | 08035550102 | General Manager |
 | General Manager | Grace Adeyemi | grace.adeyemi@elkris.test | 08035550103 | — |
-| Supervisor | Tunde Balogun | tunde.balogun@elkris.test | 08035550104 | Manager |
+| Supervisor | Tunde Balogun | tunde.balogun@elkris.test | 08035550104 | Manager; National scope |
+| Regional Manager | Yetunde Ogun | yetunde.ogun@elkris.test | 08035550117 | South region |
+| Area Sales Manager | Samuel Eze | samuel.eze@elkris.test | 08035550118 | Lagos / South region |
 | Team Lead | Ngozi Eze | ngozi.eze@elkris.test | 08035550105 | Manager |
 | Portfolio Agent (Rep) | Emeka Obi | emeka.obi@elkris.test | 08035550106 | Ngozi Eze |
 | Field Agent | Fatima Sani | fatima.sani@elkris.test | 08035550107 | Ngozi Eze (manager) |
 | Community Sales Rep (CSR) | Chidi Nwosu | chidi.nwosu@elkris.test | 08035550108 | Ngozi Eze; Paired Rep: Emeka Obi |
+| Merchandiser | Blessing Okoro | blessing.okoro@elkris.test | 08035550119 | Distributor: Lagos Foods Hub |
 | Open Market | Bola Akin | bola.akin@elkris.test | 08035550109 | Musa Bello |
 | Retail Market | Ifeoma Uche | ifeoma.uche@elkris.test | 08035550110 | Musa Bello |
 | Sales | Sade Ojo | sade.ojo@elkris.test | 08035550111 | Musa Bello |
 | Warehouse Manager | Kunle Adebayo | kunle.adebayo@elkris.test | 08035550112 | Musa Bello |
-| Accountant | Amaka Iwu | amaka.iwu@elkris.test | 08035550113 | General Accountant |
+| Accountant | Amaka Iwu | amaka.iwu@elkris.test | 08035550113 | General Accountant; Finance Zone: South |
 | General Accountant | Ibrahim Musa | ibrahim.musa@elkris.test | 08035550114 | General Manager |
 | Production Management | Zainab Lawal | zainab.lawal@elkris.test | 08035550115 | General Manager |
 | HR | Halima Abubakar | halima.abubakar@elkris.test | 08035550116 | General Manager |
@@ -57,8 +60,17 @@ If your location list uses slightly different LGA names, choose the closest matc
 |---|---|---|---|---|
 | Central Lagos Warehouse | Central | Lagos / Ikeja | Kunle Adebayo | Production + Raw Material |
 | Abuja Distribution Warehouse | State | FCT / Wuse | Kunle Adebayo | Standard |
+| Lagos Mini Warehouse | Mini | Lagos / Ikeja | Samuel Eze (ASM) | Standard |
 
 > **Admin only:** A warehouse with **Production Module** can receive production output. A warehouse with **Raw Material Module** can hold raw materials.
+
+### Distributor
+
+| Distributor | State / LGA | Contact | Assigned merchandiser |
+|---|---|---|---|
+| Lagos Foods Hub | Lagos / Ikeja | 08035550401 | Blessing Okoro |
+
+> Distributors do not have a login. Supervisors submit their stock counts and manage damaged returns.
 
 ---
 

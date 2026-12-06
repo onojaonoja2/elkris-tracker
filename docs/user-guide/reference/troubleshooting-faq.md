@@ -1,7 +1,7 @@
 # Troubleshooting & FAQ
 
 > **Who this is for:** every user
-> **Last verified:** 27 November 2026
+> **Last verified:** 6 December 2026
 
 ---
 
@@ -23,6 +23,46 @@
 ### I see another team’s data
 
 This should not happen. Report it immediately to the Administrator with the screen name and record number.
+
+---
+
+## Agents, distributors and mini warehouses
+
+### Add Agent does not show a category
+
+Your role does not have permission to create that agent category, or the agent category is not enabled for your role. Ask your Manager/Administrator.
+
+### Merchandiser cannot sell from a distributor
+
+The distributor must have an **Accountant-approved stock count**. Submit the count as a Supervisor and wait for approval.
+
+### Accountant cannot approve a merchandiser sale
+
+This is intentional. The Accountant may only **flag** the sale. The ASM resolves the flag, then a Supervisor/ASM/RM approves it.
+
+### Merchandiser sale remains flagged
+
+The ASM must resolve the flag with clarification notes before an approver can clear and approve it.
+
+### Distributor damaged return did not change inventory
+
+The return must be approved by a Supervisor. Pending or rejected returns do not change inventory.
+
+### CSR cannot see the mini warehouse
+
+Check that:
+
+- the mini warehouse is active;
+- its state matches the CSR’s state, or its manager is the Regional Manager for the CSR’s region;
+- the CSR’s state/LGA is correct on their user record.
+
+### RM/ASM cannot access the Warehouse Dashboard
+
+This is intentional. RM/ASM manage mini warehouses from the **Operations Dashboard**; the full Warehouse Dashboard is for Warehouse Managers.
+
+### Accountant dashboard shows another zone
+
+Check the Accountant’s **Finance Zone** on the user record. Leave it blank for national visibility.
 
 ---
 

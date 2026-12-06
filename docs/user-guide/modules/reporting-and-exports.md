@@ -1,7 +1,7 @@
 # Reporting & Exports
 
 > **Who uses this:** every role has a dashboard; finance/management have advanced reports
-> **Last verified:** 27 November 2026
+> **Last verified:** 6 December 2026
 
 ---
 
@@ -13,10 +13,12 @@ Each role lands on a dashboard tailored to its work.
 |---|---|
 | Manager | Team sales, orders, customers, agent activity |
 | General Manager | Executive KPIs and drill-downs |
-| Supervisor | CSR sales/stock, approvals, credit, damaged returns |
+| Supervisor | CSR and merchandiser sales/stock, approvals, distributor counts, credit, damaged returns |
+| Regional Manager / ASM | Scoped CSR/merchandiser activity, sales approvals, distributor inventory, mini warehouses |
 | Lead / Rep | Team/portfolio sales, assignments, follow-ups |
 | Field Agent | Daily submissions, stock-at-hand, follow-ups |
 | CSR | Assigned orders, stock, sales, credit, pending dispatches |
+| Merchandiser | Sales, customers, stock, distributor inventory, credit |
 | Agent (Open/Retail) | Daily submissions, stock, credit, returns |
 | Sales | Pending orders, office sales, stock, inventory |
 | Warehouse | Dispatch requests, stock, movements, damaged stock |
@@ -39,6 +41,9 @@ Click a KPI card or a chart segment to open the underlying records. Examples:
 - sales by city/state
 - credit outstanding by agent
 - stock movements by warehouse
+- distributor inventory and counts
+- merchandiser sales and accountant flags
+- mini warehouse stock and dispatches
 - payroll totals
 
 ---

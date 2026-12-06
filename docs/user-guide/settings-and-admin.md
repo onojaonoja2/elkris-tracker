@@ -1,7 +1,7 @@
 # Settings & Administration
 
 > **Who this is for:** Administrators, General Managers and managers with setup duties
-> **Last verified:** 27 November 2026
+> **Last verified:** 6 December 2026
 
 The **Settings** sidebar group is visible to Administrators only. It contains **Order Settings**, **System Maintenance** and **Upload Audit**. Other setup screens (Users, Warehouses, Product Types, Price Lists) are reached from the Administration group or the relevant module.
 
@@ -18,6 +18,8 @@ Path: **Settings → Order Settings**
 | **Migrated orders enabled** | Shows the **Pre-existing Order (Migration)** switch when adding an order from a customer record. A migrated order is treated as already delivered and updates lifetime purchases immediately. | Turn on only while importing historical orders. Turn off afterwards. |
 | **Stock at hand enabled** | Shows the **Submit Stock Count** action on the CSR and Warehouse dashboards. | Turn on if agents/warehouses must submit physical counts. |
 
+Distributor stock counts are managed from the Supervisor dashboard and do not depend on the stock-at-hand setting.
+
 Click **Save** after changing either switch. The change is immediate.
 
 > **Common mistake:** Leaving **Migrated orders enabled** on after the migration. New orders can then be incorrectly flagged as pre-existing.
@@ -29,6 +31,23 @@ Click **Save** after changing either switch. The change is immediate.
 ## 2. Users
 
 Path: **Users** (Administration group)
+
+### Add Agent
+
+Use **Add Agent** on the Manager or Supervisor dashboard to register a field agent.
+
+1. Click **Add Agent**.
+2. Choose **Community Sales Representative (CSR)** or **Merchandiser**.
+3. Complete the user form.
+4. For a merchandiser, assign the distributor/team lead later through **Assign Merchandiser**.
+
+### Add Distributor
+
+1. Open **Distributors → Create** or click **Add Distributor**.
+2. Enter the distributor name, contact details and location.
+3. Save.
+
+Distributors do not have a login. Supervisors manage their stock counts and damaged returns.
 
 ### Create a user
 
@@ -49,15 +68,17 @@ Path: **Users** (Administration group)
 | Role | Extra fields |
 |---|---|
 | CSR | Team Lead, Assigned Rep, Assigned Cities |
+| Merchandiser | State, LGA, Assigned Cities; distributor/team-lead assignment is managed separately |
 | Open Market | Managing Manager, Assigned Cities |
 | Retail Market | Managing Manager, Assigned Cities |
 | Rep | Reports To (Team Lead) |
 | Field Agent | State, LGA, Assigned Cities |
-| Accountant | State/LGA optional |
+| Accountant | State/LGA optional; **Finance Zone (North/South)** optional |
 | General Accountant | State/LGA optional |
 | Auditor | State/LGA optional; promote from an Accountant or General Accountant |
 | Procurement Officer | State/LGA optional |
 | Warehouse Manager | State/LGA optional; assign the warehouse separately |
+| Regional Manager / ASM | Mini warehouses can be assigned through the Warehouse record |
 
 ### Suspend, reactivate and delete
 

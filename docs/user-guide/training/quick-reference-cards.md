@@ -1,7 +1,7 @@
 # Quick Reference Cards
 
 > **Who this is for:** trainers and staff who want a one-page reminder
-> **Last verified:** 28 November 2026
+> **Last verified:** 6 December 2026
 
 Print the card for the role. Each card assumes the user has already logged in at `/admin`.
 
@@ -104,21 +104,28 @@ Print the card for the role. Each card assumes the user has already logged in at
 **Landing page:** Supervisor Dashboard
 
 **Daily**
-- Review CSR list, stock and sales.
+- Review CSR and merchandiser lists, stock and sales.
 - Approve CSR stock requests.
-- Approve CSR sales/counts.
+- Approve CSR and merchandiser sales/counts.
+- Submit distributor stock counts and manage distributor damaged returns.
 - Review credit, damaged returns and dispatch.
 
 **Key screens**
 - Supervisor Dashboard
 - Sales Records
+- Merchandiser Sales Approval
+- Distributor Inventory Counts
+- Distributor Damaged Returns
 - Stock Transfers
 - Stock Count approvals
 - Damaged Returns
-- Users (add CSR)
+- Users (Add Agent)
 
 **Remember**
 - CSR sale needs Supervisor approval before Accountant.
+- Merchandiser sales can be approved by Supervisor, ASM or RM.
+- The Accountant can only flag merchandiser sales; the ASM resolves the flag.
+- Distributor inventory cannot be sold until the Accountant approves the count.
 - Check receipts/POD before approving.
 - Do not approve stock you have not verified.
 
@@ -247,6 +254,72 @@ Print the card for the role. Each card assumes the user has already logged in at
 - Supervisor for stock/assignment
 - Accountant for approval/credit
 - Team Lead/Rep for portfolio
+
+---
+
+## Merchandiser
+
+**Landing page:** Merchandiser Dashboard
+
+**Daily**
+- Check distributor inventory or stock at hand.
+- Add customers.
+- Record sales.
+- Request stock from a mini warehouse.
+- Follow up credit sales.
+- Review accountant flags.
+
+**Key screens**
+- Merchandiser Dashboard
+- New Sale
+- New Customer
+- My Sales Records
+- Distributor Inventory
+- My Customers
+
+**Remember**
+- Sell from distributor inventory only after the count is approved.
+- A merchandiser has one distributor or team-lead assignment.
+- The Accountant does not approve merchandiser sales; they flag issues.
+- The ASM clarifies flags with you.
+
+**Escalate**
+- ASM for flags/assignment
+- Supervisor/ASM/RM for sale approval
+- Accountant for credit/receipts
+
+---
+
+## Regional Manager / Area Sales Manager
+
+**Landing page:** Operations Dashboard (Sales Command remains available)
+
+**Daily**
+- Review CSR and merchandiser activity.
+- Approve merchandiser/CSR sales.
+- Resolve accountant flags.
+- Review distributor inventory and damaged returns.
+- Manage mini warehouse stock and dispatches.
+- Review stock, credit and customer activity.
+
+**Key screens**
+- Operations Dashboard
+- Merchandiser Sales Approval
+- Distributor Inventory Counts
+- Distributor Damaged Returns
+- Mini warehouse stock/incoming/dispatches
+- Sales Command
+
+**Remember**
+- Data is limited to your region (RM) or assigned states (ASM).
+- Any scoped Supervisor/ASM/RM can approve a merchandiser sale.
+- The Accountant flags; the ASM resolves; an approver clears the flag.
+- Mini warehouses are real stock locations.
+
+**Escalate**
+- Manager/GM for policy
+- Accountant for finance
+- Admin for mini warehouse assignment
 
 ---
 
@@ -383,6 +456,8 @@ Print the card for the role. Each card assumes the user has already logged in at
 **Daily**
 - Approve sales records.
 - Verify payment proofs.
+- Approve distributor stock counts.
+- Flag merchandiser sales for ASM clarification.
 - Post invoices/vouchers/credit notes.
 - Review credit/debtors.
 - Reconcile bank.
@@ -392,6 +467,8 @@ Print the card for the role. Each card assumes the user has already logged in at
 **Key screens**
 - Accountant Dashboard
 - Sales Records
+- Distributor Inventory Counts
+- Stock Count Final Approvals
 - Invoices
 - Payment Vouchers
 - Credit Notes
@@ -403,6 +480,8 @@ Print the card for the role. Each card assumes the user has already logged in at
 
 **Remember**
 - CSR sale needs Supervisor first.
+- Merchandiser sales are approved by Supervisor/ASM/RM; the Accountant can only flag.
+- Finance Zone limits the dashboard to North/South when assigned.
 - Posted records are voided/reversed, not edited.
 - Deletion is Admin-only.
 - Closed period blocks postings.

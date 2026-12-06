@@ -1,7 +1,7 @@
 # Training Exercises
 
 > **Who this is for:** trainees and trainers
-> **Last verified:** 27 November 2026
+> **Last verified:** 6 December 2026
 
 Use the [Sample Data](../sample-data.md) for every exercise. Complete the exercises for your role; trainers can assign the full set.
 
@@ -227,3 +227,71 @@ Trainer presents one error at a time:
 Participant explains the cause and the correct fix.
 
 **Pass criteria:** correct cause and fix for at least 5 of 6.
+
+---
+
+## Exercise 15 — Add Agent and Assign Merchandiser
+
+**Objective:** register a merchandiser and assign them to a distributor.
+
+1. As a Supervisor or Manager, open **Add Agent**.
+2. Choose **Merchandiser**.
+3. Create **Blessing Okoro** with the sample state and assigned cities.
+4. Open **Assign Merchandiser**.
+5. Assign Blessing to **Lagos Foods Hub**.
+6. Confirm the merchandiser dashboard shows the assignment.
+
+**Expected result:** merchandiser created with one primary distributor assignment.
+
+**Pass criteria:** correct role, state and assignment; no EPA/portfolio fields used.
+
+---
+
+## Exercise 16 — Distributor inventory and merchandiser sale
+
+**Objective:** create distributor inventory and sell from it.
+
+1. As a Supervisor, open **Distributor Inventory Counts**.
+2. Submit an opening count for **Lagos Foods Hub**.
+3. As an Accountant, approve the count.
+4. Confirm the distributor inventory quantity.
+5. As Blessing, open **New Sale**.
+6. Choose **Distributor inventory** and record a sale.
+7. Confirm the inventory reduces.
+
+**Expected result:** approved count creates inventory; sale deducts it.
+
+**Pass criteria:** no sale is possible before approval; inventory balance matches the sale.
+
+---
+
+## Exercise 17 — Merchandiser approval and accountant flag
+
+**Objective:** run the full merchandiser approval and clarification path.
+
+1. As Blessing, submit a merchandiser sale.
+2. As the ASM, approve the sale.
+3. As the Accountant, flag a second sale with a reason.
+4. As the ASM, resolve the flag with clarification notes.
+5. As a Supervisor/ASM/RM, approve the resolved sale.
+
+**Expected result:** the Accountant cannot approve/reject; the ASM resolves; the field approver completes the sale.
+
+**Pass criteria:** flag status, resolution notes and approver are recorded.
+
+---
+
+## Exercise 18 — Mini warehouse and RM/ASM dashboard
+
+**Objective:** supply and sell from a mini warehouse.
+
+1. As Admin, create a **Mini Warehouse** in Lagos and assign it to **Samuel Eze (ASM)**.
+2. As a Warehouse Manager, dispatch stock to the mini warehouse.
+3. As Samuel, open the **Operations Dashboard** and receive the stock.
+4. Dispatch stock to a CSR/merchandiser.
+5. Record a direct mini-warehouse sale.
+6. Confirm the RM/ASM dashboard is scoped to assigned states.
+
+**Expected result:** mini warehouse stock moves correctly and the RM/ASM sees only scoped data.
+
+**Pass criteria:** receipt, dispatch, direct sale and scoped dashboard all work.

@@ -1,7 +1,7 @@
 # Role Guide — Sales Management
 
-> **Covers:** Supervisor, Team Lead, Portfolio Agent (Rep), Sales
-> **Last verified:** 27 November 2026
+> **Covers:** Supervisor, Regional Manager, Area Sales Manager (ASM), Team Lead, Portfolio Agent (Rep), Sales
+> **Last verified:** 6 December 2026
 
 ---
 
@@ -13,13 +13,14 @@
 
 ### Your daily routine
 
-1. Review the CSR list, stock levels and sales for the day.
+1. Review the CSR and Merchandiser lists, stock levels and sales for the day.
 2. Approve or reject CSR stock requests.
 3. Approve or reject stock counts.
-4. Review CSR sales records before they reach the Accountant.
-5. Check credit sales, overdue collections and damaged returns.
-6. Dispatch stock to CSRs where required.
-7. Add new CSRs and review their customer assignments.
+4. Review CSR sales records and approve/reject merchandiser sales.
+5. Submit distributor stock counts and manage distributor damaged returns.
+6. Check credit sales, overdue collections and damaged returns.
+7. Dispatch stock to CSRs where required.
+8. Add new CSRs/merchandisers and review their customer assignments.
 
 ### Your dashboard widgets
 
@@ -34,6 +35,10 @@
 | **Damaged returns** | Review damaged/returned stock |
 | **Dispatch stock** | Send stock to a CSR |
 | **Agent customer view** | Review customers submitted by agents |
+| **Merchandiser list** | See merchandisers, assignments and activity |
+| **Merchandiser sales approval** | Approve/reject merchandiser sales and resolve accountant flags |
+| **Distributor inventory counts** | Submit distributor counts and view inventory |
+| **Distributor damaged returns** | Record and approve damaged returns on behalf of distributors |
 
 ### Sample task — approve a CSR sales record
 
@@ -47,6 +52,25 @@
 **Expected result:** the CSR sale is marked as supervisor-approved. It can now be approved by the Accountant.
 
 > **Important:** A CSR sale cannot be approved by the Accountant until the Supervisor has approved it.
+
+### Sample task — approve a merchandiser sale
+
+1. Open **Merchandiser Sales Approval**.
+2. Select the merchandiser’s sale.
+3. Check the distributor/stock source, products and amount.
+4. If the Accountant has flagged it, click **Resolve Flag** and enter the clarification.
+5. Click **Approve**.
+
+**Expected result:** the sale is approved and the merchandiser is notified through their dashboard status.
+
+### Sample task — submit a distributor stock count
+
+1. Open **Distributor Inventory Counts**.
+2. Find the distributor and click **Submit Count**.
+3. Enter the physical quantities.
+4. Submit.
+
+**Expected result:** the count is pending until the Accountant approves it. The merchandiser cannot sell from the distributor until approval.
 
 ### Sample task — approve a stock request
 
@@ -68,6 +92,63 @@
 - **Manager** for team performance, approvals or customer issues.
 - **Warehouse Manager** for stock availability and dispatch.
 - **Accountant** for credit, invoices and collections.
+
+---
+
+## Regional Manager
+
+### You land on
+
+**Operations Dashboard**. **Sales Command** remains available for targets and regional analytics.
+
+### What you can do
+
+- See CSRs and merchandisers in your sales region.
+- Approve or reject merchandiser sales and CSR sales in your region.
+- Resolve accountant flags with the relevant ASM/merchandiser.
+- Review distributor inventory and damaged returns in the region.
+- Manage mini warehouses assigned to you:
+  - receive incoming stock
+  - dispatch stock to CSRs/merchandisers
+  - record direct mini-warehouse sales
+- Review stock, credit and customer activity in the region.
+
+### What you cannot do
+
+- Approve finance documents reserved for Accountants.
+- Access payroll, procurement or system settings.
+- See agents outside your sales region.
+
+### Scoped approvals
+
+All approvals and dashboard data are limited to your region.
+
+---
+
+## Area Sales Manager (ASM)
+
+### You land on
+
+**Operations Dashboard**. **Sales Command** remains available for targets and area analytics.
+
+### What you can do
+
+- See CSRs and merchandisers in your assigned states.
+- Approve or reject merchandiser sales and CSR sales in your area.
+- Clarify accountant-flagged merchandiser sales with the merchandiser.
+- Review distributor inventory and damaged returns in assigned states.
+- Manage mini warehouses assigned to you.
+- Review stock, credit and customer activity in assigned states.
+
+### What you cannot do
+
+- Approve finance documents reserved for Accountants.
+- Access payroll, procurement or system settings.
+- See agents outside your assigned states.
+
+### Scoped approvals
+
+All approvals and dashboard data are limited to your assigned states.
 
 ---
 

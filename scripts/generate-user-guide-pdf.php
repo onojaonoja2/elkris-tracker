@@ -51,6 +51,7 @@ $guideGroups = [
     'Module guides' => [
         'modules/customers-and-follow-ups.md',
         'modules/orders-and-sales.md',
+        'modules/agents-and-distributors.md',
         'modules/inventory-and-warehouse.md',
         'modules/procurement.md',
         'modules/production.md',

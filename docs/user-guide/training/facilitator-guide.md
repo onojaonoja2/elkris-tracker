@@ -1,7 +1,7 @@
 # Facilitator Guide
 
 > **Who this is for:** trainers, supervisors and administrators running system training
-> **Last verified:** 27 November 2026
+> **Last verified:** 6 December 2026
 
 ---
 
@@ -15,6 +15,7 @@ By the end of the session, each participant should be able to:
 4. Read status badges and understand what action is expected.
 5. Handle common errors and know who to escalate to.
 6. Follow the approval and reversal rules.
+7. Register agents, assign merchandisers, manage distributor inventory and use mini warehouses.
 
 ---
 
@@ -60,7 +61,8 @@ Use Option B plus:
 
 - [ ] Training/local environment available
 - [ ] Sample users created (see [Sample Data](../sample-data.md))
-- [ ] Warehouses, product types, prices and locations seeded
+- [ ] Warehouses, mini warehouses, product types, prices and locations seeded
+- [ ] A sample distributor and merchandiser created
 - [ ] Chart of accounts and current periods created
 - [ ] S3/storage configured for uploads
 - [ ] Queue/scheduler running if scheduled reports are in scope

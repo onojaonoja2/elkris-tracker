@@ -1,12 +1,13 @@
 # Inventory & Warehouse
 
-> **Who uses this:** Warehouse Manager, Production Management, Supervisor, Manager, Admin; CSRs/Sales for stock requests and counts
-> **Last verified:** 27 November 2026
+> **Who uses this:** Warehouse Manager, Production Management, Supervisor, Regional Manager, ASM, Manager, Accountant, Admin; CSRs/Merchandisers/Sales for stock requests and counts
+> **Last verified:** 6 December 2026
 
-Inventory exists in three places:
+Inventory exists in four places:
 
-- **Warehouse inventory** — stock held in a warehouse.
-- **Agent stock** — stock at hand for a CSR, Sales, Open Market or Retail Market user.
+- **Warehouse inventory** — stock held in a warehouse, including mini warehouses.
+- **Agent stock** — stock at hand for a CSR, Merchandiser, Sales, Open Market or Retail Market user.
+- **Distributor inventory** — stock held by a distributor and sold by assigned merchandisers.
 - **Stock batches** — costed batches/expiry tracking behind warehouse stock.
 
 Every movement should be recorded through a transfer, count, adjustment, sale, production run or repack. Do not edit stock directly.
@@ -20,6 +21,8 @@ Every movement should be recorded through a transfer, count, adjustment, sale, p
 | Warehouse → Agent | Agent, Sales, Supervisor | Send stock to an agent |
 | Agent → Warehouse | Warehouse Manager/Supervisor | Collect stock from an agent |
 | Warehouse → Warehouse | Warehouse Manager | Rebalance stock |
+| Warehouse → Mini Warehouse | Warehouse Manager | Supply a mini warehouse |
+| Mini Warehouse → Agent | RM/ASM | Supply CSRs/merchandisers |
 | Agent → Agent/CSR | Supervisor/Manager | Reassign stock |
 
 ### Transfer statuses
@@ -93,6 +96,34 @@ Path: **Warehouse Dashboard → Submit Stock Count** or **CSR Dashboard → Subm
 
 > **Common mistake:** Using an initial count when you meant to add new stock. This replaces the whole stock figure.
 
+### Distributor stock counts
+
+Distributor inventory is created by a physical count submitted by a **Supervisor** on the distributor’s behalf.
+
+1. Open **Supervisor Dashboard → Distributor Inventory Counts**.
+2. Find the distributor and click **Submit Count**.
+3. Choose initial or additional count.
+4. Enter products, weights and physical quantities.
+5. Submit.
+
+**Result:** the count is **Pending**. The Accountant approves or rejects it.
+
+- Initial count replaces the distributor inventory.
+- Additional count increments it.
+- Rejected count leaves inventory unchanged.
+- Approved count creates/updates distributor inventory.
+
+> **Important:** a merchandiser cannot sell from a distributor until the opening count is approved.
+
+### Mini warehouses
+
+A mini warehouse is a warehouse record with type **Mini Warehouse**, managed by a Regional Manager or Area Sales Manager.
+
+- Central/state warehouses dispatch stock to the mini warehouse.
+- The RM/ASM receives the stock and dispatches it to CSRs/merchandisers.
+- The RM/ASM can record direct sales from the mini warehouse.
+- Stock movements and balances appear on the RM/ASM Operations Dashboard.
+
 ---
 
 ## 3. Stock adjustments
@@ -126,6 +157,18 @@ Path: **Warehouse Dashboard → Damaged Stock** or **Damaged Stock** page
 4. Save.
 
 Damaged stock moves through supervisor/accountant review and disposition. The stock is not available for sale.
+
+### Distributor damaged returns
+
+Distributors have no login, so Supervisors manage their damaged returns.
+
+1. Open **Supervisor Dashboard → Distributor Damaged Returns**.
+2. Click **Record Distributor Damage**.
+3. Choose the distributor, product, weight and quantity.
+4. Enter the reason.
+5. Save and approve.
+
+**Result:** distributor inventory is reduced immediately and the movement is recorded. The Accountant has visibility but does not approve distributor damaged returns.
 
 ### Warehouse return
 

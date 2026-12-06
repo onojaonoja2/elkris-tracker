@@ -1,7 +1,7 @@
 # Role Guide — Operations
 
 > **Covers:** Warehouse Manager, Production Management
-> **Last verified:** 27 November 2026
+> **Last verified:** 6 December 2026
 
 ---
 
@@ -15,7 +15,7 @@
 
 1. Review pending dispatch requests.
 2. Receive incoming stock from suppliers or transfers.
-3. Dispatch stock to CSRs, sales or other warehouses.
+3. Dispatch stock to CSRs, sales, mini warehouses or other warehouses.
 4. Record direct warehouse sales.
 5. Submit stock counts and resolve variances.
 6. Record damaged stock and warehouse returns.
@@ -76,6 +76,15 @@
 5. Submit.
 
 **Expected result:** the count goes for supervisor/accountant approval before stock is adjusted.
+
+### Mini warehouses
+
+A **Mini Warehouse** is a warehouse type managed by a Regional Manager or Area Sales Manager.
+
+- Central/state warehouses dispatch stock to mini warehouses.
+- The RM/ASM receives the stock and dispatches it to CSRs or merchandisers in their area.
+- The RM/ASM can also record direct mini-warehouse sales.
+- The full Warehouse Dashboard remains restricted to Warehouse Managers. RM/ASM use the **Operations Dashboard** for their mini warehouses.
 
 ### Common mistakes
 

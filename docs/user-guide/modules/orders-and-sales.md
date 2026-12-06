@@ -1,12 +1,12 @@
 # Orders & Sales
 
-> **Who uses this:** Sales, CSR, Supervisor, Accountant, General Accountant, Manager, Admin; read-only for other roles where linked
-> **Last verified:** 27 November 2026
+> **Who uses this:** Sales, CSR, Merchandiser, Supervisor, ASM, Regional Manager, Accountant, General Accountant, Manager, Admin; read-only for other roles where linked
+> **Last verified:** 6 December 2026
 
 This module covers the two related records:
 
 - **Orders** — a customer order that is assigned, paid, dispatched and delivered.
-- **Sales records** — a direct sale (cash or credit) recorded by a CSR, Open Market, Retail Market or Admin.
+- **Sales records** — a direct sale (cash or credit) recorded by a CSR, Merchandiser, Open Market, Retail Market, Sales or Admin.
 
 ---
 
@@ -192,6 +192,8 @@ If the order is not in the agent’s stock:
 4. Choose the **Stock Source** if shown:
    - **Deduct from stock at hand**
    - **Request stock from warehouse**
+   - **Distributor inventory** (merchandisers assigned to a distributor)
+   - **Mini warehouse** (merchandisers or agents with a mini warehouse)
 5. Add products, cartons/units and prices.
 6. Upload the payment receipt/slip.
 7. Save.
@@ -214,8 +216,31 @@ If the order is not in the agent’s stock:
 | Sale creator | Approval path |
 |---|---|
 | CSR | Supervisor → Accountant/General Accountant |
+| Merchandiser | Any scoped Supervisor, ASM or Regional Manager; Accountant may flag only |
 | Open Market / Retail Market | Accountant/General Accountant |
 | Warehouse direct sale | Accountant/General Accountant |
+| Mini warehouse direct sale | Accountant/General Accountant |
+
+### Merchandiser sales and accountant flags
+
+Merchandiser sales use a separate field-approval path:
+
+1. The merchandiser submits the sale.
+2. A Supervisor, ASM or RM within scope approves or rejects it.
+3. The Accountant may **flag** the sale with an issue.
+4. The ASM clarifies with the merchandiser.
+5. The field approver clears the flag and completes the sale.
+
+The Accountant cannot approve or reject a merchandiser sale.
+
+### Distributor inventory sales
+
+When a merchandiser sells from a distributor:
+
+- The sale records the distributor and deducts distributor inventory immediately.
+- Rejecting the sale restores the distributor inventory.
+- The distributor must have an Accountant-approved stock count before selling.
+- Every movement is written to the stock ledger.
 
 ### Sample cash sale
 

@@ -1,7 +1,7 @@
 # Status Codes
 
 > **Who this is for:** every user
-> **Last verified:** 27 November 2026
+> **Last verified:** 6 December 2026
 
 Use this reference to understand what a badge means and what action is expected.
 
@@ -38,6 +38,41 @@ Use this reference to understand what a badge means and what action is expected.
 | **Verified by Accountant** | Accountant checked |
 | **Approved** | Accepted; stock/balance updated |
 | **Rejected** | Not accepted |
+
+---
+
+## Merchandiser sales
+
+| Status | Meaning | Next action |
+|---|---|---|
+| **Pending** | Submitted; awaiting field approval | Supervisor/ASM/RM approves or rejects |
+| **Approved** | Field approval completed | Finance may flag if there is an issue |
+| **Rejected** | Field approver rejected; stock restored | Merchandiser reviews the reason |
+| **Flagged** | Accountant raised an issue | ASM clarifies with merchandiser |
+| **Flag Resolved** | ASM entered clarification | Approver clears/approves |
+| **Field Approved** | Approved by Supervisor/ASM/RM | No further field action |
+
+> A flagged pending sale cannot be approved until the flag is resolved. The Accountant does not approve merchandiser sales.
+
+---
+
+## Distributor stock counts
+
+| Status | Meaning |
+|---|---|
+| **Pending** | Submitted by Supervisor; awaiting Accountant approval |
+| **Approved** | Distributor inventory created/updated |
+| **Rejected** | No inventory change; reason recorded |
+
+---
+
+## Distributor damaged returns
+
+| Status | Meaning |
+|---|---|
+| **Pending** | Recorded by Supervisor; awaiting approval |
+| **Approved** | Distributor inventory reduced |
+| **Rejected** | No inventory change |
 
 ---
 

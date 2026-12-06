@@ -1,7 +1,7 @@
 # Production
 
 > **Who uses this:** Production Management, Warehouse Manager (raw materials), Accountant (costing), Manager/GM (review)
-> **Last verified:** 27 November 2026
+> **Last verified:** 6 December 2026
 
 Production converts **raw materials** into finished goods.
 
