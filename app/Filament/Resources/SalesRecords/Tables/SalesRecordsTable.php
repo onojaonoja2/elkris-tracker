@@ -303,12 +303,39 @@ class SalesRecordsTable
                     ->modalDescription('Set a carton price for this transaction. This overrides the system-wide default for this sale only.')
                     ->modalSubmitActionLabel('Save Carton Prices'),
 
+                Action::make('flagMerchandiserSale')
+                    ->label('Flag Issue')
+                    ->icon('heroicon-o-flag')
+                    ->color('warning')
+                    ->visible(fn (SalesRecord $record): bool => $record->isMerchandiserSale()
+                        && ! $record->isFlaggedByAccountant()
+                        && (auth()->user()?->isFinanceViewer() ?? false))
+                    ->form([
+                        Textarea::make('reason')
+                            ->label('Issue / Clarification Needed')
+                            ->required()
+                            ->rows(3),
+                    ])
+                    ->requiresConfirmation()
+                    ->modalHeading('Flag Merchandiser Sale')
+                    ->action(function (SalesRecord $record, array $data) {
+                        try {
+                            SalesRecordService::flagMerchandiserSale($record, $data['reason'], auth()->id());
+                        } catch (ValidationException $e) {
+                            Notification::make()->danger()->title('Flag failed')->body($e->getMessage())->send();
+
+                            return;
+                        }
+
+                        Notification::make()->warning()->title('Sale flagged for ASM clarification')->send();
+                    }),
+
                 // ACCOUNTANT: Approve (verify + confirm stock already deducted)
                 Action::make('approveByAccountant')
                     ->label('Approve (Accountant)')
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
-                    ->visible(fn (SalesRecord $record) => $record->status === 'pending' && (auth()->user()?->isFinanceViewer() ?? false))
+                    ->visible(fn (SalesRecord $record) => ! $record->isMerchandiserSale() && $record->status === 'pending' && (auth()->user()?->isFinanceViewer() ?? false))
                     ->form(function () {
                         return [
                             Textarea::make('accountant_notes')
@@ -339,7 +366,7 @@ class SalesRecordsTable
                     ->label('Reject (Accountant)')
                     ->icon('heroicon-o-x-circle')
                     ->color('danger')
-                    ->visible(fn (SalesRecord $record) => $record->status === 'pending' && (auth()->user()?->isFinanceViewer() ?? false))
+                    ->visible(fn (SalesRecord $record) => ! $record->isMerchandiserSale() && $record->status === 'pending' && (auth()->user()?->isFinanceViewer() ?? false))
                     ->form([
                         Textarea::make('rejection_reason')
                             ->label('Reason for Rejection')

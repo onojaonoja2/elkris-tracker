@@ -36,8 +36,29 @@ class UsersTable
                 TextColumn::make('role')
                     ->label('Primary Role')
                     ->searchable()
+                    ->formatStateUsing(fn (string $state): string => UserRole::tryFrom($state)?->getLabel() ?? $state)
                     ->color(fn (string $state): ?string => UserRole::tryFrom($state)?->color())
                     ->toggleable(),
+                TextColumn::make('supervisor_scope')
+                    ->label('Supervisor Scope')
+                    ->placeholder('-')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('salesRegion.name')
+                    ->label('Sales Region')
+                    ->placeholder('-')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('regionalManager.name')
+                    ->label('Regional Manager')
+                    ->placeholder('-')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('areaSalesManager.name')
+                    ->label('Area Sales Manager')
+                    ->placeholder('-')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('assignedStates')
+                    ->label('Assigned States')
+                    ->getStateUsing(fn (User $record): string => $record->assignedStates->pluck('name')->implode(', ') ?: '-')
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('additional_roles')
                     ->label('Additional Roles')
                     ->badge()
@@ -51,6 +72,20 @@ class UsersTable
                 TextColumn::make('portfolioAgent.name')
                     ->label('Assigned Rep')
                     ->searchable()
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('distributor.name')
+                    ->label('Distributor')
+                    ->searchable()
+                    ->placeholder('-')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('merchandiserTeamLead.name')
+                    ->label('Merchandiser Team Lead')
+                    ->searchable()
+                    ->placeholder('-')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('assigned_cities')
+                    ->label('Assigned Cities')
+                    ->getStateUsing(fn (User $record): string => implode(', ', $record->assigned_cities ?? []) ?: '-')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('my_id')
                     ->label('ID')
@@ -73,6 +108,11 @@ class UsersTable
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
+                SelectFilter::make('role')
+                    ->label('Role')
+                    ->options(fn (): array => collect(UserRole::cases())
+                        ->mapWithKeys(fn (UserRole $role): array => [$role->value => $role->getLabel()])
+                        ->all()),
                 SelectFilter::make('is_active')
                     ->label('Status')
                     ->options([
@@ -91,7 +131,7 @@ class UsersTable
                     ->icon('heroicon-o-no-symbol')
                     ->color('danger')
                     ->visible(fn (User $record): bool => $record->is_active
-                        && $record->hasAnyRole(['community_sales_representative', 'open_market', 'retail_market'])
+                        && $record->hasAnyRole(['community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])
                         && self::canManageUser(auth()->user(), $record))
                     ->form([
                         Textarea::make('reason')
@@ -124,7 +164,7 @@ class UsersTable
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
                     ->visible(fn (User $record): bool => ! $record->is_active
-                        && $record->hasAnyRole(['community_sales_representative', 'open_market', 'retail_market'])
+                        && $record->hasAnyRole(['community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])
                         && self::canManageUser(auth()->user(), $record))
                     ->requiresConfirmation()
                     ->modalHeading('Reactivate Agent')

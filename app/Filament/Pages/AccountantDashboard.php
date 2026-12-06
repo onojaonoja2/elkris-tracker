@@ -18,6 +18,7 @@ use App\Filament\Widgets\AccountantStockReceiveRequestsWidget;
 use App\Filament\Widgets\AccountantStockTransferApprovalWidget;
 use App\Filament\Widgets\CreditSalesOutstandingStatsWidget;
 use App\Filament\Widgets\DamagedReturnsBreakdownWidget;
+use App\Filament\Widgets\DistributorInventoryWidget;
 use App\Filament\Widgets\FinanceOverviewWidget;
 use App\Filament\Widgets\OfficeSalesStatsWidget;
 use App\Filament\Widgets\OrderStatsWidget;
@@ -156,6 +157,7 @@ class AccountantDashboard extends BaseDashboard
             AccountantCreditSalesWidget::class,
             AccountantCustomersWidget::class,
             AccountantSalesRecordsWidget::class,
+            DistributorInventoryWidget::class,
             AccountantCsrOverviewWidget::class,
             AccountantRepSalesWidget::class,
             AccountantStockLevelsWidget::class,

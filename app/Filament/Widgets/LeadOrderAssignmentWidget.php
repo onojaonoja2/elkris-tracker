@@ -2,6 +2,7 @@
 
 namespace App\Filament\Widgets;
 
+use App\Filament\Traits\HasOrderDeletionAction;
 use App\Models\Order;
 use App\Models\ProductType;
 use App\Models\User;
@@ -18,6 +19,8 @@ use Livewire\Attributes\On;
 
 class LeadOrderAssignmentWidget extends TableWidget
 {
+    use HasOrderDeletionAction;
+
     protected static ?string $heading = 'Assign Orders to CSR';
 
     protected int|string|array $columnSpan = 'full';
@@ -131,6 +134,8 @@ class LeadOrderAssignmentWidget extends TableWidget
 
                         $this->dispatch('refresh-dashboard');
                     }),
+
+                $this->deleteOrderAction(),
             ])
             ->paginated([10, 25, 50]);
     }

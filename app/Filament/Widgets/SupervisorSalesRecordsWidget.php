@@ -8,6 +8,7 @@ use App\Models\SalesRecord;
 use App\Models\User;
 use App\Services\SalesRecordService;
 use App\Support\DashboardDateScope;
+use App\Support\SalesScope;
 use Filament\Actions\Action;
 use Filament\Actions\ExportAction;
 use Filament\Forms\Components\Textarea;
@@ -37,11 +38,12 @@ class SupervisorSalesRecordsWidget extends TableWidget
     {
         [$from, $to] = DashboardDateScope::fromSession();
 
-        $csrIds = User::where('role', 'community_sales_representative')->active()->pluck('id');
+        $scope = SalesScope::for(auth()->user());
 
         return $table
             ->query(
-                fn () => SalesRecord::whereIn('agent_id', $csrIds)
+                fn () => $scope->applyToSalesRecords(SalesRecord::query())
+                    ->whereIn('agent_id', $scope->csrIds())
                     ->whereBetween('created_at', [$from, $to])
                     ->with('agent')
             )

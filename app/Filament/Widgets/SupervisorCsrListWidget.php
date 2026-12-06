@@ -3,6 +3,7 @@
 namespace App\Filament\Widgets;
 
 use App\Filament\Helpers\StockDestinationFields;
+use App\Filament\Resources\Users\UserResource;
 use App\Filament\Traits\HasBreakdownViewAction;
 use App\Filament\Traits\HasCsrOverview;
 use App\Models\AgentStock;
@@ -13,6 +14,7 @@ use App\Notifications\AccountStatusNotification;
 use App\Rules\ProductGrammageVisibleToAgents;
 use App\Services\StockTransferService;
 use App\Support\ProductTypeOptions;
+use App\Support\SalesScope;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
@@ -48,7 +50,8 @@ class SupervisorCsrListWidget extends TableWidget
 
         return $table
             ->query(
-                fn () => User::where('role', 'community_sales_representative')
+                fn () => SalesScope::for(auth()->user())
+                    ->applyToUsers(User::where('role', 'community_sales_representative'))
                     ->with(['state', 'lga', 'lead', 'portfolioAgent'])
                     ->orderBy('name')
             )
@@ -64,9 +67,20 @@ class SupervisorCsrListWidget extends TableWidget
                     ->placeholder('Unassigned')
                     ->searchable()
                     ->toggleable(),
+                TextColumn::make('assigned_cities')
+                    ->label('Assigned Cities')
+                    ->getStateUsing(fn (User $record): string => implode(', ', $record->assigned_cities ?? []) ?: '-')
+                    ->toggleable(),
             ])
             ->recordActions([
                 $this->breakdownViewAction(),
+                Action::make('viewProfile')
+                    ->label('View Profile')
+                    ->icon('heroicon-o-identification')
+                    ->color('gray')
+                    ->size('sm')
+                    ->url(fn (User $record): string => UserResource::getUrl('edit', ['record' => $record]))
+                    ->visible(fn (User $record): bool => UserResource::canEditRecord($record)),
                 Action::make('assignCsr')
                     ->label('Assign Team Lead / Rep')
                     ->icon('heroicon-o-user-group')

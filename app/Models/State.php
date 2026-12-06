@@ -8,11 +8,16 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class State extends Model
 {
-    protected $fillable = ['name', 'code', 'capital', 'region_id'];
+    protected $fillable = ['name', 'code', 'capital', 'region_id', 'sales_region_id'];
 
     public function region(): BelongsTo
     {
         return $this->belongsTo(Region::class);
+    }
+
+    public function salesRegion(): BelongsTo
+    {
+        return $this->belongsTo(SalesRegion::class);
     }
 
     public function lgas(): HasMany

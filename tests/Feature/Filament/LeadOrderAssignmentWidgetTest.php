@@ -112,6 +112,41 @@ class LeadOrderAssignmentWidgetTest extends TestCase
         $this->assertSame('Deliver at 5pm', $order->assignment_notes);
     }
 
+    public function test_lead_can_delete_their_own_pending_order_from_widget(): void
+    {
+        $lead = User::factory()->lead()->create();
+        $this->actingAs($lead);
+
+        $order = Order::factory()->create([
+            'user_id' => $lead->id,
+            'status' => OrderStatus::Pending,
+            'assigned_to' => null,
+        ]);
+
+        Livewire::test(LeadOrderAssignmentWidget::class)
+            ->assertTableActionVisible('delete', $order->id)
+            ->callTableAction('delete', $order->id)
+            ->assertNotified();
+
+        $this->assertDatabaseMissing('orders', ['id' => $order->id]);
+    }
+
+    public function test_lead_cannot_delete_a_rep_order_from_widget(): void
+    {
+        $lead = User::factory()->lead()->create();
+        $rep = User::factory()->rep()->create(['lead_id' => $lead->id]);
+        $this->actingAs($lead);
+
+        $order = Order::factory()->create([
+            'user_id' => $rep->id,
+            'status' => OrderStatus::Pending,
+            'assigned_to' => null,
+        ]);
+
+        Livewire::test(LeadOrderAssignmentWidget::class)
+            ->assertTableActionHidden('delete', $order->id);
+    }
+
     public function test_widget_is_hidden_for_non_leads(): void
     {
         $rep = User::factory()->rep()->create();

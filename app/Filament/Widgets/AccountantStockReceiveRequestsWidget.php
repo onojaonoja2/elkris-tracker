@@ -5,6 +5,7 @@ namespace App\Filament\Widgets;
 use App\Filament\Traits\HasBreakdownViewAction;
 use App\Models\StockTransfer;
 use App\Services\StockTransferService;
+use App\Support\AccountantScope;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
@@ -32,8 +33,8 @@ class AccountantStockReceiveRequestsWidget extends TableWidget
     public function table(Table $table): Table
     {
         return $table
-            ->query(fn () => StockTransfer::where('status', 'requested')
-                ->where('requires_approval', true)
+            ->query(fn () => AccountantScope::for(auth()->user())
+                ->applyToStockTransfers(StockTransfer::where('status', 'requested')->where('requires_approval', true))
                 ->orderBy('created_at', 'desc'))
             ->columns([
                 TextColumn::make('id')

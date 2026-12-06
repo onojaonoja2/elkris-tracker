@@ -7,6 +7,7 @@ use App\Models\Lga;
 use App\Models\State;
 use App\Models\User;
 use App\Rules\ElevenDigitPhoneNumber;
+use Closure;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -29,6 +30,7 @@ class WarehouseForm
                     ->options([
                         'central' => 'Central Warehouse',
                         'state' => 'State Warehouse',
+                        'mini' => 'Mini Warehouse',
                     ])
                     ->required()
                     ->default('state')
@@ -82,9 +84,39 @@ class WarehouseForm
                     ->columnSpanFull(),
 
                 Select::make('manager_id')
-                    ->label('Warehouse Manager')
-                    ->options(fn () => User::whereIn('role', ['warehouse_manager', 'production_management', 'admin'])->pluck('name', 'id'))
+                    ->label(fn (Get $get): string => $get('type') === 'mini' ? 'Mini Warehouse Manager' : 'Warehouse Manager')
+                    ->options(fn (Get $get) => User::whereIn('role', $get('type') === 'mini'
+                        ? ['regional_manager', 'area_sales_manager']
+                        : ['warehouse_manager', 'production_management', 'admin'])
+                        ->pluck('name', 'id'))
                     ->searchable()
+                    ->required(fn (Get $get): bool => $get('type') === 'mini')
+                    ->rule(fn (Get $get): Closure => function (string $attribute, mixed $value, Closure $fail) use ($get): void {
+                        if ($get('type') !== 'mini' || blank($value)) {
+                            return;
+                        }
+
+                        $manager = User::find($value);
+                        $state = State::find($get('state_id'));
+
+                        if (! $manager?->hasAnyRole(['regional_manager', 'area_sales_manager'])) {
+                            $fail('Select a Regional Manager or Area Sales Manager for a mini warehouse.');
+
+                            return;
+                        }
+
+                        if (! $state) {
+                            return;
+                        }
+
+                        if ($manager->isRegionalManager() && (int) $state->sales_region_id !== (int) $manager->sales_region_id) {
+                            $fail('The mini warehouse state does not belong to the Regional Manager\'s region.');
+                        }
+
+                        if ($manager->isAreaSalesManager() && ! $manager->assignedStates()->whereKey($state->id)->exists()) {
+                            $fail('The mini warehouse state is not assigned to this Area Sales Manager.');
+                        }
+                    })
                     ->nullable(),
 
                 Select::make('sales_person_id')

@@ -10,11 +10,14 @@ class NavigationHelper
     {
         return match ($user->getPrimaryRole()) {
             'supervisor' => '/admin/supervisor-dashboard',
+            'regional_manager' => '/admin/sales-operations-dashboard',
+            'area_sales_manager' => '/admin/sales-operations-dashboard',
             'lead' => '/admin/lead-dashboard',
             'rep' => '/admin/rep-dashboard',
             'sales' => '/admin/sales-orders-dashboard',
             'field_agent' => '/admin/agent-dashboard',
             'community_sales_representative' => '/admin/csr-dashboard',
+            'merchandiser' => '/admin/merchandiser-dashboard',
             'open_market' => '/admin/agent-dashboard',
             'retail_market' => '/admin/agent-dashboard',
             'warehouse_manager' => '/admin/warehouse-dashboard',
@@ -41,11 +44,14 @@ class NavigationHelper
     {
         return match ($user->getPrimaryRole()) {
             'supervisor' => 'Supervisor Dashboard',
+            'regional_manager' => 'Operations Dashboard',
+            'area_sales_manager' => 'Operations Dashboard',
             'lead' => 'Lead Dashboard',
             'rep' => 'Portfolio Agent Dashboard',
             'sales' => 'Sales Dashboard',
             'field_agent' => 'Field Agent Dashboard',
             'community_sales_representative' => 'CSR Dashboard',
+            'merchandiser' => 'Merchandiser Dashboard',
             'open_market', 'retail_market' => 'Agent Dashboard',
             'warehouse_manager' => 'Warehouse Dashboard',
             'accountant' => 'Accountant Dashboard',

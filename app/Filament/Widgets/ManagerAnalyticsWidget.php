@@ -74,7 +74,7 @@ class ManagerAnalyticsWidget extends TableWidget
                 'metric' => 'Active Agents',
                 'today' => '-',
                 'this_month' => '-',
-                'all_time' => User::whereIn('role', ['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])->active()->count(),
+                'all_time' => User::whereIn('role', ['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])->active()->count(),
             ],
             [
                 'metric' => 'Warehouse Stock (units)',

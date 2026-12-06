@@ -5,6 +5,7 @@ namespace App\Filament\Widgets;
 use App\Filament\Exports\CustomerExporter;
 use App\Models\Customer;
 use App\Models\User;
+use App\Support\AccountantScope;
 use Carbon\Carbon;
 use Filament\Actions\ExportAction;
 use Filament\Forms\Components\Select;
@@ -64,11 +65,13 @@ class AccountantCustomersWidget extends TableWidget
         $repIds = User::whereIn('lead_id', $leadIds)->where('role', 'rep')->pluck('id')->toArray();
 
         return $table
-            ->query(fn (): Builder => Customer::query()
-                ->assigned()
-                ->whereDate('created_at', '>=', $from)
-                ->whereDate('created_at', '<=', $to)
-                ->with(['rep', 'lead']))
+            ->query(fn (): Builder => AccountantScope::for(auth()->user())->applyToCustomers(
+                Customer::query()
+                    ->assigned()
+                    ->whereDate('created_at', '>=', $from)
+                    ->whereDate('created_at', '<=', $to)
+                    ->with(['rep', 'lead'])
+            ))
             ->columns([
                 TextColumn::make('customer_name')
                     ->label('Customer Name')

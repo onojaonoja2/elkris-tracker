@@ -5,6 +5,7 @@ namespace App\Providers\Filament;
 use App\Filament\Helpers\NavigationHelper;
 use App\Filament\Http\Middleware\Authenticate;
 use App\Filament\Pages\AccountantDashboard;
+use App\Filament\Pages\AddAgent;
 use App\Filament\Pages\AdminCustomerSearch;
 use App\Filament\Pages\AgentDashboard;
 use App\Filament\Pages\AuditorDashboard;
@@ -16,11 +17,15 @@ use App\Filament\Pages\GeneralManagerDashboard;
 use App\Filament\Pages\HrDashboard;
 use App\Filament\Pages\LeadDashboard;
 use App\Filament\Pages\ManagerDashboard;
+use App\Filament\Pages\MerchandiserDashboard;
 use App\Filament\Pages\OrderSettings;
 use App\Filament\Pages\ProductionDashboard;
 use App\Filament\Pages\Profile;
 use App\Filament\Pages\RepDashboard;
+use App\Filament\Pages\SalesCommand;
+use App\Filament\Pages\SalesOperationsDashboard;
 use App\Filament\Pages\SalesOrdersDashboard;
+use App\Filament\Pages\SalesRegionMapping;
 use App\Filament\Pages\SupervisorDashboard;
 use App\Filament\Pages\SystemMaintenance;
 use App\Filament\Pages\WarehouseManagerDashboard;
@@ -64,14 +69,19 @@ class AdminPanelProvider extends PanelProvider
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->pages([
                 Dashboard::class,
+                AddAgent::class,
                 AdminCustomerSearch::class,
                 AgentDashboard::class,
                 CsrDashboard::class,
                 ManagerDashboard::class,
+                MerchandiserDashboard::class,
                 SupervisorDashboard::class,
                 LeadDashboard::class,
                 RepDashboard::class,
                 FieldAgentDashboard::class,
+                SalesCommand::class,
+                SalesOperationsDashboard::class,
+                SalesRegionMapping::class,
                 SalesOrdersDashboard::class,
                 WarehouseManagerDashboard::class,
                 AccountantDashboard::class,

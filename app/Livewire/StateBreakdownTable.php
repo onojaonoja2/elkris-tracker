@@ -75,7 +75,7 @@ class StateBreakdownTable extends Component
     private function peopleQuery(): Builder
     {
         return User::query()
-            ->whereIn('role', ['field_agent', 'community_sales_representative', 'open_market', 'retail_market', 'lead', 'rep'])
+            ->whereIn('role', ['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market', 'lead', 'rep'])
             ->whereIn('lga_id', $this->stateLgaIds())
             ->when(filled($this->search), fn (Builder $query) => $query->where(function (Builder $query) {
                 $search = '%'.$this->search.'%';

@@ -34,14 +34,14 @@ class CustomersTable
                     ->sortable()
                     ->searchable()
                     ->toggleable()
-                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])),
+                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])),
 
                 TextColumn::make('rep.name')
                     ->label('Rep Name')
                     ->sortable()
                     ->searchable()
                     ->toggleable()
-                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])),
+                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])),
 
                 TextColumn::make('rep.my_id')
                     ->label('Rep Internal ID')
@@ -55,14 +55,14 @@ class CustomersTable
                         });
                     })
                     ->toggleable()
-                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])),
+                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])),
 
                 TextColumn::make('agent.name')
                     ->label('Agent Name')
                     ->sortable()
                     ->searchable()
                     ->toggleable()
-                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])),
+                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])),
 
                 TextColumn::make('customer_name')
                     ->searchable()
@@ -76,10 +76,10 @@ class CustomersTable
                 TextColumn::make('age')
                     ->numeric()
                     ->toggleable()
-                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])),
+                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])),
                 TextColumn::make('gender')
                     ->toggleable()
-                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])),
+                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])),
                 TextColumn::make('city')
                     ->sortable()
                     ->searchable()
@@ -94,7 +94,7 @@ class CustomersTable
                     ->sortable()
                     ->searchable()
                     ->toggleable()
-                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])),
+                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])),
                 TextColumn::make('rep_acceptance_status')
                     ->label('Assignment Status')
                     ->badge()
@@ -112,7 +112,7 @@ class CustomersTable
                     ->sortable()
                     ->searchable()
                     ->toggleable()
-                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])),
+                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])),
 
                 TextColumn::make('priority')
                     ->badge()
@@ -123,35 +123,35 @@ class CustomersTable
                 TextColumn::make('customer_status')
                     ->searchable()
                     ->toggleable()
-                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])),
+                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])),
                 TextColumn::make('diabetic_awareness')
                     ->searchable()
                     ->toggleable()
-                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])),
+                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])),
                 TextColumn::make('call_date')
                     ->date()
                     ->sortable()
                     ->toggleable()
-                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])),
+                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])),
                 TextColumn::make('preffered_call_time')
                     ->searchable()
                     ->toggleable()
-                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])),
+                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])),
                 TextColumn::make('follow_up_date')
                     ->searchable()
                     ->toggleable()
-                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])),
+                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])),
 
                 TextColumn::make('created_at')
                     ->dateTime()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true)
-                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])),
+                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])),
                 TextColumn::make('updated_at')
                     ->dateTime()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true)
-                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])),
+                    ->visible(fn () => ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])),
             ])
             ->filters([
                 SelectFilter::make('agent_id')

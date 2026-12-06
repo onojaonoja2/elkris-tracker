@@ -13,6 +13,9 @@ use App\Filament\Widgets\LeadStatsWidget;
 use App\Filament\Widgets\RepPortfolioWidget;
 use App\Filament\Widgets\SupervisorCsrListWidget;
 use App\Models\Customer;
+use App\Models\Region;
+use App\Models\SalesRegion;
+use App\Models\State;
 use App\Models\User;
 use App\Notifications\NewSubmissionNotification;
 use Filament\Actions\Testing\TestAction;
@@ -24,6 +27,29 @@ use Tests\TestCase;
 class CsrDirectAssignmentTest extends TestCase
 {
     use RefreshDatabase;
+
+    /**
+     * @return array{state: State, asm: User}
+     */
+    private function makeStateAndAsm(): array
+    {
+        $salesRegion = SalesRegion::query()->where('code', 'SOUTH')->firstOrFail();
+        $region = Region::create(['name' => 'South West Test', 'code' => 'SWT']);
+        $state = State::create([
+            'name' => 'Lagos Test',
+            'code' => 'NG-LT',
+            'region_id' => $region->id,
+            'sales_region_id' => $salesRegion->id,
+        ]);
+
+        $asm = User::factory()->areaSalesManager()->create([
+            'state_id' => $state->id,
+            'sales_region_id' => $salesRegion->id,
+        ]);
+        $asm->assignedStates()->attach($state);
+
+        return ['state' => $state, 'asm' => $asm];
+    }
 
     public function test_csr_can_create_customer_without_routing_and_notifies_both_assignees(): void
     {
@@ -160,6 +186,7 @@ class CsrDirectAssignmentTest extends TestCase
         $admin = User::factory()->admin()->create();
         $lead = User::factory()->lead()->create();
         $rep = User::factory()->rep()->create(['lead_id' => $lead->id]);
+        ['state' => $state, 'asm' => $asm] = $this->makeStateAndAsm();
 
         $this->actingAs($admin);
 
@@ -169,6 +196,8 @@ class CsrDirectAssignmentTest extends TestCase
                 'email' => 'dual-csr@example.com',
                 'password' => 'secret-password',
                 'role' => 'community_sales_representative',
+                'state_id' => $state->id,
+                'area_sales_manager_id' => $asm->id,
                 'lead_id' => $lead->id,
                 'portfolio_agent_id' => $rep->id,
                 'assigned_cities' => ['Lagos'],

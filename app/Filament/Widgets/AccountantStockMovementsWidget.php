@@ -5,6 +5,7 @@ namespace App\Filament\Widgets;
 use App\Filament\Traits\HasBreakdownViewAction;
 use App\Models\ProductType;
 use App\Models\StockTransfer;
+use App\Support\AccountantScope;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Filament\Actions\Action;
@@ -33,7 +34,8 @@ class AccountantStockMovementsWidget extends TableWidget
 
     protected function getFilteredQuery()
     {
-        $query = StockTransfer::whereIn('status', ['dispatched', 'received'])
+        $query = AccountantScope::for(auth()->user())
+            ->applyToStockTransfers(StockTransfer::whereIn('status', ['dispatched', 'received']))
             ->orderBy('updated_at', 'desc');
 
         $filters = $this->tableFilters['date_range'] ?? [];

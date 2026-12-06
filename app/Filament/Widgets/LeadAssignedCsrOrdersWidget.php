@@ -3,6 +3,7 @@
 namespace App\Filament\Widgets;
 
 use App\Enums\OrderStatus;
+use App\Filament\Traits\HasOrderDeletionAction;
 use App\Models\Order;
 use App\Models\ProductType;
 use App\Models\User;
@@ -16,6 +17,8 @@ use Livewire\Attributes\On;
 
 class LeadAssignedCsrOrdersWidget extends TableWidget
 {
+    use HasOrderDeletionAction;
+
     protected static ?string $heading = 'Orders Assigned to CSR';
 
     protected int|string|array $columnSpan = 'full';
@@ -110,6 +113,8 @@ class LeadAssignedCsrOrdersWidget extends TableWidget
                         $this->dispatch('refresh-dashboard');
                     })
                     ->visible(fn (Order $record): bool => $record->status !== OrderStatus::Delivered),
+
+                $this->deleteOrderAction(),
             ])
             ->paginated([10, 25, 50]);
     }

@@ -2,12 +2,13 @@
 
 namespace App\Filament\Resources\Users\Schemas;
 
-use App\Filament\Resources\Customers\Schemas\CustomerForm;
+use App\Enums\SupervisorScope;
 use App\Models\Lga;
 use App\Models\State;
 use App\Rules\ElevenDigitPhoneNumber;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DateTimePicker;
+use Filament\Forms\Components\MultiSelect;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\TextInput;
@@ -51,7 +52,9 @@ class UserForm
                         ? self::getCreateRoleOptions()
                         : self::getRoleOptions())
                     ->required()
-                    ->default('community_sales_representative')
+                    ->default(fn (): string => self::requestedAgentRole() ?? 'community_sales_representative')
+                    ->disabled(fn (string $operation): bool => $operation === 'create' && self::requestedAgentRole() !== null)
+                    ->dehydrated()
                     ->selectablePlaceholder(false)
                     ->live(),
 
@@ -62,11 +65,98 @@ class UserForm
                     ->visible(fn (): bool => auth()->user()->hasAnyRole(['admin', 'general_manager']))
                     ->live(),
 
+                Select::make('supervisor_scope')
+                    ->label('Supervisor Scope')
+                    ->options(SupervisorScope::class)
+                    ->default(SupervisorScope::National->value)
+                    ->visible(fn (callable $get): bool => self::hasRoleValue($get, 'supervisor'))
+                    ->required(fn (callable $get): bool => self::hasRoleValue($get, 'supervisor'))
+                    ->live(),
+
+                Select::make('sales_region_id')
+                    ->label(fn (callable $get): string => self::hasRoleValue($get, 'accountant')
+                        ? 'Finance Zone (North/South)'
+                        : 'Sales Region')
+                    ->helperText(fn (callable $get): ?string => self::hasRoleValue($get, 'accountant')
+                        ? 'Leave blank for national visibility, or assign North/South to scope this accountant.'
+                        : null)
+                    ->relationship('salesRegion', 'name')
+                    ->searchable()
+                    ->preload()
+                    ->visible(fn (callable $get): bool => self::hasRoleValue($get, 'regional_manager')
+                        || self::hasRoleValue($get, 'accountant'))
+                    ->required(fn (callable $get): bool => self::hasRoleValue($get, 'regional_manager')),
+
+                Select::make('regional_manager_id')
+                    ->label('Regional Manager')
+                    ->relationship('regionalManager', 'name', function ($query, callable $get) {
+                        $user = auth()->user();
+
+                        if ($user?->isRegionalManager()) {
+                            return $query->whereKey($user->id);
+                        }
+
+                        return $query->where('role', 'regional_manager')
+                            ->where(function ($query) use ($get): void {
+                                $query->where('is_active', true)
+                                    ->when($get('regional_manager_id'), fn ($query, $id) => $query->orWhere('id', $id));
+                            });
+                    })
+                    ->default(fn (): ?int => auth()->user()?->isRegionalManager() ? auth()->id() : null)
+                    ->searchable()
+                    ->preload()
+                    ->disabled(fn (): bool => auth()->user()?->isRegionalManager() ?? false)
+                    ->visible(fn (callable $get): bool => self::hasRoleValue($get, 'area_sales_manager'))
+                    ->required(fn (callable $get): bool => self::hasRoleValue($get, 'area_sales_manager')
+                        && ! (auth()->user()?->isRegionalManager() ?? false)),
+
+                MultiSelect::make('assignedStates')
+                    ->label('Assigned States')
+                    ->relationship('assignedStates', 'name', function ($query, callable $get) {
+                        $user = auth()->user();
+
+                        if ($user?->isRegionalManager()) {
+                            return $query->where('sales_region_id', $user->sales_region_id);
+                        }
+
+                        return $query;
+                    })
+                    ->searchable()
+                    ->preload()
+                    ->visible(fn (callable $get): bool => self::hasRoleValue($get, 'area_sales_manager'))
+                    ->required(fn (callable $get): bool => self::hasRoleValue($get, 'area_sales_manager')),
+
+                Select::make('area_sales_manager_id')
+                    ->label('Area Sales Manager')
+                    ->relationship('areaSalesManager', 'name', function ($query, callable $get) {
+                        $user = auth()->user();
+
+                        return $query->where('role', 'area_sales_manager')
+                            ->when($user?->isRegionalManager(), fn ($query) => $query->where('regional_manager_id', $user->id))
+                            ->when($user?->isAreaSalesManager(), fn ($query) => $query->whereKey($user->id))
+                            ->when($user?->isStateSupervisor(), fn ($query) => $query->whereHas('assignedStates', fn ($query) => $query->where('state_id', $user->state_id)))
+                            ->when($get('state_id'), fn ($query, $stateId) => $query->whereHas('assignedStates', fn ($query) => $query->where('state_id', $stateId)))
+                            ->where(function ($query) use ($get): void {
+                                $query->where('is_active', true)
+                                    ->when($get('area_sales_manager_id'), fn ($query, $id) => $query->orWhere('id', $id));
+                            });
+                    })
+                    ->default(fn (): ?int => auth()->user()?->isAreaSalesManager() ? auth()->id() : null)
+                    ->searchable()
+                    ->preload()
+                    ->disabled(fn (): bool => auth()->user()?->isAreaSalesManager() ?? false)
+                    ->visible(fn (callable $get): bool => self::hasRoleValue($get, 'community_sales_representative'))
+                    ->required(fn (callable $get): bool => self::hasRoleValue($get, 'community_sales_representative')
+                        && ! (auth()->user()?->isAreaSalesManager() ?? false)),
+
                 Select::make('state_id')
                     ->label('State')
                     ->options(fn () => State::pluck('name', 'id'))
                     ->searchable()
                     ->live(debounce: 300)
+                    ->required(fn (callable $get): bool => self::hasRoleValue($get, 'community_sales_representative')
+                        || self::hasRoleValue($get, 'merchandiser')
+                        || (self::hasRoleValue($get, 'supervisor') && $get('supervisor_scope') === 'state'))
                     ->afterStateUpdated(fn (Set $set) => $set('lga_id', null)),
 
                 Select::make('lga_id')
@@ -79,9 +169,9 @@ class UserForm
 
                 TagsInput::make('assigned_cities')
                     ->label('Assigned Cities')
-                    ->suggestions(fn () => collect(CustomerForm::getCityMapping())->pluck('city')->unique()->sort()->values()->toArray())
-                    ->visible(fn (callable $get) => self::hasFieldAgentRole($get))
-                    ->required(fn (callable $get) => self::hasFieldAgentRole($get)),
+                    ->placeholder('Type a city and press Enter')
+                    ->helperText('Optional. Enter any city the agent covers; cities do not need to be selected from a list.')
+                    ->visible(fn (callable $get) => self::hasFieldAgentRole($get)),
 
                 Select::make('lead_id')
                     ->label(fn (callable $get) => self::hasRoleValue($get, 'community_sales_representative')
@@ -135,6 +225,7 @@ class UserForm
     protected static function hasFieldAgentRole(callable $get): bool
     {
         return self::hasRoleValue($get, 'community_sales_representative')
+            || self::hasRoleValue($get, 'merchandiser')
             || self::hasRoleValue($get, 'open_market')
             || self::hasRoleValue($get, 'retail_market');
     }
@@ -153,12 +244,29 @@ class UserForm
             || self::hasRoleValue($get, 'retail_market');
     }
 
+    /**
+     * The locked agent category passed from the Add Agent page.
+     */
+    public static function requestedAgentRole(): ?string
+    {
+        $role = request()->query('role');
+
+        return in_array($role, [
+            'community_sales_representative',
+            'merchandiser',
+        ], true) ? $role : null;
+    }
+
     public static function getCreateRoleOptions(): array
     {
         $options = self::getRoleOptions();
 
         if (! auth()->user()->hasAnyRole(['admin', 'general_manager'])) {
             unset($options['auditor']);
+        }
+
+        if (auth()->user()->isRegionalManager()) {
+            unset($options['community_sales_representative'], $options['merchandiser']);
         }
 
         return $options;
@@ -168,17 +276,70 @@ class UserForm
     {
         $user = auth()->user();
 
-        if ($user->hasRole('supervisor')) {
+        $salesHierarchyOptions = [
+            'regional_manager' => 'Regional Manager',
+            'area_sales_manager' => 'Area Sales Manager',
+            'community_sales_representative' => 'Community Sales Representative',
+            'merchandiser' => 'Merchandiser',
+            'open_market' => 'Open Market Agent',
+            'retail_market' => 'Retail Market Agent',
+        ];
+
+        if ($user->hasAnyRole(['admin', 'general_manager'])) {
             return [
+                'admin' => 'Administrator',
+                'manager' => 'Manager',
+                'general_manager' => 'General Manager',
+                'general_accountant' => 'General Accountant',
+                'auditor' => 'Auditor',
+                'procurement_officer' => 'Procurement Officer',
+                'supervisor' => 'Supervisor',
+                'regional_manager' => 'Regional Manager',
+                'area_sales_manager' => 'Area Sales Manager',
+                'lead' => 'Team Lead',
+                'rep' => 'Elkris Portfolio Agent',
                 'community_sales_representative' => 'Community Sales Representative',
+                'merchandiser' => 'Merchandiser',
                 'open_market' => 'Open Market Agent',
                 'retail_market' => 'Retail Market Agent',
+                'sales' => 'Sales',
+                'warehouse_manager' => 'Warehouse Manager',
+                'accountant' => 'Accountant',
+                'production_management' => 'Production Management',
+                'hr' => 'HR',
             ];
         }
 
-        if ($user->hasRole('manager')) {
+        if ($user->isRegionalManager()) {
+            return [
+                'area_sales_manager' => 'Area Sales Manager',
+                'community_sales_representative' => 'Community Sales Representative',
+                'merchandiser' => 'Merchandiser',
+            ];
+        }
+
+        if ($user->isAreaSalesManager()) {
             return [
                 'community_sales_representative' => 'Community Sales Representative',
+                'merchandiser' => 'Merchandiser',
+            ];
+        }
+
+        if ($user->hasRole('general_accountant')) {
+            return array_merge($salesHierarchyOptions, [
+                'accountant' => 'Accountant',
+                'warehouse_manager' => 'Warehouse Manager',
+            ]);
+        }
+
+        if ($user->isSalesMaster()) {
+            return $salesHierarchyOptions;
+        }
+
+        if ($user->hasRole('supervisor')) {
+            return [
+                'community_sales_representative' => 'Community Sales Representative',
+                'merchandiser' => 'Merchandiser',
                 'open_market' => 'Open Market Agent',
                 'retail_market' => 'Retail Market Agent',
             ];
@@ -191,24 +352,6 @@ class UserForm
             ];
         }
 
-        return [
-            'admin' => 'Administrator',
-            'manager' => 'Manager',
-            'general_manager' => 'General Manager',
-            'general_accountant' => 'General Accountant',
-            'auditor' => 'Auditor',
-            'procurement_officer' => 'Procurement Officer',
-            'supervisor' => 'Supervisor',
-            'lead' => 'Team Lead',
-            'rep' => 'Elkris Portfolio Agent',
-            'community_sales_representative' => 'Community Sales Representative',
-            'open_market' => 'Open Market Agent',
-            'retail_market' => 'Retail Market Agent',
-            'sales' => 'Sales',
-            'warehouse_manager' => 'Warehouse Manager',
-            'accountant' => 'Accountant',
-            'production_management' => 'Production Management',
-            'hr' => 'HR',
-        ];
+        return $salesHierarchyOptions;
     }
 }

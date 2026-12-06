@@ -20,6 +20,7 @@ class StockTransaction extends Model
         'reference_id',
         'user_id',
         'warehouse_id',
+        'distributor_id',
     ];
 
     protected function casts(): array
@@ -39,6 +40,11 @@ class StockTransaction extends Model
     public function warehouse(): BelongsTo
     {
         return $this->belongsTo(Warehouse::class);
+    }
+
+    public function distributor(): BelongsTo
+    {
+        return $this->belongsTo(Distributor::class);
     }
 
     public function reference(): MorphTo

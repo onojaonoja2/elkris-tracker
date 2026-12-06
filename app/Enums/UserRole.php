@@ -9,10 +9,13 @@ enum UserRole: string implements HasLabel
     case Admin = 'admin';
     case Manager = 'manager';
     case Supervisor = 'supervisor';
+    case RegionalManager = 'regional_manager';
+    case AreaSalesManager = 'area_sales_manager';
     case Lead = 'lead';
     case Rep = 'rep';
     case FieldAgent = 'field_agent';
     case CommunitySalesRepresentative = 'community_sales_representative';
+    case Merchandiser = 'merchandiser';
     case OpenMarket = 'open_market';
     case RetailMarket = 'retail_market';
     case Sales = 'sales';
@@ -31,10 +34,13 @@ enum UserRole: string implements HasLabel
             self::Admin => 'Admin',
             self::Manager => 'Manager',
             self::Supervisor => 'Supervisor',
+            self::RegionalManager => 'Regional Manager',
+            self::AreaSalesManager => 'Area Sales Manager',
             self::Lead => 'Team Lead',
             self::Rep => 'Elkris Portfolio Agent',
             self::FieldAgent => 'Field Agent',
             self::CommunitySalesRepresentative => 'Community Sales Rep',
+            self::Merchandiser => 'Merchandiser',
             self::OpenMarket => 'Open Market',
             self::RetailMarket => 'Retail Market',
             self::Sales => 'Sales',
@@ -55,10 +61,13 @@ enum UserRole: string implements HasLabel
             self::Admin => 'danger',
             self::Manager => 'primary',
             self::Supervisor => 'info',
+            self::RegionalManager => 'primary',
+            self::AreaSalesManager => 'success',
             self::Lead => 'warning',
             self::Rep => 'success',
             self::FieldAgent => 'info',
             self::CommunitySalesRepresentative => 'success',
+            self::Merchandiser => 'warning',
             self::OpenMarket => 'gray',
             self::RetailMarket => 'gray',
             self::Sales => 'warning',
@@ -78,9 +87,20 @@ enum UserRole: string implements HasLabel
         return in_array($this, [
             self::FieldAgent,
             self::CommunitySalesRepresentative,
+            self::Merchandiser,
             self::OpenMarket,
             self::RetailMarket,
         ]);
+    }
+
+    public function isRegionalManager(): bool
+    {
+        return $this === self::RegionalManager;
+    }
+
+    public function isAreaSalesManager(): bool
+    {
+        return $this === self::AreaSalesManager;
     }
 
     public function isManagement(): bool
@@ -95,6 +115,11 @@ enum UserRole: string implements HasLabel
     public function isCommunitySalesRep(): bool
     {
         return $this === self::CommunitySalesRepresentative;
+    }
+
+    public function isMerchandiser(): bool
+    {
+        return $this === self::Merchandiser;
     }
 
     public function isGeneralAccountant(): bool
@@ -115,6 +140,56 @@ enum UserRole: string implements HasLabel
     public function isProcurementOfficer(): bool
     {
         return $this === self::ProcurementOfficer;
+    }
+
+    /**
+     * Roles that can see the national Sales Command dashboard.
+     *
+     * @return array<int, string>
+     */
+    public static function salesCommandViewers(): array
+    {
+        return [
+            self::Admin->value,
+            self::GeneralManager->value,
+            self::Manager->value,
+            self::Accountant->value,
+            self::GeneralAccountant->value,
+            self::Auditor->value,
+            self::Supervisor->value,
+            self::RegionalManager->value,
+            self::AreaSalesManager->value,
+        ];
+    }
+
+    /**
+     * Roles that can manage the full national sales hierarchy and targets.
+     *
+     * @return array<int, string>
+     */
+    public static function salesMasters(): array
+    {
+        return [
+            self::Admin->value,
+            self::GeneralManager->value,
+            self::Manager->value,
+            self::Accountant->value,
+            self::GeneralAccountant->value,
+        ];
+    }
+
+    /**
+     * Roles that sit inside the ASM-led field hierarchy.
+     *
+     * @return array<int, string>
+     */
+    public static function salesHierarchyRoles(): array
+    {
+        return [
+            self::RegionalManager->value,
+            self::AreaSalesManager->value,
+            self::CommunitySalesRepresentative->value,
+        ];
     }
 
     /**

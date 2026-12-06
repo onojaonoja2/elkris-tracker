@@ -5,6 +5,7 @@ namespace App\Filament\Widgets;
 use App\Filament\Traits\HasBreakdownViewAction;
 use App\Models\SalesRecord;
 use App\Models\User;
+use App\Support\SalesScope;
 use Carbon\Carbon;
 use Filament\Actions\Action;
 use Filament\Tables\Columns\TextColumn;
@@ -27,7 +28,7 @@ class SupervisorCreditSalesWidget extends TableWidget
 
     public static function canView(): bool
     {
-        return auth()->user()->hasAnyRole(['supervisor', 'manager']);
+        return auth()->user()->hasAnyRole(['supervisor', 'manager', 'regional_manager', 'area_sales_manager']);
     }
 
     private function todaySql(): string
@@ -37,7 +38,7 @@ class SupervisorCreditSalesWidget extends TableWidget
 
     public function table(Table $table): Table
     {
-        $csrIds = User::where('role', 'community_sales_representative')->active()->pluck('id');
+        $csrIds = SalesScope::for(auth()->user())->csrIds();
 
         $todaySql = $this->todaySql();
 
@@ -108,7 +109,7 @@ class SupervisorCreditSalesWidget extends TableWidget
                     ->icon('heroicon-o-document-arrow-down')
                     ->color('info')
                     ->action(function () {
-                        $csrIds = User::where('role', 'community_sales_representative')->active()->pluck('id');
+                        $csrIds = SalesScope::for(auth()->user())->csrIds();
 
                         $todaySql = $this->todaySql();
 

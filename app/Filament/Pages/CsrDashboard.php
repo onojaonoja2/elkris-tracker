@@ -24,7 +24,6 @@ use App\Models\State;
 use App\Models\StockCount;
 use App\Models\StockTransfer;
 use App\Models\User;
-use App\Models\Warehouse;
 use App\Rules\ElevenDigitPhoneNumber;
 use App\Rules\ProductGrammageVisibleToAgents;
 use App\Services\CsrOrderService;
@@ -299,7 +298,7 @@ class CsrDashboard extends BaseDashboard
 
                 Select::make('warehouse_id')
                     ->label('Fulfilling Warehouse')
-                    ->options(fn (): array => WarehouseOptions::for())
+                    ->options(fn (): array => WarehouseOptions::forAgent(auth()->user()))
                     ->searchable()
                     ->visible(fn (Get $get): bool => $get('stock_source') === 'warehouse')
                     ->required(fn (Get $get): bool => $get('stock_source') === 'warehouse'),
@@ -644,7 +643,7 @@ class CsrDashboard extends BaseDashboard
 
     private function getWarehouseOptions(): array
     {
-        return Warehouse::orderBy('name')->pluck('name', 'id')->toArray();
+        return WarehouseOptions::forAgent(auth()->user());
     }
 
     private function getCsrPeerOptions(string $scope = 'lga'): array

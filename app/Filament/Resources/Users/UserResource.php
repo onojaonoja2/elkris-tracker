@@ -31,7 +31,7 @@ class UserResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return auth()->user()->hasAnyRole(['admin', 'supervisor', 'general_manager', 'general_accountant', 'auditor', 'manager']);
+        return auth()->user()->hasAnyRole(['admin', 'supervisor', 'general_manager', 'general_accountant', 'accountant', 'auditor', 'manager', 'regional_manager', 'area_sales_manager']);
     }
 
     public static function getEloquentQuery(): Builder
@@ -39,24 +39,59 @@ class UserResource extends Resource
         $query = parent::getEloquentQuery();
         $user = auth()->user();
 
-        if ($user->hasRole('supervisor')) {
-            return $query->whereIn('role', ['field_agent', 'community_sales_representative', 'open_market', 'retail_market']);
+        $salesRoles = ['regional_manager', 'area_sales_manager', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'];
+
+        if ($user->hasAnyRole(['admin', 'general_manager'])) {
+            return $query;
         }
 
-        if ($user->hasRole('manager')) {
-            return $query->whereIn('role', ['community_sales_representative', 'open_market', 'retail_market']);
+        if ($user->isRegionalManager()) {
+            return $query->where(function (Builder $query) use ($user): void {
+                $query->where(function (Builder $query) use ($user): void {
+                    $query->where('role', 'area_sales_manager')
+                        ->where('regional_manager_id', $user->id);
+                })->orWhere(function (Builder $query) use ($user): void {
+                    $query->whereIn('role', ['community_sales_representative', 'merchandiser'])
+                        ->whereHas('state', fn (Builder $query) => $query->where('sales_region_id', $user->sales_region_id));
+                });
+            });
+        }
+
+        if ($user->isAreaSalesManager()) {
+            return $query->where(function (Builder $query) use ($user): void {
+                $query->where(function (Builder $query) use ($user): void {
+                    $query->where('role', 'community_sales_representative')
+                        ->where('area_sales_manager_id', $user->id);
+                })->orWhere(function (Builder $query) use ($user): void {
+                    $query->where('role', 'merchandiser')
+                        ->whereIn('state_id', $user->assignedStates()->pluck('states.id'));
+                });
+            });
+        }
+
+        if ($user->isStateSupervisor()) {
+            return $query->whereIn('role', ['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])
+                ->where('state_id', $user->state_id);
         }
 
         if ($user->hasRole('general_accountant')) {
-            return $query->whereIn('role', ['accountant', 'warehouse_manager']);
+            return $query->whereIn('role', array_merge($salesRoles, ['accountant', 'warehouse_manager']));
+        }
+
+        if ($user->isSalesMaster()) {
+            if ($user->hasRole('accountant')) {
+                return $query->whereIn('role', $salesRoles);
+            }
+
+            return $query->whereIn('role', array_merge($salesRoles, ['field_agent']));
+        }
+
+        if ($user->hasRole('supervisor')) {
+            return $query->whereIn('role', ['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market']);
         }
 
         if ($user->hasRole('auditor')) {
             return $query->whereIn('role', ['accountant', 'warehouse_manager']);
-        }
-
-        if ($user->hasRole('general_manager')) {
-            return $query->whereIn('role', ['admin', 'supervisor', 'lead', 'rep', 'community_sales_representative', 'open_market', 'retail_market', 'sales', 'manager', 'accountant', 'general_accountant', 'auditor', 'procurement_officer', 'warehouse_manager', 'hr']);
         }
 
         if ($user->hasRole('lead')) {
@@ -68,7 +103,7 @@ class UserResource extends Resource
 
     public static function canCreate(): bool
     {
-        return auth()->user()->hasAnyRole(['admin', 'supervisor', 'general_manager', 'general_accountant', 'auditor', 'manager']);
+        return auth()->user()->hasAnyRole(['admin', 'supervisor', 'general_manager', 'general_accountant', 'accountant', 'auditor', 'manager', 'regional_manager', 'area_sales_manager']);
     }
 
     public static function canEditAny(): bool
@@ -78,6 +113,47 @@ class UserResource extends Resource
 
     public static function canEditRecord($record): bool
     {
+        $user = auth()->user();
+
+        if ($user->hasAnyRole(['admin', 'general_manager'])) {
+            return true;
+        }
+
+        if ($user->isRegionalManager()) {
+            if ($record->role === 'area_sales_manager') {
+                return (int) $record->regional_manager_id === (int) $user->id;
+            }
+
+            if (in_array($record->role, ['community_sales_representative', 'merchandiser'], true)) {
+                return $record->state?->sales_region_id !== null
+                    && (int) $record->state->sales_region_id === (int) $user->sales_region_id;
+            }
+
+            return false;
+        }
+
+        if ($user->isAreaSalesManager()) {
+            if ($record->role === 'community_sales_representative') {
+                return (int) $record->area_sales_manager_id === (int) $user->id;
+            }
+
+            if ($record->role === 'merchandiser') {
+                return $record->state_id !== null
+                    && $user->assignedStates()->whereKey($record->state_id)->exists();
+            }
+
+            return false;
+        }
+
+        if ($user->isStateSupervisor()) {
+            return in_array($record->role, ['community_sales_representative', 'merchandiser'], true)
+                && (int) $record->state_id === (int) $user->state_id;
+        }
+
+        if ($user->isSalesMaster()) {
+            return in_array($record->role, ['regional_manager', 'area_sales_manager', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'], true);
+        }
+
         return static::currentUserMayManageRole($record->role);
     }
 
@@ -102,9 +178,11 @@ class UserResource extends Resource
 
         return match ($role) {
             'admin', 'general_manager' => true,
-            'supervisor' => in_array($targetRole, ['field_agent', 'community_sales_representative', 'open_market', 'retail_market'], true),
-            'manager' => in_array($targetRole, ['community_sales_representative', 'open_market', 'retail_market'], true),
-            'general_accountant', 'auditor' => in_array($targetRole, ['accountant', 'warehouse_manager'], true),
+            'regional_manager' => in_array($targetRole, ['area_sales_manager', 'community_sales_representative', 'merchandiser'], true),
+            'area_sales_manager' => in_array($targetRole, ['community_sales_representative', 'merchandiser'], true),
+            'supervisor' => in_array($targetRole, ['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'], true),
+            'manager', 'accountant', 'general_accountant' => in_array($targetRole, ['regional_manager', 'area_sales_manager', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'], true),
+            'auditor' => in_array($targetRole, ['accountant', 'warehouse_manager'], true),
             default => false,
         };
     }

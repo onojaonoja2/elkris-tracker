@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Customers\RelationManagers;
 
 use App\Enums\OrderStatus;
+use App\Filament\Resources\Orders\OrderResource;
 use App\Models\Order;
 use App\Models\ProductType;
 use App\Models\Setting;
@@ -351,7 +352,7 @@ class OrdersRelationManager extends RelationManager
                         }
                     }),
                 DeleteAction::make()
-                    ->visible(fn (): bool => auth()->user()?->hasRole('admin') ?? false)
+                    ->visible(fn (Order $record): bool => OrderResource::canDelete($record))
                     ->modalHeading('Permanently delete this order')
                     ->modalDescription('This removes the order, its items, dispatches and history, and reverses its effects on stock, balances and lifetime purchases. This cannot be undone.')
                     ->action(function (Order $record, Action $action): void {

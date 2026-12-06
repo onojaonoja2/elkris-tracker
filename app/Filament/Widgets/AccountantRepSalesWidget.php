@@ -3,6 +3,7 @@
 namespace App\Filament\Widgets;
 
 use App\Models\User;
+use App\Support\AccountantScope;
 use Filament\Actions\Action;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -30,7 +31,10 @@ class AccountantRepSalesWidget extends TableWidget
         $role = $this->tableFilters['role']['value'] ?? 'rep';
         $relation = $role === 'lead' ? 'leadCustomers' : 'repCustomers';
 
+        $scope = AccountantScope::for(auth()->user());
+
         return User::where('role', $role)
+            ->when($scope->isScoped(), fn (Builder $query) => $query->whereIn('state_id', $scope->stateIds()))
             ->with('lead')
             ->withCount(["{$relation} as orders_count" => function ($query) {
                 $query->whereHas('orders', fn ($orders) => $orders->whereIn('status', [

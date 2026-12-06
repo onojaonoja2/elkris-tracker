@@ -29,7 +29,7 @@ class ManagerAgentManagementWidget extends TableWidget
 {
     protected static ?int $sort = 2;
 
-    protected static ?string $heading = 'Field Agents (CSR / Open Market / Retail)';
+    protected static ?string $heading = 'Field Agents (CSR / Merchandiser / Open Market / Retail)';
 
     protected int|string|array $columnSpan = 'full';
 
@@ -38,7 +38,7 @@ class ManagerAgentManagementWidget extends TableWidget
 
     public function table(Table $table): Table
     {
-        $agentRoles = ['community_sales_representative', 'open_market', 'retail_market'];
+        $agentRoles = ['community_sales_representative', 'merchandiser', 'open_market', 'retail_market'];
         $agentIds = User::whereIn('role', $agentRoles)->pluck('id');
 
         $stockCounts = AgentStock::whereIn('user_id', $agentIds)
@@ -71,6 +71,7 @@ class ManagerAgentManagementWidget extends TableWidget
                     ->label('Type')
                     ->formatStateUsing(fn (string $state): string => match ($state) {
                         'community_sales_representative' => 'CSR',
+                        'merchandiser' => 'Merchandiser',
                         'open_market' => 'Open Market',
                         'retail_market' => 'Retail Market',
                         default => $state,
@@ -78,6 +79,7 @@ class ManagerAgentManagementWidget extends TableWidget
                     ->badge()
                     ->color(fn (string $state): string => match ($state) {
                         'community_sales_representative' => 'info',
+                        'merchandiser' => 'warning',
                         'open_market' => 'warning',
                         'retail_market' => 'success',
                         default => 'gray',

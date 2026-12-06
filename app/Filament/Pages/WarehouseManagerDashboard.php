@@ -68,17 +68,17 @@ class WarehouseManagerDashboard extends BaseDashboard
 
     public static function shouldRegisterNavigation(): bool
     {
-        return auth()->check() && (auth()->user()?->canManageWarehouses() ?? false);
+        return auth()->check() && (auth()->user()?->canAccessWarehouseManagerDashboard() ?? false);
     }
 
     public static function canViewNavigation(): bool
     {
-        return auth()->check() && (auth()->user()?->canManageWarehouses() ?? false);
+        return auth()->check() && (auth()->user()?->canAccessWarehouseManagerDashboard() ?? false);
     }
 
     public function mount()
     {
-        if (! auth()->check() || ! (auth()->user()?->canManageWarehouses() ?? false)) {
+        if (! auth()->check() || ! (auth()->user()?->canAccessWarehouseManagerDashboard() ?? false)) {
             return redirect()->to(Dashboard::getUrl([], isAbsolute: false, panel: 'admin'));
         }
     }

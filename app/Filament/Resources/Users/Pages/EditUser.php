@@ -7,6 +7,7 @@ use App\Filament\Resources\Users\UserResource;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\User;
+use App\Services\SalesHierarchyService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -53,7 +54,9 @@ class EditUser extends EditRecord
             );
         }
 
-        return $data;
+        $data['assignedStates'] = $this->data['assignedStates'] ?? $data['assignedStates'] ?? [];
+
+        return SalesHierarchyService::prepare($data, auth()->user(), $this->getRecord());
     }
 
     protected function getHeaderActions(): array
@@ -129,7 +132,7 @@ class EditUser extends EditRecord
                 ->default(Order::where('user_id', $user->id)->count()),
         ];
 
-        if (in_array($user->role, ['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])) {
+        if (in_array($user->role, ['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])) {
             $schema[] = Select::make('delete_action')
                 ->label('Action')
                 ->options([
@@ -167,7 +170,7 @@ class EditUser extends EditRecord
         $user = $this->getRecord();
         $replacementId = $data['replacement_user_id'] ?? null;
 
-        if (in_array($user->role, ['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])) {
+        if (in_array($user->role, ['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])) {
             $action = $data['delete_action'] ?? 'freeze';
 
             if ($action === 'freeze') {

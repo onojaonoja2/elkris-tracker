@@ -5,7 +5,9 @@ namespace App\Filament\Widgets;
 use App\Enums\OrderStatus;
 use App\Models\Order;
 use App\Models\User;
+use App\Support\AccountantScope;
 use App\Support\DashboardDateScope;
+use App\Support\SalesScope;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Livewire\Attributes\On;
@@ -43,8 +45,12 @@ class OrderStatsWidget extends BaseWidget
             return $this->agentStats($user->id);
         }
 
-        if ($role === 'supervisor') {
+        if (in_array($role, ['supervisor', 'regional_manager', 'area_sales_manager'], true)) {
             return $this->supervisorStats();
+        }
+
+        if ($role === 'accountant' && AccountantScope::for($user)->isScoped()) {
+            return $this->managementStats(true);
         }
 
         return $this->managementStats();
@@ -102,7 +108,7 @@ class OrderStatsWidget extends BaseWidget
     {
         [$from, $to] = DashboardDateScope::fromSession();
 
-        $csrIds = User::where('role', 'community_sales_representative')->active()->pluck('id');
+        $csrIds = SalesScope::for(auth()->user())->csrIds();
         $baseQuery = Order::whereIn('assigned_to', $csrIds)
             ->where('is_migrated_order', false)
             ->whereBetween('created_at', [$from, $to]);
@@ -139,14 +145,23 @@ class OrderStatsWidget extends BaseWidget
     /**
      * @return array<int, Stat>
      */
-    private function managementStats(): array
+    private function managementStats(bool $accountantScoped = false): array
     {
         [$from, $to] = DashboardDateScope::fromSession();
 
-        $csrIds = User::where('role', 'community_sales_representative')->active()->pluck('id');
+        $scope = $accountantScoped ? AccountantScope::for(auth()->user()) : null;
+
+        $csrIds = User::where('role', 'community_sales_representative')
+            ->when($scope?->isScoped(), fn ($query) => $query->whereIn('state_id', $scope->stateIds()))
+            ->active()
+            ->pluck('id');
 
         $baseQuery = Order::where('is_migrated_order', false)
             ->whereBetween('created_at', [$from, $to]);
+
+        if ($scope) {
+            $baseQuery = $scope->applyToOrders($baseQuery);
+        }
 
         $total = (clone $baseQuery)->sum('total_price');
         $pending = (clone $baseQuery)->pendingDelivery()->sum('total_price');

@@ -7,6 +7,7 @@ use App\Enums\UserRole;
 use App\Filament\Traits\HasBreakdownViewAction;
 use App\Models\ProductType;
 use App\Models\StockTransfer;
+use App\Support\SalesScope;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
@@ -28,7 +29,7 @@ class SupervisorStockTransferApprovalWidget extends BaseWidget
 
     public static function canView(): bool
     {
-        return auth()->user()->hasAnyRole(['supervisor', 'manager']);
+        return auth()->user()->hasAnyRole(['supervisor', 'manager', 'regional_manager', 'area_sales_manager']);
     }
 
     public function table(Table $table): Table
@@ -37,6 +38,7 @@ class SupervisorStockTransferApprovalWidget extends BaseWidget
             ->query(fn () => StockTransfer::where('status', StockTransferStatus::Requested)
                 ->whereNull('supervisor_approved_by')
                 ->where('requires_approval', true)
+                ->whereIn('requested_by', SalesScope::for(auth()->user())->csrIds())
                 ->whereHas('requester', fn ($query) => $query->where('role', UserRole::CommunitySalesRepresentative->value))
                 ->with(['requester', 'fromWarehouse', 'toAgent', 'items.productType'])
                 ->orderBy('created_at', 'desc'))

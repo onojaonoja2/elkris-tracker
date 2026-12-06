@@ -7,6 +7,7 @@ use App\Filament\Exports\SalesRecordExporter;
 use App\Filament\Traits\HasBreakdownViewAction;
 use App\Models\SalesRecord;
 use App\Services\SalesRecordService;
+use App\Support\AccountantScope;
 use Carbon\Carbon;
 use Filament\Actions\Action;
 use Filament\Actions\ExportAction;
@@ -45,8 +46,15 @@ class AccountantSalesRecordsWidget extends TableWidget
             })
                 ->orWhereDoesntHave('agent', fn ($query) => $query->where('role', UserRole::CommunitySalesRepresentative->value));
         })
-            ->whereIn('status', ['pending', 'receipt_uploaded'])
-            ->orderBy('created_at', 'desc');
+            ->where(function ($query): void {
+                $query->whereIn('status', ['pending', 'receipt_uploaded'])
+                    ->orWhere('agent_type', 'merchandiser');
+            })
+            ->where('status', '!=', 'rejected');
+
+        $query = AccountantScope::for(auth()->user())->applyToSalesRecords($query);
+
+        $query->orderBy('created_at', 'desc');
 
         $filters = $this->tableFilters['date_range'] ?? [];
 
@@ -73,7 +81,19 @@ class AccountantSalesRecordsWidget extends TableWidget
                         'open_market' => 'Open Market',
                         'retail_market' => 'Retail Market',
                         'warehouse_manager' => 'Warehouse',
+                        'merchandiser' => 'Merchandiser',
                         default => $state,
+                    }),
+                TextColumn::make('flag_status')
+                    ->label('Accountant Flag')
+                    ->getStateUsing(fn (SalesRecord $record): string => $record->isFlaggedByAccountant()
+                        ? 'Flagged'
+                        : ($record->accountant_flag_resolved_at ? 'Resolved' : '-'))
+                    ->badge()
+                    ->color(fn (string $state): string => match ($state) {
+                        'Flagged' => 'danger',
+                        'Resolved' => 'success',
+                        default => 'gray',
                     }),
                 TextColumn::make('stock_source')
                     ->label('Stock Source')
@@ -82,6 +102,7 @@ class AccountantSalesRecordsWidget extends TableWidget
                     ->formatStateUsing(fn (?string $state): ?string => match ($state) {
                         'held' => 'At Hand',
                         'warehouse' => 'Warehouse',
+                        'distributor' => 'Distributor',
                         default => null,
                     })
                     ->color(fn (?string $state): string => $state === 'held' ? 'info' : 'warning'),
@@ -130,10 +151,41 @@ class AccountantSalesRecordsWidget extends TableWidget
             ])
             ->recordActions([
                 $this->breakdownViewAction(),
+                Action::make('flagMerchandiserSale')
+                    ->label('Flag Issue')
+                    ->icon('heroicon-o-flag')
+                    ->color('warning')
+                    ->visible(fn (SalesRecord $record): bool => $record->isMerchandiserSale()
+                        && ! $record->isFlaggedByAccountant())
+                    ->form([
+                        Textarea::make('reason')
+                            ->label('Issue / Clarification Needed')
+                            ->required()
+                            ->rows(3),
+                    ])
+                    ->action(function (SalesRecord $record, array $data) {
+                        try {
+                            SalesRecordService::flagMerchandiserSale($record, $data['reason'], auth()->id());
+                        } catch (ValidationException $e) {
+                            Notification::make()
+                                ->danger()
+                                ->title('Flag failed')
+                                ->body($e->getMessage())
+                                ->send();
+
+                            return;
+                        }
+
+                        Notification::make()->title('Merchandiser sale flagged for ASM clarification')->warning()->send();
+                    })
+                    ->requiresConfirmation()
+                    ->modalHeading('Flag Merchandiser Sale'),
+
                 Action::make('approveByAccountant')
                     ->label('Approve')
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
+                    ->visible(fn (SalesRecord $record): bool => ! $record->isMerchandiserSale())
                     ->form(function () {
                         return [
                             Textarea::make('accountant_notes')
@@ -165,6 +217,7 @@ class AccountantSalesRecordsWidget extends TableWidget
                     ->label('Reject')
                     ->icon('heroicon-o-x-circle')
                     ->color('danger')
+                    ->visible(fn (SalesRecord $record): bool => ! $record->isMerchandiserSale())
                     ->form([
                         Textarea::make('rejection_reason')
                             ->label('Reason for Rejection')

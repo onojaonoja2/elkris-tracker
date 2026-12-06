@@ -414,6 +414,7 @@ class Customer extends Model implements Auditable
         if ($user->hasAnyRole([
             UserRole::FieldAgent->value,
             UserRole::CommunitySalesRepresentative->value,
+            UserRole::Merchandiser->value,
             UserRole::OpenMarket->value,
             UserRole::RetailMarket->value,
         ])) {

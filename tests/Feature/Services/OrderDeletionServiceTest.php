@@ -356,6 +356,81 @@ class OrderDeletionServiceTest extends TestCase
         $this->assertDatabaseHas('orders', ['id' => $order->id]);
     }
 
+    public function test_rep_can_delete_their_own_undelivered_order(): void
+    {
+        $rep = User::factory()->rep()->create();
+        $order = Order::factory()->create([
+            'user_id' => $rep->id,
+            'status' => OrderStatus::Dispatched,
+        ]);
+
+        OrderDeletionService::delete($order, $rep->id);
+
+        $this->assertDatabaseMissing('orders', ['id' => $order->id]);
+    }
+
+    public function test_lead_can_delete_their_own_undelivered_order(): void
+    {
+        $lead = User::factory()->lead()->create();
+        $order = Order::factory()->create([
+            'user_id' => $lead->id,
+            'status' => OrderStatus::Assigned,
+        ]);
+
+        OrderDeletionService::delete($order, $lead->id);
+
+        $this->assertDatabaseMissing('orders', ['id' => $order->id]);
+    }
+
+    public function test_rep_cannot_delete_another_users_order(): void
+    {
+        $owner = User::factory()->rep()->create();
+        $otherRep = User::factory()->rep()->create();
+        $order = Order::factory()->create([
+            'user_id' => $owner->id,
+            'status' => OrderStatus::Pending,
+        ]);
+
+        try {
+            OrderDeletionService::delete($order, $otherRep->id);
+            $this->fail('Expected the deletion to be denied.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('order', $e->errors());
+        }
+
+        $this->assertDatabaseHas('orders', ['id' => $order->id]);
+    }
+
+    public function test_rep_cannot_delete_delivered_cancelled_or_migrated_orders(): void
+    {
+        $rep = User::factory()->rep()->create();
+
+        $delivered = Order::factory()->create([
+            'user_id' => $rep->id,
+            'status' => OrderStatus::Delivered,
+        ]);
+        $cancelled = Order::factory()->create([
+            'user_id' => $rep->id,
+            'status' => OrderStatus::Cancelled,
+        ]);
+        $migrated = Order::factory()->create([
+            'user_id' => $rep->id,
+            'status' => OrderStatus::Pending,
+            'is_migrated_order' => true,
+        ]);
+
+        foreach ([$delivered, $cancelled, $migrated] as $order) {
+            try {
+                OrderDeletionService::delete($order, $rep->id);
+                $this->fail('Expected the deletion to be denied.');
+            } catch (ValidationException $e) {
+                $this->assertArrayHasKey('order', $e->errors());
+            }
+
+            $this->assertDatabaseHas('orders', ['id' => $order->id]);
+        }
+    }
+
     protected function insertAudit(string $auditableType, int $auditableId): void
     {
         DB::table('audits')->insert([

@@ -5,6 +5,7 @@ namespace App\Filament\Widgets;
 use App\Models\SalesRecord;
 use App\Models\State;
 use App\Support\DashboardDateScope;
+use App\Support\SalesScope;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget;
@@ -40,12 +41,13 @@ class SupervisorSalesByGeoWidget extends TableWidget
     {
         [$from, $to] = DashboardDateScope::fromSession();
 
-        $baseQuery = SalesRecord::query()
+        $baseQuery = SalesScope::for(auth()->user())
+            ->applyToSalesRecords(SalesRecord::query())
             ->join('users', 'sales_records.agent_id', '=', 'users.id')
             ->leftJoin('lgas', 'users.lga_id', '=', 'lgas.id')
             ->leftJoin('states', 'lgas.state_id', '=', 'states.id')
             ->leftJoin('regions', 'states.region_id', '=', 'regions.id')
-            ->where('users.role', 'community_sales_representative')
+            ->whereIn('users.role', ['community_sales_representative', 'merchandiser'])
             ->where('users.is_active', true)
             ->whereBetween('sales_records.created_at', [$from, $to]);
 

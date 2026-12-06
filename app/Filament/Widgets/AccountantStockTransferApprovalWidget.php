@@ -7,6 +7,7 @@ use App\Enums\UserRole;
 use App\Filament\Traits\HasBreakdownViewAction;
 use App\Models\ProductType;
 use App\Models\StockTransfer;
+use App\Support\AccountantScope;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
@@ -34,15 +35,16 @@ class AccountantStockTransferApprovalWidget extends BaseWidget
     public function table(Table $table): Table
     {
         return $table
-            ->query(fn () => StockTransfer::where('status', StockTransferStatus::Requested)
-                ->whereNull('supervisor_approved_by')
-                ->where('requires_approval', true)
-                ->whereHas('requester', fn ($query) => $query->whereIn('role', [
-                    UserRole::OpenMarket->value,
-                    UserRole::RetailMarket->value,
-                ]))
-                ->with(['requester', 'fromWarehouse', 'toAgent', 'items.productType'])
-                ->orderBy('created_at', 'desc'))
+            ->query(fn () => AccountantScope::for(auth()->user())->applyToStockTransfers(
+                StockTransfer::where('status', StockTransferStatus::Requested)
+                    ->whereNull('supervisor_approved_by')
+                    ->where('requires_approval', true)
+                    ->whereHas('requester', fn ($query) => $query->whereIn('role', [
+                        UserRole::OpenMarket->value,
+                        UserRole::RetailMarket->value,
+                    ]))
+                    ->with(['requester', 'fromWarehouse', 'toAgent', 'items.productType'])
+            )->orderBy('created_at', 'desc'))
             ->columns([
                 TextColumn::make('id')
                     ->label('#')

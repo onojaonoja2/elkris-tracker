@@ -16,6 +16,7 @@ use App\Services\OrderDeletionService;
 use App\Services\OrderPaymentService;
 use App\Services\OrderPricingService;
 use App\Services\PriceResolver;
+use App\Support\AccountantScope;
 use App\Support\ProductLinePricing;
 use App\Support\ProductPriceForm;
 use App\Support\ProductTypeOptions;
@@ -79,7 +80,11 @@ class OrderResource extends Resource
 
     public static function canDelete(Model $record): bool
     {
-        return self::canDeleteAny();
+        $user = auth()->user();
+
+        return $record instanceof Order
+            && $user instanceof User
+            && $record->canBeDeletedBy($user);
     }
 
     public static function shouldRegisterNavigation(): bool
@@ -913,7 +918,13 @@ class OrderResource extends Resource
     {
         $user = auth()->user();
         if (auth()->user()->hasAnyRole(['admin', 'sales', 'accountant', 'general_accountant', 'auditor'])) {
-            return parent::getEloquentQuery();
+            $query = parent::getEloquentQuery();
+
+            if ($user->hasRole('accountant')) {
+                $query = AccountantScope::for($user)->applyToOrders($query);
+            }
+
+            return $query;
         }
 
         // Reps/Leads see only theirs

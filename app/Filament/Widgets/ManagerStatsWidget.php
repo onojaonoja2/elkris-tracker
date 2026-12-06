@@ -62,7 +62,7 @@ class ManagerStatsWidget extends BaseWidget
             ->where('is_migrated_order', false)
             ->sum('total_price');
 
-        $totalAgents = User::whereIn('role', ['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])->active()->count();
+        $totalAgents = User::whereIn('role', ['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])->active()->count();
         $totalTransfers = StockTransfer::whereDate('created_at', '>=', $from)
             ->whereDate('created_at', '<=', $to)
             ->count();

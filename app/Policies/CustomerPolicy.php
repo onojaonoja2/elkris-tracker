@@ -15,7 +15,7 @@ class CustomerPolicy
         return in_array($user->role, [
             'admin', 'manager', 'lead', 'rep', 'sales',
             'supervisor', 'field_agent', 'community_sales_representative',
-            'open_market', 'retail_market', 'general_manager',
+            'merchandiser', 'open_market', 'retail_market', 'general_manager',
             'accountant', 'general_accountant',
             'auditor',
         ]);
@@ -50,7 +50,7 @@ class CustomerPolicy
         }
 
         // Field agents can update their own
-        if (in_array($user->role, ['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])) {
+        if (in_array($user->role, ['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])) {
             return $customer->agent_id === $user->id;
         }
 
@@ -90,7 +90,7 @@ class CustomerPolicy
      */
     public function delete(User $user, Customer $customer): bool
     {
-        if (in_array($user->role, ['rep', 'field_agent', 'community_sales_representative', 'open_market', 'retail_market'])) {
+        if (in_array($user->role, ['rep', 'field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])) {
             return false;
         }
         if (in_array($user->role, ['admin', 'manager', 'general_manager'])) {

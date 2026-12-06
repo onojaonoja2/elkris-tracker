@@ -15,6 +15,7 @@ class DamagedStockReturn extends Model implements Auditable
     protected $fillable = [
         'user_id',
         'warehouse_id',
+        'distributor_id',
         'product_type_id',
         'grammage',
         'quantity',
@@ -56,6 +57,11 @@ class DamagedStockReturn extends Model implements Auditable
     public function warehouse(): BelongsTo
     {
         return $this->belongsTo(Warehouse::class);
+    }
+
+    public function distributor(): BelongsTo
+    {
+        return $this->belongsTo(Distributor::class);
     }
 
     public function productType(): BelongsTo

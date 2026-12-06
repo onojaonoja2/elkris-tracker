@@ -9,6 +9,7 @@ use App\Models\StockTransfer;
 use App\Models\User;
 use App\Rules\ProductGrammageVisibleToAgents;
 use App\Support\ProductTypeOptions;
+use App\Support\SalesScope;
 use App\Support\WarehouseOptions;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Repeater;
@@ -37,7 +38,7 @@ class SupervisorDispatchStockWidget extends TableWidget
 
     public static function canView(): bool
     {
-        return auth()->user()->hasAnyRole(['supervisor', 'manager']);
+        return auth()->user()->hasAnyRole(['supervisor', 'manager', 'regional_manager', 'area_sales_manager']);
     }
 
     public function table(Table $table): Table
@@ -45,6 +46,7 @@ class SupervisorDispatchStockWidget extends TableWidget
         return $table
             ->query(
                 fn () => StockTransfer::where('source_type', 'supervisor_dispatch')
+                    ->whereIn('to_agent_id', SalesScope::for(auth()->user())->csrIds())
                     ->with(['fromWarehouse', 'toAgent', 'items.productType'])
                     ->orderBy('created_at', 'desc')
             )

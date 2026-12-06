@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\AssignmentStatus;
 use App\Enums\DocumentKind;
 use App\Enums\OrderStatus;
+use App\Enums\UserRole;
 use App\Models\Concerns\HasSanitization;
 use App\Models\Concerns\TracksUploadedDocuments;
 use Illuminate\Database\Eloquent\Builder;
@@ -163,6 +164,31 @@ class Order extends Model implements Auditable
     public function getProcessor(): ?User
     {
         return $this->assignedTo ?? $this->user;
+    }
+
+    /**
+     * Admins may delete any order. An EPA or Team Lead may only delete an
+     * undelivered order they created themselves.
+     */
+    public function canBeDeletedBy(User $actor): bool
+    {
+        if ($actor->hasRole(UserRole::Admin->value)) {
+            return true;
+        }
+
+        if (! $actor->hasAnyRole([UserRole::Rep->value, UserRole::Lead->value])) {
+            return false;
+        }
+
+        if ((int) $this->user_id !== (int) $actor->id || $this->is_migrated_order) {
+            return false;
+        }
+
+        return in_array($this->status, [
+            OrderStatus::Pending,
+            OrderStatus::Assigned,
+            OrderStatus::Dispatched,
+        ], true);
     }
 
     protected array $sanitizableFields = [

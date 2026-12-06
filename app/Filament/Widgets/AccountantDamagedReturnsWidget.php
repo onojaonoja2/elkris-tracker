@@ -7,6 +7,7 @@ use App\Filament\Traits\HasBreakdownViewAction;
 use App\Models\AgentStock;
 use App\Models\DamagedStockReturn;
 use App\Models\ProductType;
+use App\Support\AccountantScope;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
@@ -35,13 +36,15 @@ class AccountantDamagedReturnsWidget extends TableWidget
     public function table(Table $table): Table
     {
         return $table
-            ->query(fn () => DamagedStockReturn::where('status', 'pending')
-                ->whereNull('accountant_approved_by')
-                ->where(function ($query) {
-                    $query->whereNotNull('supervisor_approved_by')
-                        ->orWhereDoesntHave('user', fn ($query) => $query->where('role', UserRole::CommunitySalesRepresentative->value));
-                })
-                ->orderBy('created_at', 'desc'))
+            ->query(fn () => AccountantScope::for(auth()->user())->applyToDamagedReturns(
+                DamagedStockReturn::where('status', 'pending')
+                    ->whereNull('distributor_id')
+                    ->whereNull('accountant_approved_by')
+                    ->where(function ($query) {
+                        $query->whereNotNull('supervisor_approved_by')
+                            ->orWhereDoesntHave('user', fn ($query) => $query->where('role', UserRole::CommunitySalesRepresentative->value));
+                    })
+            )->orderBy('created_at', 'desc'))
             ->columns([
                 TextColumn::make('id')
                     ->label('#')

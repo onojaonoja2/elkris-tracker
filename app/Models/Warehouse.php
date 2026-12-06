@@ -73,6 +73,37 @@ class Warehouse extends Model
         return $this->hasMany(RawMaterialStock::class);
     }
 
+    public function isMini(): bool
+    {
+        return $this->type === 'mini';
+    }
+
+    public function scopeMini(Builder $query): Builder
+    {
+        return $query->where('type', 'mini');
+    }
+
+    public static function miniForAgent(User $agent): ?self
+    {
+        if (! $agent->state_id) {
+            return null;
+        }
+
+        $regionId = $agent->state?->sales_region_id;
+
+        return static::query()
+            ->mini()
+            ->where('is_active', true)
+            ->where(function (Builder $query) use ($agent, $regionId): void {
+                $query->where('state_id', $agent->state_id)
+                    ->orWhereHas('manager', fn (Builder $query) => $query
+                        ->where('role', 'regional_manager')
+                        ->when($regionId, fn (Builder $query) => $query->where('sales_region_id', $regionId)));
+            })
+            ->orderByRaw('CASE WHEN state_id = ? THEN 0 ELSE 1 END', [$agent->state_id])
+            ->first();
+    }
+
     public function isProductionStore(): bool
     {
         return $this->has_production_module;

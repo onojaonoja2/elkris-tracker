@@ -29,17 +29,23 @@ class OrderDeletionService
     {
         $actor = User::find($actorId);
 
-        if (! $actor?->hasRole('admin')) {
+        if (! $actor || ! $order->canBeDeletedBy($actor)) {
             throw ValidationException::withMessages([
-                'order' => 'Only an admin may permanently delete an order.',
+                'order' => 'Only an admin, or the EPA/Team Lead who created this undelivered order, may delete it.',
             ]);
         }
 
-        DB::transaction(function () use ($order): void {
+        DB::transaction(function () use ($order, $actor): void {
             $order = Order::query()
                 ->with(['customer', 'products', 'assignedTo', 'user'])
                 ->lockForUpdate()
                 ->findOrFail($order->getKey());
+
+            if (! $order->canBeDeletedBy($actor)) {
+                throw ValidationException::withMessages([
+                    'order' => 'Only an admin, or the EPA/Team Lead who created this undelivered order, may delete it.',
+                ]);
+            }
 
             /** @var Collection<int, Product> $products */
             $products = $order->products;

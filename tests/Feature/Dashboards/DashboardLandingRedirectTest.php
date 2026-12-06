@@ -28,6 +28,35 @@ class DashboardLandingRedirectTest extends TestCase
             ->assertRedirect('/admin/manager-dashboard');
     }
 
+    public function test_merchandiser_root_redirects_to_merchandiser_dashboard(): void
+    {
+        $merchandiser = User::factory()->merchandiser()->create();
+
+        $this->actingAs($merchandiser)
+            ->get('/admin')
+            ->assertRedirect('/admin/merchandiser-dashboard');
+
+        $this->actingAs($merchandiser)
+            ->get('/admin/merchandiser-dashboard')
+            ->assertOk();
+    }
+
+    public function test_regional_manager_and_asm_redirect_to_sales_operations_dashboard(): void
+    {
+        foreach ([
+            User::factory()->regionalManager()->create(),
+            User::factory()->areaSalesManager()->create(),
+        ] as $user) {
+            $this->actingAs($user)
+                ->get('/admin')
+                ->assertRedirect('/admin/sales-operations-dashboard');
+
+            $this->actingAs($user)
+                ->get('/admin/sales-operations-dashboard')
+                ->assertOk();
+        }
+    }
+
     public function test_general_manager_root_redirects_to_general_manager_dashboard(): void
     {
         $generalManager = User::factory()->generalManager()->create();

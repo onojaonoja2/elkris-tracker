@@ -89,6 +89,25 @@ class RepOrderAssignmentWidgetTest extends TestCase
         $this->assertSame('Deliver at 3pm', $order->assignment_notes);
     }
 
+    public function test_rep_can_delete_their_own_pending_order_from_widget(): void
+    {
+        $rep = User::factory()->rep()->create();
+        $this->actingAs($rep);
+
+        $order = Order::factory()->create([
+            'user_id' => $rep->id,
+            'status' => OrderStatus::Pending,
+            'assigned_to' => null,
+        ]);
+
+        Livewire::test(RepOrderAssignmentWidget::class)
+            ->assertTableActionVisible('delete', $order->id)
+            ->callTableAction('delete', $order->id)
+            ->assertNotified();
+
+        $this->assertDatabaseMissing('orders', ['id' => $order->id]);
+    }
+
     public function test_widget_is_hidden_for_non_reps(): void
     {
         $lead = User::factory()->lead()->create();

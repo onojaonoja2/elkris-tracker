@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\ProductType;
 use App\Models\SalesRecord;
 use App\Models\State;
+use App\Models\Warehouse;
 use App\Rules\ElevenDigitPhoneNumber;
 use App\Rules\ProductGrammageVisibleToAgents;
 use App\Services\PriceResolver;
@@ -53,26 +54,51 @@ class SalesRecordForm
 
                 Radio::make('stock_source')
                     ->label('Stock Source')
-                    ->options([
-                        'warehouse' => 'Request stock from warehouse',
-                        'held' => 'Deduct from stock at hand',
-                    ])
-                    ->default('warehouse')
-                    ->helperText('Choose whether this sale should be fulfilled from your held stock or requested from the warehouse.')
+                    ->options(function (): array {
+                        $user = auth()->user();
+
+                        if ($user->hasRole('merchandiser')) {
+                            return array_filter([
+                                'distributor' => $user->distributor_id ? 'Distributor inventory' : null,
+                                'warehouse' => Warehouse::miniForAgent($user) ? 'Mini warehouse' : null,
+                                'held' => 'Stock at hand',
+                            ]);
+                        }
+
+                        return [
+                            'warehouse' => 'Request stock from warehouse',
+                            'held' => 'Deduct from stock at hand',
+                        ];
+                    })
+                    ->default(function (): string {
+                        $user = auth()->user();
+
+                        if ($user->hasRole('merchandiser')) {
+                            return $user->distributor_id ? 'distributor' : 'held';
+                        }
+
+                        return 'warehouse';
+                    })
+                    ->helperText('Choose whether this sale is fulfilled from held stock, a mini warehouse or the assigned distributor inventory.')
                     ->live()
-                    ->required(fn () => auth()->user()->hasAnyRole(['open_market', 'retail_market']))
-                    ->visible(fn () => auth()->user()->hasAnyRole(['open_market', 'retail_market']))
+                    ->required(fn () => auth()->user()->hasAnyRole(['open_market', 'retail_market', 'merchandiser']))
+                    ->visible(fn () => auth()->user()->hasAnyRole(['open_market', 'retail_market', 'merchandiser']))
                     ->disabled(fn (?SalesRecord $record) => $record !== null)
                     ->columnSpanFull(),
 
                 Select::make('warehouse_id')
                     ->label('Fulfilling Warehouse')
                     ->helperText('Stock will be allocated from this warehouse upon approval.')
-                    ->options(fn () => WarehouseOptions::for())
+                    ->options(fn () => auth()->user()->hasRole('merchandiser')
+                        ? collect([Warehouse::miniForAgent(auth()->user())])
+                            ->filter()
+                            ->pluck('name', 'id')
+                            ->all()
+                        : WarehouseOptions::for())
                     ->searchable()
-                    ->required(fn (Get $get): bool => auth()->user()->hasAnyRole(['open_market', 'retail_market']) && $get('stock_source') === 'warehouse')
+                    ->required(fn (Get $get): bool => (auth()->user()->hasAnyRole(['open_market', 'retail_market', 'merchandiser']) && $get('stock_source') === 'warehouse'))
                     ->visible(fn (Get $get): bool => auth()->user()->hasRole('admin')
-                        || (auth()->user()->hasAnyRole(['open_market', 'retail_market']) && $get('stock_source') === 'warehouse'))
+                        || (auth()->user()->hasAnyRole(['open_market', 'retail_market', 'merchandiser']) && $get('stock_source') === 'warehouse'))
                     ->columnSpanFull(),
 
                 Section::make('Customer Information')

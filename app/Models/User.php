@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\SupervisorScope;
 use App\Enums\UserRole;
 use EslamRedaDiv\FilamentCopilot\Concerns\HasCopilotChat;
 use Filament\Models\Contracts\FilamentUser;
@@ -24,7 +25,7 @@ class User extends Authenticatable implements Auditable, FilamentUser
     /** @use HasFactory<UserFactory> */
     use AuditableTrait, HasApiTokens, HasCopilotChat, HasFactory, Notifiable;
 
-    protected $fillable = ['name', 'email', 'phone', 'password', 'role', 'additional_roles', 'my_id', 'lead_id', 'portfolio_agent_id', 'state_id', 'lga_id', 'assigned_cities', 'is_active', 'sms_notifications', 'suspended_at', 'suspension_reason'];
+    protected $fillable = ['name', 'email', 'phone', 'password', 'role', 'additional_roles', 'my_id', 'lead_id', 'portfolio_agent_id', 'state_id', 'lga_id', 'assigned_cities', 'is_active', 'sms_notifications', 'suspended_at', 'suspension_reason', 'supervisor_scope', 'sales_region_id', 'regional_manager_id', 'area_sales_manager_id', 'distributor_id', 'merchandiser_team_lead_id'];
 
     protected $hidden = ['password', 'remember_token'];
 
@@ -82,9 +83,15 @@ class User extends Authenticatable implements Auditable, FilamentUser
         return $this->hasAnyRole([
             UserRole::FieldAgent->value,
             UserRole::CommunitySalesRepresentative->value,
+            UserRole::Merchandiser->value,
             UserRole::OpenMarket->value,
             UserRole::RetailMarket->value,
         ]);
+    }
+
+    public function isMerchandiser(): bool
+    {
+        return $this->hasRole(UserRole::Merchandiser->value);
     }
 
     public function isManagement(): bool
@@ -267,6 +274,22 @@ class User extends Authenticatable implements Auditable, FilamentUser
             return true;
         }
 
+        if ($manager->isRegionalManager() && $this->isMerchandiser()) {
+            return $this->state?->sales_region_id !== null
+                && (int) $this->state->sales_region_id === (int) $manager->sales_region_id;
+        }
+
+        if ($manager->isAreaSalesManager() && $this->isMerchandiser()) {
+            return $this->state_id !== null
+                && $manager->assignedStates()->whereKey($this->state_id)->exists();
+        }
+
+        if ($manager->hasRole(UserRole::Supervisor->value) && $this->isMerchandiser()) {
+            return $manager->isNationalSupervisor()
+                || ($manager->isStateSupervisor() && (int) $this->state_id === (int) $manager->state_id)
+                || (int) $this->merchandiser_team_lead_id === (int) $manager->id;
+        }
+
         if ($manager->hasRole(UserRole::Supervisor->value) && $this->hasAnyRole([UserRole::CommunitySalesRepresentative->value, UserRole::OpenMarket->value, UserRole::RetailMarket->value])) {
             return $this->lead_id === $manager->id || $this->portfolio_agent_id === $manager->id;
         }
@@ -323,6 +346,7 @@ class User extends Authenticatable implements Auditable, FilamentUser
             'is_active' => 'boolean',
             'sms_notifications' => 'boolean',
             'suspended_at' => 'datetime',
+            'supervisor_scope' => SupervisorScope::class,
         ];
     }
 
@@ -427,6 +451,139 @@ class User extends Authenticatable implements Auditable, FilamentUser
         return $this->belongsTo(Lga::class, 'lga_id');
     }
 
+    public function salesRegion(): BelongsTo
+    {
+        return $this->belongsTo(SalesRegion::class, 'sales_region_id');
+    }
+
+    public function regionalManager(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'regional_manager_id');
+    }
+
+    public function areaSalesManager(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'area_sales_manager_id');
+    }
+
+    public function distributor(): BelongsTo
+    {
+        return $this->belongsTo(Distributor::class, 'distributor_id');
+    }
+
+    public function merchandiserTeamLead(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'merchandiser_team_lead_id');
+    }
+
+    public function distributorMerchandisers(): HasMany
+    {
+        return $this->hasMany(self::class, 'distributor_id');
+    }
+
+    public function teamMerchandisers(): HasMany
+    {
+        return $this->hasMany(self::class, 'merchandiser_team_lead_id');
+    }
+
+    public function merchandiserAssignmentType(): ?string
+    {
+        if ($this->distributor_id !== null) {
+            return 'Distributor';
+        }
+
+        if ($this->merchandiser_team_lead_id !== null) {
+            return 'Team Lead';
+        }
+
+        return null;
+    }
+
+    public function merchandiserAssignmentName(): ?string
+    {
+        return $this->distributor?->name ?? $this->merchandiserTeamLead?->name;
+    }
+
+    public function asms(): HasMany
+    {
+        return $this->hasMany(self::class, 'regional_manager_id');
+    }
+
+    public function csrs(): HasMany
+    {
+        return $this->hasMany(self::class, 'area_sales_manager_id');
+    }
+
+    public function assignedStates(): BelongsToMany
+    {
+        return $this->belongsToMany(State::class, 'area_sales_manager_states', 'area_sales_manager_id', 'state_id')
+            ->withTimestamps();
+    }
+
+    public function isRegionalManager(): bool
+    {
+        return $this->hasRole(UserRole::RegionalManager->value);
+    }
+
+    public function isAreaSalesManager(): bool
+    {
+        return $this->hasRole(UserRole::AreaSalesManager->value);
+    }
+
+    public function isStateSupervisor(): bool
+    {
+        return $this->hasRole(UserRole::Supervisor->value)
+            && $this->supervisor_scope === SupervisorScope::State;
+    }
+
+    public function isNationalSupervisor(): bool
+    {
+        return $this->hasRole(UserRole::Supervisor->value)
+            && $this->supervisor_scope === SupervisorScope::National;
+    }
+
+    public function isSalesMaster(): bool
+    {
+        return $this->hasAnyRole(UserRole::salesMasters()) || $this->isNationalSupervisor();
+    }
+
+    public function canViewNationalSales(): bool
+    {
+        return $this->isSalesMaster() || $this->hasRole(UserRole::Auditor->value);
+    }
+
+    public function canManageSalesHierarchy(): bool
+    {
+        return $this->isSalesMaster();
+    }
+
+    public function canManageSalesTargets(): bool
+    {
+        return $this->isSalesMaster();
+    }
+
+    public function canApproveSalesTargets(): bool
+    {
+        return $this->isSalesMaster();
+    }
+
+    public function currentSalesRegionId(): ?int
+    {
+        if ($this->sales_region_id !== null) {
+            return (int) $this->sales_region_id;
+        }
+
+        return $this->state?->sales_region_id !== null
+            ? (int) $this->state->sales_region_id
+            : null;
+    }
+
+    public function canAccessSalesRegion(int $salesRegionId): bool
+    {
+        return $this->isSalesMaster()
+            || ($this->isRegionalManager() && (int) $this->sales_region_id === $salesRegionId);
+    }
+
     public function managedWarehouses(): HasMany
     {
         return $this->hasMany(Warehouse::class, 'manager_id');
@@ -449,6 +606,15 @@ class User extends Authenticatable implements Auditable, FilamentUser
     public function canManageWarehouses(): bool
     {
         return $this->hasRole('warehouse_manager') || $this->managesWarehouses();
+    }
+
+    public function canAccessWarehouseManagerDashboard(): bool
+    {
+        if ($this->isRegionalManager() || $this->isAreaSalesManager()) {
+            return false;
+        }
+
+        return $this->canManageWarehouses();
     }
 
     public function salesWarehouses(): HasMany

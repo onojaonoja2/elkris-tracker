@@ -5,6 +5,7 @@ namespace App\Filament\Widgets;
 use App\Enums\UserRole;
 use App\Filament\Traits\HasBreakdownViewAction;
 use App\Models\StockCount;
+use App\Support\SalesScope;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
@@ -30,6 +31,7 @@ class SupervisorStockCountApprovalWidget extends BaseWidget
             ->query(
                 StockCount::where('status', 'pending')
                     ->whereNull('supervisor_status')
+                    ->whereIn('user_id', SalesScope::for(auth()->user())->csrIds())
                     ->whereHas('user', fn ($query) => $query->where('role', UserRole::CommunitySalesRepresentative->value))
                     ->with('user', 'items.productType')
                     ->orderBy('created_at', 'desc')

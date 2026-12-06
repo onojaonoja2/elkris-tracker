@@ -19,6 +19,7 @@ class UserDataSwapService
         'sales',
         'field_agent',
         'community_sales_representative',
+        'merchandiser',
         'open_market',
         'retail_market',
     ];
@@ -41,7 +42,7 @@ class UserDataSwapService
         'warehouse_returns' => ['user_id'],
         'call_logs' => ['user_id'],
         'stockist_transactions' => ['user_id', 'field_agent_id'],
-        'users' => ['lead_id', 'portfolio_agent_id'],
+        'users' => ['lead_id', 'portfolio_agent_id', 'regional_manager_id', 'area_sales_manager_id', 'distributor_id', 'merchandiser_team_lead_id'],
         'warehouses' => ['manager_id', 'sales_person_id'],
     ];
 

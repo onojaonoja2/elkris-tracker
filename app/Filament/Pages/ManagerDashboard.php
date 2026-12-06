@@ -4,10 +4,12 @@ namespace App\Filament\Pages;
 
 use App\Filament\Pages\Concerns\HasDashboardBreakdownModals;
 use App\Filament\Pages\Concerns\HasDashboardDateFilter;
-use App\Filament\Resources\Users\UserResource;
+use App\Filament\Resources\Distributors\DistributorResource;
 use App\Filament\Widgets\AgentCustomerViewWidget;
 use App\Filament\Widgets\CreditSalesOutstandingStatsWidget;
 use App\Filament\Widgets\DamagedReturnsBreakdownWidget;
+use App\Filament\Widgets\DistributorDamagedReturnsWidget;
+use App\Filament\Widgets\DistributorInventoryWidget;
 use App\Filament\Widgets\FinanceOverviewWidget;
 use App\Filament\Widgets\ManagerAgentManagementWidget;
 use App\Filament\Widgets\ManagerAnalyticsWidget;
@@ -21,6 +23,7 @@ use App\Filament\Widgets\ManagerSalesRecordsByStateWidget;
 use App\Filament\Widgets\ManagerStatsWidget;
 use App\Filament\Widgets\ManagerStockLevelsOverviewWidget;
 use App\Filament\Widgets\ManagerStockMovementsWidget;
+use App\Filament\Widgets\MerchandiserSalesApprovalWidget;
 use App\Filament\Widgets\OfficeSalesStatsWidget;
 use App\Filament\Widgets\OrderStatsWidget;
 use App\Filament\Widgets\ProcurementOverviewWidget;
@@ -35,6 +38,7 @@ use App\Filament\Widgets\SupervisorCreditSalesWidget;
 use App\Filament\Widgets\SupervisorCsrListWidget;
 use App\Filament\Widgets\SupervisorDamagedReturnsWidget;
 use App\Filament\Widgets\SupervisorDispatchStockWidget;
+use App\Filament\Widgets\SupervisorMerchandiserListWidget;
 use App\Filament\Widgets\SupervisorSalesByGeoWidget;
 use App\Filament\Widgets\SupervisorSalesRecordsWidget;
 use App\Filament\Widgets\SupervisorStockCountApprovalWidget;
@@ -131,6 +135,10 @@ class ManagerDashboard extends BaseDashboard
             RawMaterialReceiptApprovalsWidget::class,
             AgentCustomerViewWidget::class,
             SupervisorCsrListWidget::class,
+            SupervisorMerchandiserListWidget::class,
+            MerchandiserSalesApprovalWidget::class,
+            DistributorInventoryWidget::class,
+            DistributorDamagedReturnsWidget::class,
             SupervisorStockTransferApprovalWidget::class,
             SupervisorStockCountApprovalWidget::class,
             SupervisorStockCountFinalApprovalWidget::class,
@@ -158,11 +166,18 @@ class ManagerDashboard extends BaseDashboard
             $this->getProspectBreakdownAction(),
             $this->getLoyalBreakdownAction(),
             $this->getStockMovementBreakdownAction(),
-            Action::make('addUser')
-                ->label('Add User')
+            Action::make('addAgent')
+                ->label('Add Agent')
                 ->icon('heroicon-o-user-plus')
                 ->button()
-                ->url(UserResource::getUrl('create')),
+                ->url(AddAgent::getUrl()),
+
+            Action::make('addDistributor')
+                ->label('Add Distributor')
+                ->icon('heroicon-o-building-storefront')
+                ->button()
+                ->visible(fn (): bool => DistributorResource::canCreate())
+                ->url(DistributorResource::getUrl('create')),
             $this->getDateFilterAction(),
             $this->getClearDateFilterAction(),
             Action::make('export_report')
@@ -185,7 +200,7 @@ class ManagerDashboard extends BaseDashboard
                         $orderRevenue = Order::whereBetween('created_at', [$from, $to])->where('is_migrated_order', false)->sum('total_price');
                         $salesRecords = SalesRecord::whereBetween('created_at', [$from, $to])->count();
                         $pendingSales = SalesRecord::whereIn('status', ['pending', 'receipt_uploaded'])->count();
-                        $activeAgents = User::whereIn('role', ['field_agent', 'community_sales_representative', 'open_market', 'retail_market'])->active()->count();
+                        $activeAgents = User::whereIn('role', ['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])->active()->count();
 
                         fputcsv($handle, ['Sales', 'Total Customers', $totalCustomers]);
                         fputcsv($handle, ['Sales', 'Total Orders', $totalOrders]);

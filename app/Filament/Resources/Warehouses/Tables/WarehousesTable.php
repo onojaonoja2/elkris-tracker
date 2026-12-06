@@ -24,9 +24,14 @@ class WarehousesTable
                     ->formatStateUsing(fn (string $state): string => match ($state) {
                         'central' => 'Central',
                         'state' => 'State',
+                        'mini' => 'Mini',
                         default => ucfirst($state),
                     })
-                    ->color(fn (string $state) => $state === 'central' ? 'warning' : 'info'),
+                    ->color(fn (string $state) => match ($state) {
+                        'central' => 'warning',
+                        'mini' => 'success',
+                        default => 'info',
+                    }),
 
                 TextColumn::make('modules')
                     ->label('Modules')

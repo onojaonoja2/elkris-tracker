@@ -28,7 +28,7 @@ class WarehouseDirectSalesWidget extends BaseWidget
         return $table
             ->query(fn () => SalesRecord::query()
                 ->where('agent_id', auth()->id())
-                ->where('agent_type', 'warehouse_manager')
+                ->whereNotNull('warehouse_id')
                 ->orderBy('created_at', 'desc'))
             ->columns([
                 TextColumn::make('id')

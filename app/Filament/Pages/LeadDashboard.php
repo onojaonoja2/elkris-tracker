@@ -9,6 +9,7 @@ use App\Filament\Widgets\LeadAgentSubmissionsWidget;
 use App\Filament\Widgets\LeadAssignedCsrOrdersWidget;
 use App\Filament\Widgets\LeadCsrAssignmentWidget;
 use App\Filament\Widgets\LeadCsrSubmissionsWidget;
+use App\Filament\Widgets\LeadMerchandiserWidget;
 use App\Filament\Widgets\LeadOrderAssignmentWidget;
 use App\Filament\Widgets\LeadOrdersStatsWidget;
 use App\Filament\Widgets\LeadOrdersWidget;
@@ -97,6 +98,7 @@ class LeadDashboard extends BaseDashboard
             LeadOrderAssignmentWidget::class,
             LeadAssignedCsrOrdersWidget::class,
             LeadCsrAssignmentWidget::class,
+            LeadMerchandiserWidget::class,
             LeadAgentSubmissionsWidget::class,
             LeadCsrSubmissionsWidget::class,
             LeadPendingAssignmentsWidget::class,
