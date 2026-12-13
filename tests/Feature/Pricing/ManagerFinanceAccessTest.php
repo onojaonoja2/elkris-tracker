@@ -59,6 +59,18 @@ class ManagerFinanceAccessTest extends TestCase
         $this->assertSame('Dashboard', AccountantDashboard::getNavigationLabel());
     }
 
+    public function test_general_accountant_dashboard_link_is_hidden_from_accountants(): void
+    {
+        $this->actingAs(User::factory()->accountant()->create());
+        $this->assertFalse(GeneralAccountantDashboard::shouldRegisterNavigation());
+
+        $this->actingAs(User::factory()->generalAccountant()->create());
+        $this->assertTrue(GeneralAccountantDashboard::shouldRegisterNavigation());
+
+        $this->actingAs(User::factory()->manager()->create());
+        $this->assertTrue(GeneralAccountantDashboard::shouldRegisterNavigation());
+    }
+
     public function test_manager_can_open_price_lists(): void
     {
         $manager = User::factory()->manager()->create();

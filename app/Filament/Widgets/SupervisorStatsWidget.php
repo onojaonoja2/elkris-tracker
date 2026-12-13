@@ -32,6 +32,15 @@ class SupervisorStatsWidget extends StatsOverviewWidget
 
         $scope = SalesScope::for(auth()->user());
         $csrIds = collect($scope->csrIds());
+        $pendingApprovalAgentIds = $csrIds;
+
+        if (auth()->user()?->hasRole('supervisor')) {
+            $pendingApprovalAgentIds = $csrIds
+                ->merge($scope->asmIds())
+                ->unique()
+                ->values();
+        }
+
         $merchandiserCount = count($scope->merchandiserIds());
 
         $csrCount = $csrIds->count();
@@ -41,7 +50,7 @@ class SupervisorStatsWidget extends StatsOverviewWidget
 
         $salesCount = (clone $salesQuery)->count();
         $salesRevenue = SalesRecord::revenue($csrIds->all(), Carbon::parse($from), Carbon::parse($to));
-        $pendingCount = SalesRecord::whereIn('agent_id', $csrIds)
+        $pendingCount = SalesRecord::whereIn('agent_id', $pendingApprovalAgentIds)
             ->whereIn('status', ['pending', 'receipt_uploaded'])
             ->whereBetween('created_at', [$from, $to])
             ->count();
@@ -71,7 +80,7 @@ class SupervisorStatsWidget extends StatsOverviewWidget
 
         $pendingStockCounts = StockCount::where('status', 'pending')
             ->whereNull('supervisor_status')
-            ->whereHas('user', fn ($query) => $query->whereIn('id', $csrIds))
+            ->whereHas('user', fn ($query) => $query->whereIn('id', $pendingApprovalAgentIds))
             ->count();
 
         $pendingDamagedReturns = DamagedStockReturn::where('status', 'pending')
@@ -79,7 +88,7 @@ class SupervisorStatsWidget extends StatsOverviewWidget
             ->whereHas('user', fn ($query) => $query->whereIn('id', $csrIds))
             ->count();
 
-        $pendingSalesApprovals = SalesRecord::whereIn('agent_id', $csrIds)
+        $pendingSalesApprovals = SalesRecord::whereIn('agent_id', $pendingApprovalAgentIds)
             ->whereIn('status', ['pending', 'receipt_uploaded'])
             ->whereNull('supervisor_verified_at')
             ->count();

@@ -49,7 +49,7 @@ class AccountantScope
             ->map(fn ($id): int => (int) $id)
             ->all();
         $this->agentIds = User::query()
-            ->whereIn('role', ['community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])
+            ->whereIn('role', ['community_sales_representative', 'area_sales_manager', 'merchandiser', 'open_market', 'retail_market'])
             ->whereIn('state_id', $this->stateIds)
             ->pluck('id')
             ->map(fn ($id): int => (int) $id)

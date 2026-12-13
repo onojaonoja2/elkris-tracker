@@ -6,7 +6,9 @@ use App\Enums\OrderStatus;
 use App\Livewire\DashboardBreakdownTable;
 use App\Models\Customer;
 use App\Models\Order;
+use App\Models\Region;
 use App\Models\SalesRecord;
+use App\Models\State;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -50,6 +52,127 @@ class DashboardBreakdownTableTest extends TestCase
         Livewire::test(DashboardBreakdownTable::class, ['type' => 'order', 'category' => 'delivered'])
             ->assertSee('#'.$delivered->id)
             ->assertDontSee('#'.$pending->id);
+    }
+
+    public function test_sales_all_order_breakdown_includes_orders_from_other_users(): void
+    {
+        $sales = User::factory()->sales()->create();
+        $otherUser = User::factory()->rep()->create();
+        $customer = Customer::factory()->create();
+
+        $this->actingAs($sales);
+
+        $ownOrder = $this->createOrder($sales, $customer, OrderStatus::Pending);
+        $otherOrder = $this->createOrder($otherUser, $customer, OrderStatus::Pending);
+
+        Livewire::test(DashboardBreakdownTable::class, ['type' => 'order'])
+            ->assertSee('#'.$ownOrder->id)
+            ->assertSee('#'.$otherOrder->id);
+    }
+
+    public function test_sales_personal_breakdown_remains_scoped_to_own_orders(): void
+    {
+        $sales = User::factory()->sales()->create();
+        $otherUser = User::factory()->rep()->create();
+        $customer = Customer::factory()->create();
+
+        $this->actingAs($sales);
+
+        $ownOrder = $this->createOrder($sales, $customer, OrderStatus::Pending);
+        $otherOrder = $this->createOrder($otherUser, $customer, OrderStatus::Pending);
+
+        Livewire::test(DashboardBreakdownTable::class, ['type' => 'order', 'category' => 'my'])
+            ->assertSee('#'.$ownOrder->id)
+            ->assertDontSee('#'.$otherOrder->id);
+    }
+
+    public function test_sales_processed_breakdown_only_includes_delivered_orders_they_processed(): void
+    {
+        $sales = User::factory()->sales()->create();
+        $otherSales = User::factory()->sales()->create();
+        $customer = Customer::factory()->create();
+
+        $this->actingAs($sales);
+
+        $processed = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'user_id' => $otherSales->id,
+            'assigned_to' => $sales->id,
+            'status' => OrderStatus::Delivered,
+            'total_price' => 1000,
+            'is_migrated_order' => false,
+        ]);
+        $initiatedOnly = $this->createOrder($sales, $customer, OrderStatus::Delivered);
+        $pendingProcessed = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'user_id' => $otherSales->id,
+            'assigned_to' => $sales->id,
+            'status' => OrderStatus::Pending,
+            'total_price' => 1000,
+            'is_migrated_order' => false,
+        ]);
+        $otherProcessed = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'user_id' => $otherSales->id,
+            'assigned_to' => $otherSales->id,
+            'status' => OrderStatus::Delivered,
+            'total_price' => 1000,
+            'is_migrated_order' => false,
+        ]);
+
+        Livewire::test(DashboardBreakdownTable::class, ['type' => 'order', 'category' => 'processed'])
+            ->assertSee('#'.$processed->id)
+            ->assertDontSee('#'.$initiatedOnly->id)
+            ->assertDontSee('#'.$pendingProcessed->id)
+            ->assertDontSee('#'.$otherProcessed->id);
+    }
+
+    public function test_order_breakdown_filters_by_customer_state(): void
+    {
+        $sales = User::factory()->sales()->create();
+        $customer = Customer::factory()->create();
+        $otherCustomer = Customer::factory()->create();
+
+        $this->actingAs($sales);
+
+        $lagos = State::create([
+            'name' => 'Filter Lagos',
+            'code' => 'NG-FL',
+            'region_id' => Region::create(['name' => 'Filter Region', 'code' => 'FR'])->id,
+        ]);
+        $kogi = State::create([
+            'name' => 'Filter Kogi',
+            'code' => 'NG-FK',
+            'region_id' => $lagos->region_id,
+        ]);
+
+        $customer->update(['state_id' => $lagos->id]);
+        $otherCustomer->update(['state_id' => $kogi->id]);
+
+        $lagosOrder = $this->createOrder($sales, $customer, OrderStatus::Pending);
+        $kogiOrder = $this->createOrder($sales, $otherCustomer, OrderStatus::Pending);
+
+        Livewire::test(DashboardBreakdownTable::class, ['type' => 'order'])
+            ->set('stateFilter', $lagos->id)
+            ->assertSee('#'.$lagosOrder->id)
+            ->assertDontSee('#'.$kogiOrder->id);
+    }
+
+    public function test_order_breakdown_filters_by_initiating_agent(): void
+    {
+        $sales = User::factory()->sales()->create();
+        $otherUser = User::factory()->rep()->create();
+        $customer = Customer::factory()->create();
+
+        $this->actingAs($sales);
+
+        $ownOrder = $this->createOrder($sales, $customer, OrderStatus::Pending);
+        $otherOrder = $this->createOrder($otherUser, $customer, OrderStatus::Pending);
+
+        Livewire::test(DashboardBreakdownTable::class, ['type' => 'order'])
+            ->set('agentFilter', $sales->id)
+            ->assertSee('#'.$ownOrder->id)
+            ->assertDontSee('#'.$otherOrder->id);
     }
 
     public function test_credit_breakdown_includes_all_outstanding_statuses(): void

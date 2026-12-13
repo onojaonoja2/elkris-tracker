@@ -42,12 +42,16 @@ class GeneralAccountantDashboard extends BaseDashboard
 
     public static function shouldRegisterNavigation(): bool
     {
-        return auth()->check() && auth()->user()->isFinanceViewer() && ! auth()->user()->hasRole('auditor');
+        return auth()->check()
+            && auth()->user()->isFinanceViewer()
+            && ! auth()->user()->hasAnyRole(['auditor', 'accountant']);
     }
 
     public static function canViewNavigation(): bool
     {
-        return auth()->check() && auth()->user()->isFinanceViewer() && ! auth()->user()->hasRole('auditor');
+        return auth()->check()
+            && auth()->user()->isFinanceViewer()
+            && ! auth()->user()->hasAnyRole(['auditor', 'accountant']);
     }
 
     public static function canAccess(): bool

@@ -36,6 +36,6 @@ class DepreciationsRelationManager extends RelationManager
 
     public static function canViewForRecord($ownerRecord, string $pageClass): bool
     {
-        return auth()->user()?->isFinanceViewer() ?? false;
+        return auth()->user()?->canAccessFinance() ?? false;
     }
 }

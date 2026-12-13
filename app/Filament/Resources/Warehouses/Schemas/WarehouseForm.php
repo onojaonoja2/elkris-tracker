@@ -119,6 +119,38 @@ class WarehouseForm
                     })
                     ->nullable(),
 
+                Select::make('regional_manager_id')
+                    ->label('Regional Manager in Charge')
+                    ->options(fn () => User::where('role', 'regional_manager')
+                        ->where('is_active', true)
+                        ->orderBy('name')
+                        ->pluck('name', 'id'))
+                    ->searchable()
+                    ->nullable()
+                    ->helperText('The Regional Manager whose sales region covers this warehouse. They gain warehouse sales, dispatch and stock oversight.')
+                    ->rule(fn (Get $get): Closure => function (string $attribute, mixed $value, Closure $fail) use ($get): void {
+                        if (blank($value)) {
+                            return;
+                        }
+
+                        $manager = User::find($value);
+                        $state = State::find($get('state_id'));
+
+                        if (! $manager?->isRegionalManager()) {
+                            $fail('Select a valid Regional Manager.');
+
+                            return;
+                        }
+
+                        if (! $state) {
+                            return;
+                        }
+
+                        if ((int) $state->sales_region_id !== (int) $manager->sales_region_id) {
+                            $fail('The warehouse state does not belong to the Regional Manager\'s sales region.');
+                        }
+                    }),
+
                 Select::make('sales_person_id')
                     ->label('Sales Person')
                     ->options(fn () => User::where('role', 'sales')->pluck('name', 'id'))

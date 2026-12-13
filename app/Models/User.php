@@ -7,6 +7,7 @@ use App\Enums\UserRole;
 use EslamRedaDiv\FilamentCopilot\Concerns\HasCopilotChat;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -158,6 +159,39 @@ class User extends Authenticatable implements Auditable, FilamentUser
     public function isFinanceViewer(): bool
     {
         return $this->hasAnyRole(UserRole::financeViewers());
+    }
+
+    /**
+     * Finance module access for existing finance viewers and supervisors.
+     *
+     * Supervisors deliberately remain outside financeViewers() so payroll,
+     * finance-document and other approval groups keep their existing members.
+     */
+    public function canAccessFinance(): bool
+    {
+        return $this->isFinanceViewer()
+            || $this->hasRole(UserRole::Supervisor->value);
+    }
+
+    /**
+     * Create/edit access for finance master data (accounts and periods).
+     *
+     * This adds supervisors without granting them period close/reopen rights.
+     */
+    public function canManageFinanceMasterData(): bool
+    {
+        return $this->canManageFinanceSetup()
+            || $this->hasRole(UserRole::Supervisor->value);
+    }
+
+    public function canApproveFinanceDocuments(): bool
+    {
+        return $this->hasAnyRole(UserRole::financeDocumentApprovers());
+    }
+
+    public function requiresFinanceDocumentApproval(): bool
+    {
+        return $this->isFinanceViewer() && ! $this->canApproveFinanceDocuments();
     }
 
     public function isHr(): bool
@@ -549,7 +583,9 @@ class User extends Authenticatable implements Auditable, FilamentUser
 
     public function canViewNationalSales(): bool
     {
-        return $this->isSalesMaster() || $this->hasRole(UserRole::Auditor->value);
+        return $this->isSalesMaster()
+            || $this->hasRole(UserRole::Auditor->value)
+            || $this->isHr();
     }
 
     public function canManageSalesHierarchy(): bool
@@ -560,6 +596,20 @@ class User extends Authenticatable implements Auditable, FilamentUser
     public function canManageSalesTargets(): bool
     {
         return $this->isSalesMaster();
+    }
+
+    public function canSetSalesTargets(): bool
+    {
+        return $this->canManageSalesTargets()
+            || $this->isRegionalManager()
+            || $this->isAreaSalesManager()
+            || $this->isHr()
+            || $this->hasRole(UserRole::Supervisor->value);
+    }
+
+    public function canSetPeopleSalesTargets(): bool
+    {
+        return $this->canManageSalesTargets() || $this->isHr();
     }
 
     public function canApproveSalesTargets(): bool
@@ -590,18 +640,38 @@ class User extends Authenticatable implements Auditable, FilamentUser
     }
 
     /**
+     * Warehouses where the user is either the operational manager or the
+     * regional manager in charge.
+     */
+    public function warehousesInCharge(): Builder
+    {
+        return Warehouse::query()->inChargeOf($this);
+    }
+
+    /**
+     * @return Collection<int, int>
+     */
+    public function warehouseIdsInCharge(): Collection
+    {
+        return $this->warehousesInCharge()
+            ->pluck('id')
+            ->map(fn ($id): int => (int) $id);
+    }
+
+    /**
      * Whether the user manages at least one warehouse, regardless of role.
      * Used to grant warehouse-dashboard access to e.g. production managers
      * assigned as warehouse managers.
      */
     public function managesWarehouses(): bool
     {
-        return $this->managedWarehouses()->exists();
+        return $this->warehousesInCharge()->exists();
     }
 
     /**
      * Whether the user may access warehouse operations: warehouse managers
-     * by role, or any user assigned as a warehouse manager.
+     * by role, or any user assigned as a warehouse manager or regional
+     * manager in charge.
      */
     public function canManageWarehouses(): bool
     {
@@ -610,8 +680,12 @@ class User extends Authenticatable implements Auditable, FilamentUser
 
     public function canAccessWarehouseManagerDashboard(): bool
     {
-        if ($this->isRegionalManager() || $this->isAreaSalesManager()) {
+        if ($this->isAreaSalesManager()) {
             return false;
+        }
+
+        if ($this->isRegionalManager()) {
+            return $this->warehouseIdsInCharge()->isNotEmpty();
         }
 
         return $this->canManageWarehouses();

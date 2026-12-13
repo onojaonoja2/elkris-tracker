@@ -91,6 +91,80 @@ class PaymentVoucherService
         });
     }
 
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public static function update(PaymentVoucher $voucher, array $data, User $actor): PaymentVoucher
+    {
+        if (! $voucher->isDraft()) {
+            throw ValidationException::withMessages([
+                'status' => 'Only draft vouchers can be edited.',
+            ]);
+        }
+
+        $type = $data['type'] ?? $voucher->type->value;
+        $type = $type instanceof VoucherType ? $type : VoucherType::tryFrom((string) $type);
+
+        if (! $type) {
+            throw ValidationException::withMessages([
+                'type' => 'Select a valid voucher type.',
+            ]);
+        }
+
+        $amount = round((float) ($data['amount'] ?? 0), 2);
+
+        if ($amount <= 0) {
+            throw ValidationException::withMessages([
+                'amount' => 'The voucher amount must be greater than zero.',
+            ]);
+        }
+
+        $date = Carbon::parse($data['voucher_date'] ?? $voucher->voucher_date);
+        $whtRate = $type === VoucherType::Payment
+            ? max(0, min(100, (float) ($data['wht_rate'] ?? 0)))
+            : 0.0;
+        $whtBase = $type === VoucherType::Payment
+            ? max(0, round((float) ($data['wht_base'] ?? $amount), 2))
+            : 0.0;
+        $whtAmount = round(min($amount, $whtBase) * $whtRate / 100, 2);
+
+        if ($whtAmount > $amount) {
+            throw ValidationException::withMessages([
+                'wht_rate' => 'Withholding tax cannot exceed the voucher amount.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($voucher, $data, $type, $amount, $date, $whtRate, $whtBase, $whtAmount): PaymentVoucher {
+            $bankAccountId = $data['bank_account_id'] ?? $voucher->bank_account_id;
+
+            if (! $bankAccountId) {
+                throw ValidationException::withMessages([
+                    'bank_account_id' => 'Select a bank or cash account.',
+                ]);
+            }
+
+            $voucher->update([
+                'type' => $type,
+                'voucher_date' => $date->toDateString(),
+                'party_type' => $data['party_type'] ?? $voucher->party_type,
+                'party_id' => $data['party_id'] ?? $voucher->party_id,
+                'party_name' => $data['party_name'] ?? $voucher->party_name,
+                'amount' => $amount,
+                'wht_rate' => $whtRate,
+                'wht_base' => $whtBase > 0 ? $whtBase : null,
+                'wht_amount' => $whtAmount,
+                'payment_method' => $data['payment_method'] ?? $voucher->payment_method,
+                'reference' => $data['reference'] ?? null,
+                'bank_account_id' => $bankAccountId,
+                'notes' => $data['notes'] ?? null,
+            ]);
+
+            self::syncAllocations($voucher, $data['allocations'] ?? []);
+
+            return $voucher->fresh(['allocations.invoice']);
+        });
+    }
+
     public static function post(PaymentVoucher $voucher, User $actor): PaymentVoucher
     {
         $voucher->refresh()->load('allocations.invoice');

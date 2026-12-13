@@ -107,7 +107,7 @@ class SalesOrdersDashboard extends BaseDashboard
         return [
             $this->getDateFilterAction(),
             $this->getClearDateFilterAction(),
-            $this->getOrderBreakdownAction(),
+            $this->getAllOrderBreakdownAction(),
             $this->getOfficeSalesBreakdownAction(),
             $this->buildRequestStockAction(),
             $this->buildRecordOfficeSaleAction(),

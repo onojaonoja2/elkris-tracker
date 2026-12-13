@@ -6,6 +6,7 @@ use App\Enums\ReportFormat;
 use App\Enums\ReportFrequency;
 use App\Enums\ReportType;
 use App\Filament\Navigation\HasRoleBasedNavigationGroup;
+use App\Filament\Navigation\HidesFinanceNavigationFromSupervisors;
 use App\Filament\Resources\ReportSubscriptions\Pages\CreateReportSubscription;
 use App\Filament\Resources\ReportSubscriptions\Pages\EditReportSubscription;
 use App\Filament\Resources\ReportSubscriptions\Pages\ListReportSubscriptions;
@@ -30,6 +31,7 @@ use Illuminate\Validation\ValidationException;
 class ReportSubscriptionResource extends Resource
 {
     use HasRoleBasedNavigationGroup;
+    use HidesFinanceNavigationFromSupervisors;
 
     protected static ?string $model = ReportSubscription::class;
 
@@ -119,7 +121,7 @@ class ReportSubscriptionResource extends Resource
     {
         return auth()->user()?->hasAnyRole([
             'admin', 'general_manager', 'manager', 'accountant', 'general_accountant',
-            'auditor',
+            'auditor', 'supervisor',
         ]) ?? false;
     }
 

@@ -74,13 +74,13 @@ class WarehouseDamagedStock extends BasePage
                     Select::make('warehouse_id')
                         ->label('Warehouse')
                         ->options(fn (): array => auth()->user()
-                            ->managedWarehouses()
+                            ->warehousesInCharge()
                             ->where('is_active', true)
                             ->orderBy('name')
                             ->pluck('name', 'id')
                             ->all())
                         ->default(fn (): ?int => auth()->user()
-                            ->managedWarehouses()
+                            ->warehousesInCharge()
                             ->where('is_active', true)
                             ->orderBy('id')
                             ->value('id'))
@@ -150,7 +150,7 @@ class WarehouseDamagedStock extends BasePage
     {
         [$from, $to] = DashboardDateScope::fromSession();
 
-        $warehouseIds = auth()->user()->managedWarehouses()->pluck('id');
+        $warehouseIds = auth()->user()->warehouseIdsInCharge();
 
         $records = DamagedInventory::where(function ($query) use ($warehouseIds) {
             $query->whereIn('warehouse_id', $warehouseIds)

@@ -41,17 +41,35 @@ class SupervisorCsrListWidget extends TableWidget
 
     protected int|string|array $columnSpan = 'full';
 
+    protected string $view = 'filament.widgets.supervisor-csr-list-widget';
+
+    public string $statusTab = 'active';
+
     #[On('refresh-dashboard')]
     public function refreshWidget(): void {}
+
+    public function setStatusTab(string $tab): void
+    {
+        if (! in_array($tab, ['active', 'suspended'], true)) {
+            return;
+        }
+
+        $this->statusTab = $tab;
+        $this->resetTable();
+    }
 
     public function table(Table $table): Table
     {
         $stats = $this->csrStats();
+        $isActive = $this->statusTab !== 'suspended';
 
         return $table
             ->query(
                 fn () => SalesScope::for(auth()->user())
-                    ->applyToUsers(User::where('role', 'community_sales_representative'))
+                    ->applyToUsers(
+                        User::where('role', 'community_sales_representative')
+                            ->where('is_active', $isActive)
+                    )
                     ->with(['state', 'lga', 'lead', 'portfolioAgent'])
                     ->orderBy('name')
             )

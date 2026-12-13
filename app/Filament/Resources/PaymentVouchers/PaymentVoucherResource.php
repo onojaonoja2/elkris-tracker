@@ -5,7 +5,9 @@ namespace App\Filament\Resources\PaymentVouchers;
 use App\Enums\VoucherStatus;
 use App\Enums\VoucherType;
 use App\Filament\Navigation\HasRoleBasedNavigationGroup;
+use App\Filament\Navigation\HidesFinanceNavigationFromSupervisors;
 use App\Filament\Resources\PaymentVouchers\Pages\CreatePaymentVoucher;
+use App\Filament\Resources\PaymentVouchers\Pages\EditPaymentVoucher;
 use App\Filament\Resources\PaymentVouchers\Pages\ListPaymentVouchers;
 use App\Filament\Resources\PaymentVouchers\Pages\ViewPaymentVoucher;
 use App\Models\Account;
@@ -13,9 +15,10 @@ use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\PaymentVoucher;
 use App\Services\FinanceDocumentExporter;
-use App\Services\PaymentVoucherService;
+use App\Services\FinanceDocumentService;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Repeater;
@@ -31,13 +34,16 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\ValidationException;
 
 class PaymentVoucherResource extends Resource
 {
     use HasRoleBasedNavigationGroup;
+    use HidesFinanceNavigationFromSupervisors;
 
     protected static ?string $model = PaymentVoucher::class;
 
@@ -157,7 +163,13 @@ class PaymentVoucherResource extends Resource
                 ->schema([
                     TextEntry::make('number'),
                     TextEntry::make('type')->badge(),
-                    TextEntry::make('status')->badge(),
+                    TextEntry::make('status')
+                        ->badge()
+                        ->state(fn (PaymentVoucher $record): string => $record->approvalStatusLabel())
+                        ->color(fn (PaymentVoucher $record): string => $record->approvalStatusColor()),
+                    TextEntry::make('poster.name')
+                        ->label('Approved / Posted By')
+                        ->placeholder('-'),
                     TextEntry::make('voucher_date')->date('d/m/Y'),
                     TextEntry::make('party_name')->label('Party')->placeholder('—'),
                     TextEntry::make('amount')->label('Gross Amount')->money('NGN'),
@@ -190,39 +202,52 @@ class PaymentVoucherResource extends Resource
                 TextColumn::make('amount')->label('Gross Amount')->money('NGN')->sortable(),
                 TextColumn::make('wht_amount')->label('WHT')->money('NGN')->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('bankAccount.name')->label('Bank Account')->placeholder('-')->toggleable(),
-                TextColumn::make('status')->badge()->sortable(),
+                TextColumn::make('status')
+                    ->badge()
+                    ->state(fn (PaymentVoucher $record): string => $record->approvalStatusLabel())
+                    ->color(fn (PaymentVoucher $record): string => $record->approvalStatusColor())
+                    ->sortable(),
+                TextColumn::make('poster.name')
+                    ->label('Approved / Posted By')
+                    ->placeholder('-')
+                    ->toggleable(),
             ])
             ->defaultSort('voucher_date', 'desc')
+            ->filters([
+                Filter::make('pending_approval')
+                    ->label('Pending Approval')
+                    ->query(fn (Builder $query): Builder => $query->pendingApproval()),
+            ])
             ->recordActions([
                 ViewAction::make(),
+                EditAction::make()
+                    ->visible(fn (PaymentVoucher $record): bool => $record->isDraft()),
                 Action::make('pdf')
                     ->label('PDF')
                     ->icon('heroicon-o-document-arrow-down')
                     ->color('gray')
                     ->action(fn (PaymentVoucher $record) => FinanceDocumentExporter::voucher($record)),
-                Action::make('post')
-                    ->label('Post')
+                Action::make('approve')
+                    ->label('Approve & Post')
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
                     ->visible(fn (PaymentVoucher $record): bool => $record->status === VoucherStatus::Draft
-                        && ((auth()->user()?->isSeniorFinanceApprover() ?? false)
-                            || (float) config('finance.payment_voucher_approval_threshold', 0) <= 0
-                            || (float) $record->amount <= (float) config('finance.payment_voucher_approval_threshold', 0)))
+                        && (auth()->user()?->canApproveFinanceDocuments() ?? false))
                     ->requiresConfirmation()
                     ->action(function (PaymentVoucher $record): void {
                         try {
-                            PaymentVoucherService::post($record, auth()->user());
+                            FinanceDocumentService::approve($record, auth()->user());
                         } catch (ValidationException $exception) {
                             Notification::make()
                                 ->danger()
-                                ->title('Voucher could not be posted')
+                                ->title('Voucher could not be approved')
                                 ->body(collect($exception->errors())->flatten()->implode(' '))
                                 ->send();
 
                             return;
                         }
 
-                        Notification::make()->success()->title('Voucher posted')->send();
+                        Notification::make()->success()->title('Voucher approved and posted')->send();
                     }),
             ]);
     }
@@ -234,17 +259,17 @@ class PaymentVoucherResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return auth()->user()?->isFinanceViewer() ?? false;
+        return auth()->user()?->canAccessFinance() ?? false;
     }
 
     public static function canCreate(): bool
     {
-        return auth()->user()?->isFinanceViewer() ?? false;
+        return auth()->user()?->canAccessFinance() ?? false;
     }
 
     public static function canEdit(Model $record): bool
     {
-        return $record->status === VoucherStatus::Draft && (auth()->user()?->isFinanceViewer() ?? false);
+        return $record->status === VoucherStatus::Draft && (auth()->user()?->canAccessFinance() ?? false);
     }
 
     public static function canDelete(Model $record): bool
@@ -257,6 +282,7 @@ class PaymentVoucherResource extends Resource
         return [
             'index' => ListPaymentVouchers::route('/'),
             'create' => CreatePaymentVoucher::route('/create'),
+            'edit' => EditPaymentVoucher::route('/{record}/edit'),
             'view' => ViewPaymentVoucher::route('/{record}'),
         ];
     }

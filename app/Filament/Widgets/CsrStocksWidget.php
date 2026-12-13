@@ -19,6 +19,15 @@ class CsrStocksWidget extends TableWidget
     #[On('refresh-dashboard')]
     public function refreshWidget(): void {}
 
+    public static function canView(): bool
+    {
+        return auth()->user()?->hasAnyRole([
+            'community_sales_representative',
+            'merchandiser',
+            'area_sales_manager',
+        ]) ?? false;
+    }
+
     public function table(Table $table): Table
     {
         return $table

@@ -27,7 +27,7 @@ class StockTransferResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedTruck;
 
-    protected static array $navigationRoles = ['admin', 'manager', 'warehouse_manager', 'supervisor'];
+    protected static array $navigationRoles = ['admin', 'manager', 'warehouse_manager', 'supervisor', 'regional_manager'];
 
     public static function getNavigationBadge(): ?string
     {
@@ -38,8 +38,8 @@ class StockTransferResource extends Resource
             $count->where('status', 'requested');
         }
 
-        if ($user->hasRole('warehouse_manager')) {
-            $warehouseIds = $user->managedWarehouses()->pluck('id');
+        if ($user->hasRole('warehouse_manager') || $user->isRegionalManager()) {
+            $warehouseIds = $user->warehouseIdsInCharge();
             $count->whereIn('from_warehouse_id', $warehouseIds);
         }
 
@@ -109,8 +109,8 @@ class StockTransferResource extends Resource
     public static function canViewAny(): bool
     {
         return auth()->user()->hasAnyRole([
-            'admin', 'warehouse_manager', 'manager', 'supervisor',
-            'accountant', 'sales', 'community_sales_representative', 'merchandiser', 'open_market',
+            'admin', 'warehouse_manager', 'manager', 'supervisor', 'regional_manager',
+            'accountant', 'sales', 'community_sales_representative', 'area_sales_manager', 'merchandiser', 'open_market',
             'auditor',
             'retail_market',
         ]);
@@ -136,11 +136,21 @@ class StockTransferResource extends Resource
         $query = parent::getEloquentQuery();
         $user = auth()->user();
 
-        if ($user->hasRole('warehouse_manager')) {
-            $warehouseIds = $user->managedWarehouses()->pluck('id');
+        if ($user->hasRole('warehouse_manager') || $user->isRegionalManager()) {
+            $warehouseIds = $user->warehouseIdsInCharge();
             $query->where(function (Builder $q) use ($warehouseIds) {
                 $q->whereIn('from_warehouse_id', $warehouseIds)
                     ->orWhereIn('to_warehouse_id', $warehouseIds);
+            });
+        }
+
+        if ($user->isAreaSalesManager()) {
+            $warehouseIds = $user->warehouseIdsInCharge();
+            $query->where(function (Builder $q) use ($warehouseIds, $user) {
+                $q->whereIn('from_warehouse_id', $warehouseIds)
+                    ->orWhereIn('to_warehouse_id', $warehouseIds)
+                    ->orWhere('to_agent_id', $user->id)
+                    ->orWhere('requested_by', $user->id);
             });
         }
 

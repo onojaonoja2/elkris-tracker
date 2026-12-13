@@ -64,7 +64,12 @@ class WarehouseManagerDashboard extends BaseDashboard
 
     protected static ?string $navigationLabel = 'Dashboard';
 
-    protected static ?int $navigationSort = -1;
+    protected static ?int $navigationSort = 0;
+
+    public static function getNavigationLabel(): string
+    {
+        return auth()->user()?->isRegionalManager() ? 'Warehouse Operations' : 'Dashboard';
+    }
 
     public static function shouldRegisterNavigation(): bool
     {
@@ -297,6 +302,7 @@ class WarehouseManagerDashboard extends BaseDashboard
                     ->label('Dispatch To')
                     ->options([
                         'agent' => 'Agent',
+                        'area_sales_manager' => 'Area Sales Manager',
                         'warehouse' => 'Another Warehouse',
                         'community_sales_representative' => 'Community Sales Representative',
                     ])
@@ -309,19 +315,26 @@ class WarehouseManagerDashboard extends BaseDashboard
                     ->visible(fn (callable $get) => $get('to_type') === 'warehouse')
                     ->required(fn (callable $get) => $get('to_type') === 'warehouse'),
                 Select::make('to_agent_id')
-                    ->label(fn (callable $get): string => $get('to_type') === 'community_sales_representative' ? 'Select CSR' : 'Select Agent')
+                    ->label(fn (callable $get): string => match ($get('to_type')) {
+                        'community_sales_representative' => 'Select CSR',
+                        'area_sales_manager' => 'Select Area Sales Manager',
+                        default => 'Select Agent',
+                    })
                     ->options(function (callable $get) {
-                        $roles = $get('to_type') === 'community_sales_representative'
-                            ? ['community_sales_representative']
-                            : ['open_market', 'retail_market', 'sales'];
+                        $roles = match ($get('to_type')) {
+                            'community_sales_representative' => ['community_sales_representative'],
+                            'area_sales_manager' => ['area_sales_manager'],
+                            default => ['open_market', 'retail_market', 'sales'],
+                        };
 
                         return User::whereIn('role', $roles)
                             ->where('is_active', true)
+                            ->orderBy('name')
                             ->pluck('name', 'id');
                     })
                     ->searchable()
-                    ->visible(fn (callable $get) => in_array($get('to_type'), ['agent', 'community_sales_representative']))
-                    ->required(fn (callable $get) => in_array($get('to_type'), ['agent', 'community_sales_representative'])),
+                    ->visible(fn (callable $get) => in_array($get('to_type'), ['agent', 'area_sales_manager', 'community_sales_representative']))
+                    ->required(fn (callable $get) => in_array($get('to_type'), ['agent', 'area_sales_manager', 'community_sales_representative'])),
                 Repeater::make('items')
                     ->label('Stock Items')
                     ->schema([
@@ -412,7 +425,7 @@ class WarehouseManagerDashboard extends BaseDashboard
                             $transferData['to_warehouse_id'] = $data['to_warehouse_id'];
                         }
 
-                        if (in_array($data['to_type'] ?? null, ['agent', 'community_sales_representative'])) {
+                        if (in_array($data['to_type'] ?? null, ['agent', 'area_sales_manager', 'community_sales_representative'])) {
                             $transferData['to_agent_id'] = $data['to_agent_id'];
                         }
 
@@ -1003,7 +1016,7 @@ class WarehouseManagerDashboard extends BaseDashboard
     {
         [$from, $to] = DashboardDateScope::fromSession();
 
-        $warehouseIds = auth()->user()->managedWarehouses()->pluck('id');
+        $warehouseIds = auth()->user()->warehouseIdsInCharge();
 
         $records = StockTransfer::whereIn('from_warehouse_id', $warehouseIds)
             ->where('status', 'dispatched')
@@ -1049,7 +1062,7 @@ class WarehouseManagerDashboard extends BaseDashboard
 
     private static function dispatchTargetsAgent(Get $get): bool
     {
-        return in_array($get('../../to_type'), ['agent', 'community_sales_representative'], true);
+        return in_array($get('../../to_type'), ['agent', 'area_sales_manager', 'community_sales_representative'], true);
     }
 
     protected static function recalculateReceiveItemTotal(mixed $set, callable $get): void
@@ -1104,7 +1117,7 @@ class WarehouseManagerDashboard extends BaseDashboard
      */
     private function managedWarehouseOptions(?string $module = null): array
     {
-        $base = fn () => Warehouse::where('manager_id', auth()->id())->where('is_active', true);
+        $base = fn () => auth()->user()->warehousesInCharge()->where('is_active', true);
 
         $options = $base()
             ->when($module === 'raw_material', fn ($query) => $query->where('has_raw_material_module', true))
@@ -1120,7 +1133,7 @@ class WarehouseManagerDashboard extends BaseDashboard
 
     private function currentManagedWarehouseId(?string $module = null): ?int
     {
-        $base = fn () => Warehouse::where('manager_id', auth()->id())->where('is_active', true);
+        $base = fn () => auth()->user()->warehousesInCharge()->where('is_active', true);
 
         return $base()
             ->when($module === 'raw_material', fn ($query) => $query->where('has_raw_material_module', true))

@@ -52,6 +52,10 @@ class WarehousesTable
                 TextColumn::make('manager.name')
                     ->label('Manager'),
 
+                TextColumn::make('regionalManager.name')
+                    ->label('Regional Manager')
+                    ->placeholder('—'),
+
                 TextColumn::make('salesPerson.name')
                     ->label('Sales Person'),
 

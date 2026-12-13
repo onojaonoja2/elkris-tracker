@@ -135,6 +135,16 @@ class SalesScope
         if ($user->isStateSupervisor()) {
             $this->stateIds = $user->state_id ? [(int) $user->state_id] : [];
 
+            $this->asmIds = User::query()
+                ->where('role', UserRole::AreaSalesManager->value)
+                ->when(
+                    $user->state_id,
+                    fn (Builder $query) => $query->whereHas('assignedStates', fn (Builder $query) => $query->where('state_id', $user->state_id)),
+                )
+                ->pluck('id')
+                ->map(fn ($id): int => (int) $id)
+                ->all();
+
             $this->csrIds = User::query()
                 ->where('role', UserRole::CommunitySalesRepresentative->value)
                 ->where('state_id', $user->state_id)
@@ -225,6 +235,7 @@ class SalesScope
         if ($this->user->isAreaSalesManager()) {
             return $query->where(function (Builder $query): void {
                 $query->where('sales_records.area_sales_manager_id', $this->user->id)
+                    ->orWhere('sales_records.agent_id', $this->user->id)
                     ->orWhere(function (Builder $query): void {
                         $query->whereNull('sales_records.area_sales_manager_id')
                             ->whereIn('sales_records.agent_id', $this->csrIds);

@@ -4,7 +4,9 @@ namespace App\Filament\Resources\JournalEntries\Pages;
 
 use App\Filament\Resources\JournalEntries\JournalEntryResource;
 use App\Services\AccountingService;
+use App\Services\FinanceDocumentService;
 use Filament\Actions\Action;
+use Filament\Actions\EditAction;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
@@ -17,19 +19,22 @@ class ViewJournalEntry extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
-            Action::make('post')
-                ->label('Post Entry')
+            EditAction::make()
+                ->visible(fn (): bool => $this->record->isDraft()),
+            Action::make('approve')
+                ->label('Approve & Post')
                 ->icon('heroicon-o-check-circle')
                 ->color('success')
-                ->visible(fn (): bool => $this->record->isDraft())
+                ->visible(fn (): bool => $this->record->isDraft()
+                    && (auth()->user()?->canApproveFinanceDocuments() ?? false))
                 ->requiresConfirmation()
                 ->action(function (): void {
                     try {
-                        AccountingService::post($this->record, auth()->user());
+                        FinanceDocumentService::approve($this->record, auth()->user());
                     } catch (ValidationException $exception) {
                         Notification::make()
                             ->danger()
-                            ->title('Journal could not be posted')
+                            ->title('Journal could not be approved')
                             ->body(collect($exception->errors())->flatten()->implode(' '))
                             ->send();
 
@@ -37,7 +42,7 @@ class ViewJournalEntry extends ViewRecord
                     }
 
                     $this->record->refresh();
-                    Notification::make()->success()->title('Journal entry posted')->send();
+                    Notification::make()->success()->title('Journal entry approved and posted')->send();
                 }),
             Action::make('reverse')
                 ->label('Reverse Entry')

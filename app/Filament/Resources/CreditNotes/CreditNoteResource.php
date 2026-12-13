@@ -5,15 +5,18 @@ namespace App\Filament\Resources\CreditNotes;
 use App\Enums\AccountType;
 use App\Enums\DocumentStatus;
 use App\Filament\Navigation\HasRoleBasedNavigationGroup;
+use App\Filament\Navigation\HidesFinanceNavigationFromSupervisors;
 use App\Filament\Resources\CreditNotes\Pages\CreateCreditNote;
+use App\Filament\Resources\CreditNotes\Pages\EditCreditNote;
 use App\Filament\Resources\CreditNotes\Pages\ListCreditNotes;
 use App\Filament\Resources\CreditNotes\Pages\ViewCreditNote;
 use App\Models\Account;
 use App\Models\CreditNote;
-use App\Services\CreditNoteService;
 use App\Services\FinanceDocumentExporter;
+use App\Services\FinanceDocumentService;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Repeater;
@@ -28,13 +31,16 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\ValidationException;
 
 class CreditNoteResource extends Resource
 {
     use HasRoleBasedNavigationGroup;
+    use HidesFinanceNavigationFromSupervisors;
 
     protected static ?string $model = CreditNote::class;
 
@@ -129,7 +135,13 @@ class CreditNoteResource extends Resource
             Section::make('Credit Note')
                 ->schema([
                     TextEntry::make('number'),
-                    TextEntry::make('status')->badge(),
+                    TextEntry::make('status')
+                        ->badge()
+                        ->state(fn (CreditNote $record): string => $record->approvalStatusLabel())
+                        ->color(fn (CreditNote $record): string => $record->approvalStatusColor()),
+                    TextEntry::make('poster.name')
+                        ->label('Approved / Posted By')
+                        ->placeholder('-'),
                     TextEntry::make('customer.customer_name')->label('Customer'),
                     TextEntry::make('invoice.number')->label('Invoice')->placeholder('—'),
                     TextEntry::make('credit_note_date')->date('d/m/Y'),
@@ -161,53 +173,69 @@ class CreditNoteResource extends Resource
                 TextColumn::make('invoice.number')->label('Invoice')->placeholder('—')->toggleable(),
                 TextColumn::make('credit_note_date')->date('d/m/Y')->sortable(),
                 TextColumn::make('total')->money('NGN')->sortable(),
-                TextColumn::make('status')->badge()->sortable(),
+                TextColumn::make('status')
+                    ->badge()
+                    ->state(fn (CreditNote $record): string => $record->approvalStatusLabel())
+                    ->color(fn (CreditNote $record): string => $record->approvalStatusColor())
+                    ->sortable(),
+                TextColumn::make('poster.name')
+                    ->label('Approved / Posted By')
+                    ->placeholder('-')
+                    ->toggleable(),
             ])
             ->defaultSort('credit_note_date', 'desc')
+            ->filters([
+                Filter::make('pending_approval')
+                    ->label('Pending Approval')
+                    ->query(fn (Builder $query): Builder => $query->pendingApproval()),
+            ])
             ->recordActions([
                 ViewAction::make(),
+                EditAction::make()
+                    ->visible(fn (CreditNote $record): bool => $record->isDraft()),
                 Action::make('pdf')
                     ->label('PDF')
                     ->icon('heroicon-o-document-arrow-down')
                     ->color('gray')
                     ->action(fn (CreditNote $record) => FinanceDocumentExporter::creditNote($record)),
-                Action::make('post')
-                    ->label('Post')
+                Action::make('approve')
+                    ->label('Approve & Post')
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
-                    ->visible(fn (CreditNote $record): bool => $record->status === DocumentStatus::Draft)
+                    ->visible(fn (CreditNote $record): bool => $record->status === DocumentStatus::Draft
+                        && (auth()->user()?->canApproveFinanceDocuments() ?? false))
                     ->requiresConfirmation()
                     ->action(function (CreditNote $record): void {
                         try {
-                            CreditNoteService::post($record, auth()->user());
+                            FinanceDocumentService::approve($record, auth()->user());
                         } catch (ValidationException $exception) {
                             Notification::make()
                                 ->danger()
-                                ->title('Credit note could not be posted')
+                                ->title('Credit note could not be approved')
                                 ->body(collect($exception->errors())->flatten()->implode(' '))
                                 ->send();
 
                             return;
                         }
 
-                        Notification::make()->success()->title('Credit note posted')->send();
+                        Notification::make()->success()->title('Credit note approved and posted')->send();
                     }),
             ]);
     }
 
     public static function canViewAny(): bool
     {
-        return auth()->user()?->isFinanceViewer() ?? false;
+        return auth()->user()?->canAccessFinance() ?? false;
     }
 
     public static function canCreate(): bool
     {
-        return auth()->user()?->isFinanceViewer() ?? false;
+        return auth()->user()?->canAccessFinance() ?? false;
     }
 
     public static function canEdit(Model $record): bool
     {
-        return $record->status === DocumentStatus::Draft && (auth()->user()?->isFinanceViewer() ?? false);
+        return $record->status === DocumentStatus::Draft && (auth()->user()?->canAccessFinance() ?? false);
     }
 
     public static function canDelete(Model $record): bool
@@ -220,6 +248,7 @@ class CreditNoteResource extends Resource
         return [
             'index' => ListCreditNotes::route('/'),
             'create' => CreateCreditNote::route('/create'),
+            'edit' => EditCreditNote::route('/{record}/edit'),
             'view' => ViewCreditNote::route('/{record}'),
         ];
     }

@@ -41,7 +41,6 @@ class FinanceResourceFormsTest extends TestCase
             ->fillForm([
                 'entry_date' => now()->toDateString(),
                 'description' => 'Form journal entry',
-                'post_immediately' => true,
                 'lines' => [
                     [
                         'account_id' => $receivable->id,
@@ -86,7 +85,7 @@ class FinanceResourceFormsTest extends TestCase
         $this->assertDatabaseHas('invoices', [
             'customer_id' => $this->customer->id,
             'type' => 'sales',
-            'status' => 'draft',
+            'status' => 'posted',
             'total' => 500,
         ]);
     }
@@ -111,7 +110,7 @@ class FinanceResourceFormsTest extends TestCase
         $this->assertDatabaseHas('credit_notes', [
             'customer_id' => $this->customer->id,
             'reason' => 'Form credit note',
-            'status' => 'draft',
+            'status' => 'posted',
             'total' => 300,
         ]);
     }
@@ -137,7 +136,7 @@ class FinanceResourceFormsTest extends TestCase
             'party_id' => $this->customer->id,
             'party_name' => $this->customer->customer_name,
             'amount' => 450,
-            'status' => 'draft',
+            'status' => 'posted',
         ]);
     }
 }

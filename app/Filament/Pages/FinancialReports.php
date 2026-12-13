@@ -56,12 +56,14 @@ class FinancialReports extends Page
 
     public static function canAccess(): bool
     {
-        return auth()->check() && auth()->user()->isFinanceViewer();
+        return auth()->check() && auth()->user()->canAccessFinance();
     }
 
     public static function shouldRegisterNavigation(): bool
     {
-        return auth()->check() && auth()->user()->isFinanceViewer();
+        return auth()->check()
+            && auth()->user()->canAccessFinance()
+            && ! auth()->user()->hasRole('supervisor');
     }
 
     public function setTab(string $tab): void

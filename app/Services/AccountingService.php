@@ -57,66 +57,7 @@ class AccountingService
         $date = Carbon::parse($data['entry_date'] ?? now());
         self::assertPeriodOpen($date);
 
-        $lines = $data['lines'] ?? [];
-
-        if (count($lines) < 2) {
-            throw ValidationException::withMessages([
-                'lines' => 'A journal entry requires at least two lines.',
-            ]);
-        }
-
-        $prepared = [];
-        $debitTotal = 0.0;
-        $creditTotal = 0.0;
-
-        foreach ($lines as $index => $line) {
-            $account = self::resolveAccount($line);
-
-            if (! $account || ! $account->is_active) {
-                throw ValidationException::withMessages([
-                    "lines.{$index}.account_id" => 'Select an active account for every journal line.',
-                ]);
-            }
-
-            $debit = round(max(0, (float) ($line['debit'] ?? 0)), 2);
-            $credit = round(max(0, (float) ($line['credit'] ?? 0)), 2);
-
-            if ($debit <= 0 && $credit <= 0) {
-                throw ValidationException::withMessages([
-                    "lines.{$index}.debit" => 'Each journal line needs a debit or a credit amount.',
-                ]);
-            }
-
-            if ($debit > 0 && $credit > 0) {
-                throw ValidationException::withMessages([
-                    "lines.{$index}.debit" => 'A journal line cannot contain both a debit and a credit.',
-                ]);
-            }
-
-            $debitTotal += $debit;
-            $creditTotal += $credit;
-
-            $prepared[] = [
-                'account_id' => $account->id,
-                'description' => $line['description'] ?? $data['description'] ?? null,
-                'debit' => $debit,
-                'credit' => $credit,
-                'party_type' => $line['party_type'] ?? null,
-                'party_id' => $line['party_id'] ?? null,
-            ];
-        }
-
-        if (abs($debitTotal - $creditTotal) >= 0.005) {
-            throw ValidationException::withMessages([
-                'lines' => 'The journal entry is not balanced. Debits and credits must be equal.',
-            ]);
-        }
-
-        if ($debitTotal <= 0) {
-            throw ValidationException::withMessages([
-                'lines' => 'The journal entry must have a value greater than zero.',
-            ]);
-        }
+        $prepared = self::prepareLines($data['lines'] ?? [], $data['description'] ?? null);
 
         return DB::transaction(function () use ($data, $actor, $date, $prepared): JournalEntry {
             $post = (bool) ($data['post'] ?? true);
@@ -142,6 +83,51 @@ class AccountingService
                     'posted_by' => $actor?->id,
                     'posted_at' => now(),
                 ]);
+            }
+
+            return $entry->fresh(['lines.account']);
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public static function updateEntry(JournalEntry $entry, array $data, User $actor): JournalEntry
+    {
+        $entry->refresh()->load('lines');
+
+        if (! $entry->isDraft()) {
+            throw ValidationException::withMessages([
+                'status' => 'Only draft journal entries can be edited.',
+            ]);
+        }
+
+        $date = Carbon::parse($data['entry_date'] ?? $entry->entry_date);
+        self::assertPeriodOpen($date);
+
+        $prepared = self::prepareLines(
+            $data['lines'] ?? $entry->lines->map(fn (JournalLine $line): array => [
+                'account_id' => $line->account_id,
+                'description' => $line->description,
+                'debit' => $line->debit,
+                'credit' => $line->credit,
+                'party_type' => $line->party_type,
+                'party_id' => $line->party_id,
+            ])->all(),
+            $data['description'] ?? $entry->description,
+        );
+
+        return DB::transaction(function () use ($entry, $data, $date, $prepared): JournalEntry {
+            $entry->update([
+                'reference' => $data['reference'] ?? $entry->reference,
+                'entry_date' => $date->toDateString(),
+                'description' => $data['description'] ?? $entry->description,
+            ]);
+
+            $entry->lines()->delete();
+
+            foreach ($prepared as $line) {
+                $entry->lines()->create($line);
             }
 
             return $entry->fresh(['lines.account']);
@@ -591,6 +577,74 @@ class AccountingService
                 'entry_date' => "The accounting period {$period->name} is closed.",
             ]);
         }
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $lines
+     * @return array<int, array<string, mixed>>
+     */
+    private static function prepareLines(array $lines, ?string $fallbackDescription): array
+    {
+        if (count($lines) < 2) {
+            throw ValidationException::withMessages([
+                'lines' => 'A journal entry requires at least two lines.',
+            ]);
+        }
+
+        $prepared = [];
+        $debitTotal = 0.0;
+        $creditTotal = 0.0;
+
+        foreach ($lines as $index => $line) {
+            $account = self::resolveAccount($line);
+
+            if (! $account || ! $account->is_active) {
+                throw ValidationException::withMessages([
+                    "lines.{$index}.account_id" => 'Select an active account for every journal line.',
+                ]);
+            }
+
+            $debit = round(max(0, (float) ($line['debit'] ?? 0)), 2);
+            $credit = round(max(0, (float) ($line['credit'] ?? 0)), 2);
+
+            if ($debit <= 0 && $credit <= 0) {
+                throw ValidationException::withMessages([
+                    "lines.{$index}.debit" => 'Each journal line needs a debit or a credit amount.',
+                ]);
+            }
+
+            if ($debit > 0 && $credit > 0) {
+                throw ValidationException::withMessages([
+                    "lines.{$index}.debit" => 'A journal line cannot contain both a debit and a credit.',
+                ]);
+            }
+
+            $debitTotal += $debit;
+            $creditTotal += $credit;
+
+            $prepared[] = [
+                'account_id' => $account->id,
+                'description' => $line['description'] ?? $fallbackDescription,
+                'debit' => $debit,
+                'credit' => $credit,
+                'party_type' => $line['party_type'] ?? null,
+                'party_id' => $line['party_id'] ?? null,
+            ];
+        }
+
+        if (abs($debitTotal - $creditTotal) >= 0.005) {
+            throw ValidationException::withMessages([
+                'lines' => 'The journal entry is not balanced. Debits and credits must be equal.',
+            ]);
+        }
+
+        if ($debitTotal <= 0) {
+            throw ValidationException::withMessages([
+                'lines' => 'The journal entry must have a value greater than zero.',
+            ]);
+        }
+
+        return $prepared;
     }
 
     /**

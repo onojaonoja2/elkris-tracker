@@ -19,7 +19,7 @@ class WarehouseManagerStatsWidget extends StatsOverviewWidget
     protected function getStats(): array
     {
         $user = auth()->user();
-        $warehouseIds = $user->managedWarehouses()->pluck('id');
+        $warehouseIds = $user->warehouseIdsInCharge();
 
         $totalInventory = Inventory::whereIn('warehouse_id', $warehouseIds)->sum('quantity');
         $pendingDispatches = StockTransfer::whereIn('from_warehouse_id', $warehouseIds)

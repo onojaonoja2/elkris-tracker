@@ -436,6 +436,8 @@ class SalesRecordService
             ]);
         }
 
+        $warehouse = Warehouse::with('state')->find($warehouseId);
+
         if ($seller?->isMerchandiser()) {
             $miniWarehouse = Warehouse::miniForAgent($seller);
 
@@ -444,15 +446,16 @@ class SalesRecordService
                     'warehouse_id' => 'You can only sell from the mini warehouse available to your location.',
                 ]);
             }
-        } elseif (! Warehouse::whereKey($warehouseId)->where('manager_id', $sellerId)->exists()) {
+        } elseif (! $warehouse || ((int) $warehouse->manager_id !== $sellerId
+            && (int) $warehouse->regional_manager_id !== $sellerId)) {
             throw ValidationException::withMessages([
-                'warehouse_id' => 'You can only sell from warehouses you manage.',
+                'warehouse_id' => 'You can only sell from warehouses you manage or are in charge of.',
             ]);
         }
 
         $data = self::linkCreditCustomer($data, $sellerId);
 
-        return DB::transaction(function () use ($data, $sellerId, $seller, $warehouseId) {
+        return DB::transaction(function () use ($data, $sellerId, $seller, $warehouse, $warehouseId) {
             $products = $data['products'] ?? [];
 
             $lines = self::resolveProductLines($products);
@@ -479,6 +482,8 @@ class SalesRecordService
                 'agent_id' => $sellerId,
                 'agent_type' => $seller?->getPrimaryRole() ?? 'warehouse_manager',
                 'warehouse_id' => $warehouseId,
+                'state_id' => $warehouse?->state_id,
+                'sales_region_id' => $warehouse?->state?->sales_region_id,
                 'status' => 'pending',
                 'stock_source' => 'warehouse',
                 'stock_deducted_at' => now(),
@@ -545,7 +550,7 @@ class SalesRecordService
                 ]);
             }
 
-            if ($record->isCsrSale() && $record->supervisor_verified_at === null) {
+            if ($record->requiresSupervisorApproval() && $record->supervisor_verified_at === null) {
                 throw ValidationException::withMessages([
                     'status' => 'This sales record must be approved by the supervisor first.',
                 ]);
@@ -594,10 +599,20 @@ class SalesRecordService
                 ]);
             }
 
-            if (! $record->isCsrSale()) {
+            if (! $record->requiresSupervisorApproval()) {
                 throw ValidationException::withMessages([
-                    'status' => 'Only CSR sales records can be approved by the supervisor.',
+                    'status' => 'Only CSR or ASM sales records can be approved by the supervisor.',
                 ]);
+            }
+
+            if ($record->agent?->isAreaSalesManager()) {
+                $supervisor = User::find($supervisorId);
+
+                if (! $supervisor?->hasRole('supervisor') || (int) $supervisor->id === (int) $record->agent_id) {
+                    throw ValidationException::withMessages([
+                        'status' => 'Only a supervisor may approve an ASM sales record.',
+                    ]);
+                }
             }
 
             if ($record->supervisor_verified_at !== null) {
@@ -830,10 +845,20 @@ class SalesRecordService
                 ]);
             }
 
-            if (! $record->isCsrSale()) {
+            if (! $record->requiresSupervisorApproval()) {
                 throw ValidationException::withMessages([
-                    'status' => 'Only CSR sales records can be rejected by the supervisor.',
+                    'status' => 'Only CSR or ASM sales records can be rejected by the supervisor.',
                 ]);
+            }
+
+            if ($record->agent?->isAreaSalesManager()) {
+                $supervisor = User::find($supervisorId);
+
+                if (! $supervisor?->hasRole('supervisor') || (int) $supervisor->id === (int) $record->agent_id) {
+                    throw ValidationException::withMessages([
+                        'status' => 'Only a supervisor may reject an ASM sales record.',
+                    ]);
+                }
             }
 
             if ($record->stock_deducted_at !== null) {
@@ -1253,6 +1278,10 @@ class SalesRecordService
             throw ValidationException::withMessages([
                 'status' => 'No stock request was found for this sales record.',
             ]);
+        }
+
+        if ($transfer->status === StockTransferStatus::Received) {
+            return;
         }
 
         $untouchedApproved = $transfer->status === StockTransferStatus::Approved

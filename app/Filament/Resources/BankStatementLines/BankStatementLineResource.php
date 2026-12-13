@@ -4,6 +4,7 @@ namespace App\Filament\Resources\BankStatementLines;
 
 use App\Enums\BankStatementLineStatus;
 use App\Filament\Navigation\HasRoleBasedNavigationGroup;
+use App\Filament\Navigation\HidesFinanceNavigationFromSupervisors;
 use App\Filament\Resources\BankStatementLines\Pages\CreateBankStatementLine;
 use App\Filament\Resources\BankStatementLines\Pages\ListBankStatementLines;
 use App\Models\Account;
@@ -32,6 +33,7 @@ use Illuminate\Validation\ValidationException;
 class BankStatementLineResource extends Resource
 {
     use HasRoleBasedNavigationGroup;
+    use HidesFinanceNavigationFromSupervisors;
 
     protected static ?string $model = BankStatementLine::class;
 
@@ -258,18 +260,18 @@ class BankStatementLineResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return auth()->user()?->isFinanceViewer() ?? false;
+        return auth()->user()?->canAccessFinance() ?? false;
     }
 
     public static function canCreate(): bool
     {
-        return auth()->user()?->isFinanceViewer() ?? false;
+        return auth()->user()?->canAccessFinance() ?? false;
     }
 
     public static function canEdit(Model $record): bool
     {
         return $record->status === BankStatementLineStatus::Unmatched
-            && (auth()->user()?->isFinanceViewer() ?? false);
+            && (auth()->user()?->canAccessFinance() ?? false);
     }
 
     public static function canDelete(Model $record): bool

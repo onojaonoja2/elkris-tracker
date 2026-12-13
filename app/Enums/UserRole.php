@@ -159,6 +159,7 @@ enum UserRole: string implements HasLabel
             self::Supervisor->value,
             self::RegionalManager->value,
             self::AreaSalesManager->value,
+            self::Hr->value,
         ];
     }
 
@@ -204,6 +205,20 @@ enum UserRole: string implements HasLabel
             self::Manager->value,
             self::GeneralManager->value,
             self::Admin->value,
+        ];
+    }
+
+    /**
+     * Roles that may approve manually created finance documents.
+     *
+     * @return array<int, string>
+     */
+    public static function financeDocumentApprovers(): array
+    {
+        return [
+            self::Admin->value,
+            self::GeneralAccountant->value,
+            self::Auditor->value,
         ];
     }
 
@@ -300,6 +315,7 @@ enum UserRole: string implements HasLabel
             self::Manager->value,
             self::ProcurementOfficer->value,
             self::Auditor->value,
+            self::Supervisor->value,
         ];
     }
 

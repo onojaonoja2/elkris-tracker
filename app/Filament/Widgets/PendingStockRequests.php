@@ -38,7 +38,7 @@ class PendingStockRequests extends BaseWidget
                 }
 
                 if ($user->canManageWarehouses() && ! $user->hasAnyRole(['admin', 'manager'])) {
-                    $warehouseIds = $user->managedWarehouses()->pluck('id');
+                    $warehouseIds = $user->warehouseIdsInCharge();
                     $query->whereIn('from_warehouse_id', $warehouseIds);
                 }
 

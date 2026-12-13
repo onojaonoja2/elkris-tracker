@@ -156,7 +156,7 @@ class TaxStatutoryService
         ?string $reference = null,
         ?string $notes = null,
     ): StatutoryRemittance {
-        if (! $actor->isFinanceViewer()) {
+        if (! $actor->canAccessFinance()) {
             throw ValidationException::withMessages([
                 'type' => 'Only finance users can record statutory remittances.',
             ]);

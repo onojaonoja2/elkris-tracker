@@ -82,7 +82,7 @@ class OrderStatsWidget extends BaseWidget
         $pending = (clone $baseQuery)->pendingDelivery()->sum('total_price');
         $delivered = (clone $baseQuery)->where('status', OrderStatus::Delivered)->sum('total_price');
 
-        return [
+        $stats = [
             Stat::make('My Total Orders', '₦'.number_format($total))
                 ->description('Orders in selected range')
                 ->icon('heroicon-o-shopping-cart')
@@ -99,6 +99,24 @@ class OrderStatsWidget extends BaseWidget
                 ->color('success')
                 ->extraAttributes(['class' => 'cursor-pointer', 'wire:click' => "\$dispatch('open-order-breakdown', { category: 'delivered' })"]),
         ];
+
+        if ($isSales) {
+            $processedQuery = Order::where('is_migrated_order', false)
+                ->whereBetween('created_at', [$from, $to])
+                ->where('assigned_to', $userId)
+                ->where('status', OrderStatus::Delivered);
+
+            $processedValue = (clone $processedQuery)->sum('total_price');
+            $processedCount = (clone $processedQuery)->count();
+
+            $stats[] = Stat::make('My Processed Orders', '₦'.number_format($processedValue))
+                ->description(number_format($processedCount).' delivered order(s) processed')
+                ->icon('heroicon-o-check-badge')
+                ->color('success')
+                ->extraAttributes(['class' => 'cursor-pointer', 'wire:click' => "\$dispatch('open-order-breakdown', { category: 'processed' })"]);
+        }
+
+        return $stats;
     }
 
     /**

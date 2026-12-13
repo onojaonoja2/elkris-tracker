@@ -17,6 +17,28 @@
             @endforeach
         </select>
 
+        @if($type === 'order')
+            <select
+                wire:model.live="stateFilter"
+                class="w-full sm:w-48 px-3 py-2 text-sm border rounded-lg dark:bg-gray-800 dark:border-gray-700"
+            >
+                <option value="">All states</option>
+                @foreach($this->stateOptions as $value => $label)
+                    <option value="{{ $value }}">{{ $label }}</option>
+                @endforeach
+            </select>
+
+            <select
+                wire:model.live="agentFilter"
+                class="w-full sm:w-56 px-3 py-2 text-sm border rounded-lg dark:bg-gray-800 dark:border-gray-700"
+            >
+                <option value="">All agents</option>
+                @foreach($this->agentOptions as $value => $label)
+                    <option value="{{ $value }}">{{ $label }}</option>
+                @endforeach
+            </select>
+        @endif
+
         <button
             type="button"
             wire:click="exportCsv"
@@ -62,6 +84,7 @@
                     <tr>
                         <th class="px-3 py-2">Order #</th>
                         <th class="px-3 py-2">Customer</th>
+                        <th class="px-3 py-2">State</th>
                         <th class="px-3 py-2">Submitted By</th>
                         <th class="px-3 py-2">Assigned To</th>
                         <th class="px-3 py-2">Value</th>
@@ -77,6 +100,7 @@
                         <tr class="border-b">
                             <td class="px-3 py-2">#{{ $record->id }}</td>
                             <td class="px-3 py-2">{{ $record->customer?->customer_name ?? '-' }}</td>
+                            <td class="px-3 py-2">{{ $record->customer?->stateRelation?->name ?? '-' }}</td>
                             <td class="px-3 py-2">{{ $record->user?->name ?? '-' }}</td>
                             <td class="px-3 py-2">
                                 @if ($record->assignedTo)
@@ -111,7 +135,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="{{ $this->canViewPaymentProof() ? 8 : 7 }}" class="px-3 py-4 text-center text-gray-500">No records found.</td>
+                            <td colspan="{{ $this->canViewPaymentProof() ? 9 : 8 }}" class="px-3 py-4 text-center text-gray-500">No records found.</td>
                         </tr>
                     @endforelse
                 </tbody>

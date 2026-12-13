@@ -37,7 +37,7 @@ class WarehouseReturnApprovalsWidget extends TableWidget
             ->query(function () {
                 $user = auth()->user();
                 $warehouseIds = ($user->canManageWarehouses() && ! $user->hasAnyRole(['admin', 'manager']))
-                    ? Warehouse::where('manager_id', $user->id)->pluck('id')
+                    ? $user->warehouseIdsInCharge()
                     : Warehouse::pluck('id');
 
                 return WarehouseReturn::whereIn('warehouse_id', $warehouseIds)
@@ -132,7 +132,7 @@ class WarehouseReturnApprovalsWidget extends TableWidget
                     ->action(function () {
                         $user = auth()->user();
                         $warehouseIds = ($user->canManageWarehouses() && ! $user->hasAnyRole(['admin', 'manager']))
-                            ? Warehouse::where('manager_id', $user->id)->pluck('id')
+                            ? $user->warehouseIdsInCharge()
                             : Warehouse::pluck('id');
 
                         return new StreamedResponse(function () use ($warehouseIds) {

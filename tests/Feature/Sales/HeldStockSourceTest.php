@@ -265,7 +265,7 @@ class HeldStockSourceTest extends TestCase
         ]);
     }
 
-    public function test_stock_source_field_visible_for_open_market_and_hidden_for_csr(): void
+    public function test_stock_source_field_is_visible_for_sales_roles(): void
     {
         $this->actingAs(User::factory()->openMarket()->create());
 
@@ -276,7 +276,13 @@ class HeldStockSourceTest extends TestCase
         $this->actingAs(User::factory()->communitySalesRepresentative()->create());
 
         Livewire::test(CreateSalesRecord::class)
-            ->assertFormFieldHidden('stock_source')
+            ->assertFormFieldVisible('stock_source')
+            ->assertFormFieldHidden('warehouse_id');
+
+        $this->actingAs(User::factory()->areaSalesManager()->create());
+
+        Livewire::test(CreateSalesRecord::class)
+            ->assertFormFieldVisible('stock_source')
             ->assertFormFieldHidden('warehouse_id');
     }
 

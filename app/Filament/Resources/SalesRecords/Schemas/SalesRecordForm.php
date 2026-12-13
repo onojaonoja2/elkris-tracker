@@ -66,8 +66,8 @@ class SalesRecordForm
                         }
 
                         return [
+                            'held' => 'Stock at hand',
                             'warehouse' => 'Request stock from warehouse',
-                            'held' => 'Deduct from stock at hand',
                         ];
                     })
                     ->default(function (): string {
@@ -77,28 +77,42 @@ class SalesRecordForm
                             return $user->distributor_id ? 'distributor' : 'held';
                         }
 
+                        if ($user->hasAnyRole(['community_sales_representative', 'area_sales_manager'])) {
+                            return 'held';
+                        }
+
                         return 'warehouse';
                     })
                     ->helperText('Choose whether this sale is fulfilled from held stock, a mini warehouse or the assigned distributor inventory.')
                     ->live()
-                    ->required(fn () => auth()->user()->hasAnyRole(['open_market', 'retail_market', 'merchandiser']))
-                    ->visible(fn () => auth()->user()->hasAnyRole(['open_market', 'retail_market', 'merchandiser']))
+                    ->required(fn () => auth()->user()->hasAnyRole(['community_sales_representative', 'area_sales_manager', 'open_market', 'retail_market', 'merchandiser']))
+                    ->visible(fn () => auth()->user()->hasAnyRole(['community_sales_representative', 'area_sales_manager', 'open_market', 'retail_market', 'merchandiser']))
                     ->disabled(fn (?SalesRecord $record) => $record !== null)
                     ->columnSpanFull(),
 
                 Select::make('warehouse_id')
                     ->label('Fulfilling Warehouse')
                     ->helperText('Stock will be allocated from this warehouse upon approval.')
-                    ->options(fn () => auth()->user()->hasRole('merchandiser')
-                        ? collect([Warehouse::miniForAgent(auth()->user())])
-                            ->filter()
-                            ->pluck('name', 'id')
-                            ->all()
-                        : WarehouseOptions::for())
+                    ->options(function (): array {
+                        $user = auth()->user();
+
+                        if ($user->hasRole('merchandiser')) {
+                            return collect([Warehouse::miniForAgent($user)])
+                                ->filter()
+                                ->pluck('name', 'id')
+                                ->all();
+                        }
+
+                        if ($user->hasAnyRole(['community_sales_representative', 'area_sales_manager'])) {
+                            return WarehouseOptions::forAgent($user);
+                        }
+
+                        return WarehouseOptions::for();
+                    })
                     ->searchable()
-                    ->required(fn (Get $get): bool => (auth()->user()->hasAnyRole(['open_market', 'retail_market', 'merchandiser']) && $get('stock_source') === 'warehouse'))
+                    ->required(fn (Get $get): bool => auth()->user()->hasAnyRole(['community_sales_representative', 'area_sales_manager', 'open_market', 'retail_market', 'merchandiser']) && $get('stock_source') === 'warehouse')
                     ->visible(fn (Get $get): bool => auth()->user()->hasRole('admin')
-                        || (auth()->user()->hasAnyRole(['open_market', 'retail_market', 'merchandiser']) && $get('stock_source') === 'warehouse'))
+                        || (auth()->user()->hasAnyRole(['community_sales_representative', 'area_sales_manager', 'open_market', 'retail_market', 'merchandiser']) && $get('stock_source') === 'warehouse'))
                     ->columnSpanFull(),
 
                 Section::make('Customer Information')
