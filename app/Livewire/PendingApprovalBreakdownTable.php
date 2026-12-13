@@ -101,7 +101,10 @@ class PendingApprovalBreakdownTable extends Component
         return StockCount::where('status', 'pending')
             ->whereNull('supervisor_status')
             ->when($scope === 'supervisor', function (Builder $query) {
-                $query->whereHas('user', fn (Builder $query) => $query->where('role', UserRole::CommunitySalesRepresentative->value));
+                $query->whereHas('user', fn (Builder $query) => $query->whereIn('role', [
+                    UserRole::CommunitySalesRepresentative->value,
+                    UserRole::AreaSalesManager->value,
+                ]));
             }, function (Builder $query) {
                 $query->whereHas('user', fn (Builder $query) => $query->whereIn('role', self::OPEN_RETAIL_ROLES));
             })
@@ -123,7 +126,10 @@ class PendingApprovalBreakdownTable extends Component
         return SalesRecord::whereIn('status', ['pending', 'receipt_uploaded'])
             ->whereNull('supervisor_verified_at')
             ->when($scope === 'supervisor', function (Builder $query) {
-                $query->whereHas('agent', fn (Builder $query) => $query->where('role', UserRole::CommunitySalesRepresentative->value));
+                $query->whereHas('agent', fn (Builder $query) => $query->whereIn('role', [
+                    UserRole::CommunitySalesRepresentative->value,
+                    UserRole::AreaSalesManager->value,
+                ]));
             }, function (Builder $query) {
                 $query->whereHas('agent', fn (Builder $query) => $query->whereIn('role', self::OPEN_RETAIL_ROLES));
             })

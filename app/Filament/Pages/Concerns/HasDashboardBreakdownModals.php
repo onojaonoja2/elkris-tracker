@@ -178,6 +178,37 @@ trait HasDashboardBreakdownModals
             ]));
     }
 
+    protected function getAllOrderBreakdownAction(): Action
+    {
+        return Action::make('allOrderBreakdown')
+            ->label('Order Breakdown')
+            ->icon('heroicon-o-shopping-cart')
+            ->modalHeading('All Orders Breakdown')
+            ->modalSubmitAction(false)
+            ->modalCancelActionLabel('Close')
+            ->modalContent(function (): View {
+                return view('filament.order-breakdown-modal', [
+                    'type' => 'order',
+                    'category' => null,
+                ]);
+            })
+            ->visible(fn (): bool => auth()->user()?->hasAnyRole([
+                'rep',
+                'lead',
+                'sales',
+                'community_sales_representative',
+                'open_market',
+                'retail_market',
+                'supervisor',
+                'accountant',
+                'general_accountant',
+                'auditor',
+                'manager',
+                'general_manager',
+                'admin',
+            ]) ?? false);
+    }
+
     protected function getOfficeSalesBreakdownAction(): Action
     {
         return Action::make('officeSalesBreakdown')

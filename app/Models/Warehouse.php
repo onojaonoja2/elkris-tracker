@@ -15,7 +15,7 @@ class Warehouse extends Model
     protected $fillable = [
         'name', 'type', 'phone', 'address',
         'state_id', 'lga_id', 'city_id',
-        'manager_id', 'sales_person_id', 'is_active',
+        'manager_id', 'regional_manager_id', 'sales_person_id', 'is_active',
         'has_production_module', 'has_raw_material_module',
     ];
 
@@ -48,6 +48,11 @@ class Warehouse extends Model
         return $this->belongsTo(User::class, 'manager_id');
     }
 
+    public function regionalManager(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'regional_manager_id');
+    }
+
     public function salesPerson(): BelongsTo
     {
         return $this->belongsTo(User::class, 'sales_person_id');
@@ -76,6 +81,14 @@ class Warehouse extends Model
     public function isMini(): bool
     {
         return $this->type === 'mini';
+    }
+
+    public function scopeInChargeOf(Builder $query, User $user): Builder
+    {
+        return $query->where(function (Builder $query) use ($user): void {
+            $query->where('manager_id', $user->id)
+                ->orWhere('regional_manager_id', $user->id);
+        });
     }
 
     public function scopeMini(Builder $query): Builder

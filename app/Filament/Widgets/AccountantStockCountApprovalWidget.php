@@ -37,7 +37,10 @@ class AccountantStockCountApprovalWidget extends BaseWidget
                             $query->where('supervisor_status', 'verified')
                                 ->orWhereNotNull('warehouse_id')
                                 ->orWhereNotNull('distributor_id')
-                                ->orWhereHas('user', fn ($query) => $query->where('role', '!=', UserRole::CommunitySalesRepresentative->value));
+                                ->orWhereHas('user', fn ($query) => $query->whereNotIn('role', [
+                                    UserRole::CommunitySalesRepresentative->value,
+                                    UserRole::AreaSalesManager->value,
+                                ]));
                         })
                 )->with('user', 'distributor', 'items.productType')
                     ->orderBy('created_at', 'desc')

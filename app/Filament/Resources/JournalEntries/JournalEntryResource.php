@@ -3,22 +3,25 @@
 namespace App\Filament\Resources\JournalEntries;
 
 use App\Filament\Navigation\HasRoleBasedNavigationGroup;
+use App\Filament\Navigation\HidesFinanceNavigationFromSupervisors;
 use App\Filament\Resources\JournalEntries\Pages\CreateJournalEntry;
+use App\Filament\Resources\JournalEntries\Pages\EditJournalEntry;
 use App\Filament\Resources\JournalEntries\Pages\ListJournalEntries;
 use App\Filament\Resources\JournalEntries\Pages\ViewJournalEntry;
 use App\Models\Account;
 use App\Models\JournalEntry;
 use App\Services\AccountingService;
+use App\Services\FinanceDocumentService;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
+use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\Toggle;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
@@ -27,13 +30,16 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\ValidationException;
 
 class JournalEntryResource extends Resource
 {
     use HasRoleBasedNavigationGroup;
+    use HidesFinanceNavigationFromSupervisors;
 
     protected static ?string $model = JournalEntry::class;
 
@@ -71,10 +77,6 @@ class JournalEntryResource extends Resource
                 ->required()
                 ->rows(2)
                 ->columnSpanFull(),
-            Toggle::make('post_immediately')
-                ->label('Post immediately')
-                ->default(true)
-                ->helperText('Unposted entries remain editable until posted.'),
             Repeater::make('lines')
                 ->label('Journal Lines')
                 ->schema([
@@ -119,7 +121,10 @@ class JournalEntryResource extends Resource
                 ->schema([
                     TextEntry::make('reference'),
                     TextEntry::make('entry_date')->date('d/m/Y'),
-                    TextEntry::make('status')->badge(),
+                    TextEntry::make('status')
+                        ->badge()
+                        ->state(fn (JournalEntry $record): string => $record->approvalStatusLabel())
+                        ->color(fn (JournalEntry $record): string => $record->approvalStatusColor()),
                     TextEntry::make('description')->columnSpanFull(),
                     TextEntry::make('creator.name')->label('Created By')->placeholder('System'),
                     TextEntry::make('poster.name')->label('Posted By')->placeholder('—'),
@@ -154,6 +159,8 @@ class JournalEntryResource extends Resource
                     ->searchable(),
                 TextColumn::make('status')
                     ->badge()
+                    ->state(fn (JournalEntry $record): string => $record->approvalStatusLabel())
+                    ->color(fn (JournalEntry $record): string => $record->approvalStatusColor())
                     ->sortable(),
                 TextColumn::make('debit_total')
                     ->label('Debit')
@@ -167,30 +174,42 @@ class JournalEntryResource extends Resource
                     ->label('Created By')
                     ->placeholder('System')
                     ->toggleable(),
+                TextColumn::make('poster.name')
+                    ->label('Approved / Posted By')
+                    ->placeholder('-')
+                    ->toggleable(),
             ])
             ->defaultSort('entry_date', 'desc')
+            ->filters([
+                Filter::make('pending_approval')
+                    ->label('Pending Approval')
+                    ->query(fn (Builder $query): Builder => $query->pendingApproval()),
+            ])
             ->recordActions([
                 ViewAction::make(),
-                Action::make('post')
-                    ->label('Post')
+                EditAction::make()
+                    ->visible(fn (JournalEntry $record): bool => $record->isDraft()),
+                Action::make('approve')
+                    ->label('Approve & Post')
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
-                    ->visible(fn (JournalEntry $record): bool => $record->isDraft())
+                    ->visible(fn (JournalEntry $record): bool => $record->isDraft()
+                        && (auth()->user()?->canApproveFinanceDocuments() ?? false))
                     ->requiresConfirmation()
                     ->action(function (JournalEntry $record): void {
                         try {
-                            AccountingService::post($record, auth()->user());
+                            FinanceDocumentService::approve($record, auth()->user());
                         } catch (ValidationException $exception) {
                             Notification::make()
                                 ->danger()
-                                ->title('Journal could not be posted')
+                                ->title('Journal could not be approved')
                                 ->body(collect($exception->errors())->flatten()->implode(' '))
                                 ->send();
 
                             return;
                         }
 
-                        Notification::make()->success()->title('Journal entry posted')->send();
+                        Notification::make()->success()->title('Journal entry approved and posted')->send();
                     }),
                 Action::make('reverse')
                     ->label('Reverse')
@@ -225,22 +244,22 @@ class JournalEntryResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return auth()->user()?->isFinanceViewer() ?? false;
+        return auth()->user()?->canAccessFinance() ?? false;
     }
 
     public static function canCreate(): bool
     {
-        return auth()->user()?->isFinanceViewer() ?? false;
+        return auth()->user()?->canAccessFinance() ?? false;
     }
 
     public static function canEdit(Model $record): bool
     {
-        return $record->isDraft() && (auth()->user()?->isFinanceViewer() ?? false);
+        return $record->isDraft() && (auth()->user()?->canAccessFinance() ?? false);
     }
 
     public static function canDelete(Model $record): bool
     {
-        return $record->isDraft() && (auth()->user()?->isFinanceViewer() ?? false);
+        return $record->isDraft() && (auth()->user()?->canAccessFinance() ?? false);
     }
 
     public static function getPages(): array
@@ -248,6 +267,7 @@ class JournalEntryResource extends Resource
         return [
             'index' => ListJournalEntries::route('/'),
             'create' => CreateJournalEntry::route('/create'),
+            'edit' => EditJournalEntry::route('/{record}/edit'),
             'view' => ViewJournalEntry::route('/{record}'),
         ];
     }

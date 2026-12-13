@@ -35,7 +35,7 @@ class WarehouseOutgoingDispatchesWidget extends TableWidget
 
     public function table(Table $table): Table
     {
-        $warehouseIds = auth()->user()->managedWarehouses()->pluck('id');
+        $warehouseIds = auth()->user()->warehouseIdsInCharge();
 
         return $table
             ->query(

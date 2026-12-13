@@ -189,7 +189,7 @@ class SalesCommandTest extends TestCase
             ->assertSee($merchandiser->name);
     }
 
-    public function test_state_supervisor_can_manage_csrs_only_in_their_state(): void
+    public function test_state_supervisor_can_set_merchandiser_targets_in_their_state(): void
     {
         $this->actingAs(User::factory()->stateSupervisor()->create([
             'state_id' => $this->lagos->id,
@@ -198,7 +198,9 @@ class SalesCommandTest extends TestCase
         Livewire::test(SalesCommand::class)
             ->assertOk()
             ->assertSee('State Overview')
-            ->assertActionHidden('setSalesTarget');
+            ->assertActionVisible('setSalesTarget')
+            ->mountAction('setSalesTarget')
+            ->assertFormFieldVisible('scope_type');
     }
 
     public function test_regional_manager_target_is_pending_when_master_target_exists_for_the_same_scope(): void

@@ -27,7 +27,7 @@ class DebtorAgeingWidget extends TableWidget
 
     public static function canView(): bool
     {
-        return auth()->user()?->isFinanceViewer() ?? false;
+        return auth()->user()?->canAccessFinance() ?? false;
     }
 
     public function table(Table $table): Table

@@ -236,7 +236,7 @@ class ProcurementResourceFormsTest extends TestCase
             'type' => 'purchase',
             'supplier_id' => $this->supplier->id,
             'supplier_invoice_number' => 'SUP-FORM-001',
-            'status' => 'draft',
+            'status' => 'posted',
             'total' => 300,
         ]);
     }

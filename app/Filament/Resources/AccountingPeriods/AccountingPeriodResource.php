@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\AccountingPeriods;
 
 use App\Filament\Navigation\HasRoleBasedNavigationGroup;
+use App\Filament\Navigation\HidesFinanceNavigationFromSupervisors;
 use App\Filament\Resources\AccountingPeriods\Pages\CreateAccountingPeriod;
 use App\Filament\Resources\AccountingPeriods\Pages\EditAccountingPeriod;
 use App\Filament\Resources\AccountingPeriods\Pages\ListAccountingPeriods;
@@ -28,6 +29,7 @@ use Illuminate\Validation\ValidationException;
 class AccountingPeriodResource extends Resource
 {
     use HasRoleBasedNavigationGroup;
+    use HidesFinanceNavigationFromSupervisors;
 
     protected static ?string $model = AccountingPeriod::class;
 
@@ -104,7 +106,7 @@ class AccountingPeriodResource extends Resource
             ->defaultSort('start_date', 'desc')
             ->recordActions([
                 EditAction::make()
-                    ->visible(fn (): bool => auth()->user()?->canManageFinanceSetup() ?? false),
+                    ->visible(fn (): bool => auth()->user()?->canManageFinanceMasterData() ?? false),
                 Action::make('close')
                     ->label('Close Period')
                     ->icon('heroicon-o-lock-closed')
@@ -155,17 +157,17 @@ class AccountingPeriodResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return auth()->user()?->isFinanceViewer() ?? false;
+        return auth()->user()?->canAccessFinance() ?? false;
     }
 
     public static function canCreate(): bool
     {
-        return auth()->user()?->canManageFinanceSetup() ?? false;
+        return auth()->user()?->canManageFinanceMasterData() ?? false;
     }
 
     public static function canEdit(Model $record): bool
     {
-        return auth()->user()?->canManageFinanceSetup() ?? false;
+        return auth()->user()?->canManageFinanceMasterData() ?? false;
     }
 
     public static function canDelete(Model $record): bool

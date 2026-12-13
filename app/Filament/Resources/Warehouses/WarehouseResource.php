@@ -14,6 +14,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class WarehouseResource extends Resource
 {
@@ -23,7 +24,7 @@ class WarehouseResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBuildingStorefront;
 
-    protected static ?string $navigationRole = 'admin';
+    protected static array $navigationRoles = ['admin', 'regional_manager'];
 
     public static function form(Schema $schema): Schema
     {
@@ -44,7 +45,19 @@ class WarehouseResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return auth()->user()->hasAnyRole(['admin', 'manager', 'warehouse_manager']);
+        return auth()->user()?->hasAnyRole(['admin', 'manager', 'warehouse_manager', 'regional_manager']) ?? false;
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        $query = parent::getEloquentQuery();
+        $user = auth()->user();
+
+        if ($user?->isRegionalManager()) {
+            $query->inChargeOf($user);
+        }
+
+        return $query;
     }
 
     public static function canCreate(): bool

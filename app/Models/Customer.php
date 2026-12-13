@@ -411,6 +411,15 @@ class Customer extends Model implements Auditable
             });
         }
 
+        if ($user->hasRole(UserRole::AreaSalesManager->value)) {
+            return $query->where(function (Builder $query) use ($user): void {
+                $query->where('agent_id', $user->id)
+                    ->orWhereHas('agent', fn (Builder $query) => $query
+                        ->where('role', UserRole::CommunitySalesRepresentative->value)
+                        ->where('area_sales_manager_id', $user->id));
+            });
+        }
+
         if ($user->hasAnyRole([
             UserRole::FieldAgent->value,
             UserRole::CommunitySalesRepresentative->value,

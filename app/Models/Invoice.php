@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\InvoiceStatus;
 use App\Enums\InvoiceType;
 use App\Enums\SupplierInvoiceMatchStatus;
+use App\Models\Concerns\HasFinanceApproval;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -16,7 +17,7 @@ use OwenIt\Auditing\Contracts\Auditable;
 
 class Invoice extends Model implements Auditable
 {
-    use AuditableTrait, HasFactory;
+    use AuditableTrait, HasFactory, HasFinanceApproval;
 
     protected $fillable = [
         'type',
@@ -184,7 +185,7 @@ class Invoice extends Model implements Auditable
             return;
         }
 
-        $this->loadMissing('lines');
+        $this->load('lines');
 
         $subtotal = round((float) $this->lines->sum('line_total'), 2);
         $discountTotal = round((float) $this->lines->sum('discount'), 2);

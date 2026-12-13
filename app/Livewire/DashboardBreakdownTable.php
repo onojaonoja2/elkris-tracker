@@ -6,6 +6,7 @@ use App\Enums\OrderStatus;
 use App\Livewire\Concerns\ViewsOrderPaymentProof;
 use App\Models\Order;
 use App\Models\SalesRecord;
+use App\Models\State;
 use App\Models\User;
 use App\Support\DashboardDateScope;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -28,6 +29,10 @@ class DashboardBreakdownTable extends Component
 
     public ?string $statusFilter = null;
 
+    public ?int $stateFilter = null;
+
+    public ?int $agentFilter = null;
+
     public function mount(string $type, ?string $category = null): void
     {
         $this->type = in_array($type, ['credit', 'order'], true) ? $type : 'order';
@@ -42,6 +47,44 @@ class DashboardBreakdownTable extends Component
     public function updatedStatusFilter(): void
     {
         $this->resetPage();
+    }
+
+    public function updatedStateFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedAgentFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    #[Computed]
+    public function stateOptions(): array
+    {
+        return State::query()
+            ->orderBy('name')
+            ->pluck('name', 'id')
+            ->all();
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    #[Computed]
+    public function agentOptions(): array
+    {
+        return User::query()
+            ->whereIn('id', Order::query()
+                ->where('is_migrated_order', false)
+                ->whereNotNull('user_id')
+                ->select('user_id'))
+            ->orderBy('name')
+            ->pluck('name', 'id')
+            ->all();
     }
 
     #[Computed]
@@ -115,18 +158,26 @@ class DashboardBreakdownTable extends Component
         $query = Order::query()
             ->where('is_migrated_order', false)
             ->whereBetween('created_at', [$from, $to])
-            ->with(['customer', 'user', 'assignedTo']);
+            ->with(['customer.stateRelation', 'user', 'assignedTo']);
 
         $user = auth()->user();
         $role = $user?->getPrimaryRole();
         $isCsr = $role === 'community_sales_representative';
         $isSales = $role === 'sales';
+        $isPersonalScope = in_array($role, ['rep', 'lead', 'community_sales_representative', 'open_market', 'retail_market'], true)
+            || $this->category === 'my'
+            || ($isSales && in_array($this->category, ['pending', 'delivered', 'processed'], true));
 
-        if (in_array($role, ['rep', 'lead', 'sales', 'community_sales_representative', 'open_market', 'retail_market'], true) || $this->category === 'my') {
+        if ($isPersonalScope) {
             if ($isCsr) {
                 $query->where('assigned_to', $user->id);
             } elseif ($isSales) {
-                $query->where(fn ($q) => $q->where('user_id', $user->id)->orWhere('assigned_to', $user->id));
+                if ($this->category === 'processed') {
+                    $query->where('assigned_to', $user->id)
+                        ->where('status', OrderStatus::Delivered);
+                } else {
+                    $query->where(fn ($q) => $q->where('user_id', $user->id)->orWhere('assigned_to', $user->id));
+                }
             } else {
                 $query->where('user_id', $user->id);
             }
@@ -140,7 +191,7 @@ class DashboardBreakdownTable extends Component
 
         if ($this->category === 'pending') {
             $query->pendingDelivery();
-        } elseif ($this->category === 'delivered') {
+        } elseif (in_array($this->category, ['delivered', 'processed'], true)) {
             $query->where('status', OrderStatus::Delivered);
         }
 
@@ -150,6 +201,19 @@ class DashboardBreakdownTable extends Component
             $csrIds = User::where('role', 'community_sales_representative')->active()->pluck('id');
             $query->whereIn('assigned_to', $csrIds);
         }
+
+        $query->when(
+            $this->stateFilter,
+            fn (Builder $query, int $stateId): Builder => $query->whereHas(
+                'customer',
+                fn (Builder $query) => $query->where('state_id', $stateId),
+            ),
+        );
+
+        $query->when(
+            $this->agentFilter,
+            fn (Builder $query, int $agentId): Builder => $query->where('user_id', $agentId),
+        );
 
         if ($this->statusFilter) {
             $query->when(
@@ -205,12 +269,13 @@ class DashboardBreakdownTable extends Component
             fprintf($handle, chr(0xEF).chr(0xBB).chr(0xBF));
 
             if ($this->type === 'order') {
-                fputcsv($handle, ['Order #', 'Customer', 'Submitted By', 'Assigned To', 'Value', 'Status', 'Date']);
+                fputcsv($handle, ['Order #', 'Customer', 'Customer State', 'Submitted By', 'Assigned To', 'Value', 'Status', 'Date']);
 
-                $query->with(['customer', 'user', 'assignedTo'])->each(function (Order $order) use ($handle) {
+                $query->with(['customer.stateRelation', 'user', 'assignedTo'])->each(function (Order $order) use ($handle) {
                     fputcsv($handle, [
                         $order->id,
                         $order->customer?->customer_name ?? 'N/A',
+                        $order->customer?->stateRelation?->name ?? 'N/A',
                         $order->user?->name ?? 'N/A',
                         $order->assignedTo?->name ?? 'N/A',
                         (float) $order->total_price,

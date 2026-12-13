@@ -107,6 +107,7 @@ class ProductionDashboard extends BaseDashboard
                         ->options([
                             'warehouse' => 'Another Warehouse',
                             'agent' => 'Agent',
+                            'area_sales_manager' => 'Area Sales Manager',
                             'community_sales_representative' => 'Community Sales Representative',
                         ])
                         ->required()
@@ -124,11 +125,17 @@ class ProductionDashboard extends BaseDashboard
                         ->visible(fn (callable $get): bool => $get('to_type') === 'warehouse')
                         ->required(fn (callable $get): bool => $get('to_type') === 'warehouse'),
                     Select::make('to_agent_id')
-                        ->label(fn (callable $get): string => $get('to_type') === 'community_sales_representative' ? 'Select CSR' : 'Select Agent')
+                        ->label(fn (callable $get): string => match ($get('to_type')) {
+                            'community_sales_representative' => 'Select CSR',
+                            'area_sales_manager' => 'Select Area Sales Manager',
+                            default => 'Select Agent',
+                        })
                         ->options(function (callable $get): array {
-                            $roles = $get('to_type') === 'community_sales_representative'
-                                ? ['community_sales_representative']
-                                : ['open_market', 'retail_market', 'sales'];
+                            $roles = match ($get('to_type')) {
+                                'community_sales_representative' => ['community_sales_representative'],
+                                'area_sales_manager' => ['area_sales_manager'],
+                                default => ['open_market', 'retail_market', 'sales'],
+                            };
 
                             return User::whereIn('role', $roles)
                                 ->active()
@@ -137,8 +144,8 @@ class ProductionDashboard extends BaseDashboard
                                 ->toArray();
                         })
                         ->searchable()
-                        ->visible(fn (callable $get): bool => in_array($get('to_type'), ['agent', 'community_sales_representative']))
-                        ->required(fn (callable $get): bool => in_array($get('to_type'), ['agent', 'community_sales_representative'])),
+                        ->visible(fn (callable $get): bool => in_array($get('to_type'), ['agent', 'area_sales_manager', 'community_sales_representative']))
+                        ->required(fn (callable $get): bool => in_array($get('to_type'), ['agent', 'area_sales_manager', 'community_sales_representative'])),
                     Repeater::make('items')
                         ->label('Stock Items')
                         ->schema([

@@ -5,6 +5,7 @@ namespace App\Filament\Resources\FixedAssets;
 use App\Enums\DepreciationMethod;
 use App\Enums\FixedAssetStatus;
 use App\Filament\Navigation\HasRoleBasedNavigationGroup;
+use App\Filament\Navigation\HidesFinanceNavigationFromSupervisors;
 use App\Filament\Resources\FixedAssets\Pages\CreateFixedAsset;
 use App\Filament\Resources\FixedAssets\Pages\EditFixedAsset;
 use App\Filament\Resources\FixedAssets\Pages\ListFixedAssets;
@@ -38,6 +39,7 @@ use Illuminate\Validation\ValidationException;
 class FixedAssetResource extends Resource
 {
     use HasRoleBasedNavigationGroup;
+    use HidesFinanceNavigationFromSupervisors;
 
     protected static ?string $model = FixedAsset::class;
 
@@ -300,23 +302,23 @@ class FixedAssetResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return auth()->user()?->isFinanceViewer() ?? false;
+        return auth()->user()?->canAccessFinance() ?? false;
     }
 
     public static function canCreate(): bool
     {
-        return auth()->user()?->isFinanceViewer() ?? false;
+        return auth()->user()?->canAccessFinance() ?? false;
     }
 
     public static function canEdit(Model $record): bool
     {
-        return (auth()->user()?->isFinanceViewer() ?? false)
+        return (auth()->user()?->canAccessFinance() ?? false)
             && $record->status !== FixedAssetStatus::Disposed;
     }
 
     public static function canDelete(Model $record): bool
     {
-        return (auth()->user()?->isFinanceViewer() ?? false)
+        return (auth()->user()?->canAccessFinance() ?? false)
             && $record->status !== FixedAssetStatus::Disposed;
     }
 

@@ -20,7 +20,7 @@ class CreateCustomer extends CreateRecord
         $data['leads'] = $data['leads'] ?? ($this->data['leads'] ?? []);
         $data['reps'] = $data['reps'] ?? ($this->data['reps'] ?? []);
 
-        if ($user && $user->hasAnyRole(['community_sales_representative', 'merchandiser'])) {
+        if ($user && $user->hasAnyRole(['community_sales_representative', 'merchandiser', 'area_sales_manager'])) {
             $this->data['leads'] = [];
             $this->data['reps'] = [];
 
@@ -112,7 +112,7 @@ class CreateCustomer extends CreateRecord
             $this->record->leads()->syncWithoutDetaching([$user->id]);
         }
 
-        if ($user && $user->hasAnyRole(['community_sales_representative', 'merchandiser'])) {
+        if ($user && $user->hasAnyRole(['community_sales_representative', 'merchandiser', 'area_sales_manager'])) {
             CustomerCreated::dispatch($this->record, $user);
         }
 

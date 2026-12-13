@@ -27,12 +27,22 @@ class SupervisorStockCountApprovalWidget extends BaseWidget
 
     public function table(Table $table): Table
     {
+        $scope = SalesScope::for(auth()->user());
+        $agentIds = $scope->csrIds();
+
+        if (auth()->user()?->hasRole('supervisor')) {
+            $agentIds = array_values(array_unique([...$agentIds, ...$scope->asmIds()]));
+        }
+
         return $table
             ->query(
                 StockCount::where('status', 'pending')
                     ->whereNull('supervisor_status')
-                    ->whereIn('user_id', SalesScope::for(auth()->user())->csrIds())
-                    ->whereHas('user', fn ($query) => $query->where('role', UserRole::CommunitySalesRepresentative->value))
+                    ->whereIn('user_id', $agentIds)
+                    ->whereHas('user', fn ($query) => $query->whereIn('role', [
+                        UserRole::CommunitySalesRepresentative->value,
+                        UserRole::AreaSalesManager->value,
+                    ]))
                     ->with('user', 'items.productType')
                     ->orderBy('created_at', 'desc')
             )

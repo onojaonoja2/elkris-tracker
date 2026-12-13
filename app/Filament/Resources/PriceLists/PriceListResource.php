@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\PriceLists;
 
 use App\Filament\Navigation\HasRoleBasedNavigationGroup;
+use App\Filament\Navigation\HidesFinanceNavigationFromSupervisors;
 use App\Filament\Resources\PriceLists\Pages\CreatePriceList;
 use App\Filament\Resources\PriceLists\Pages\EditPriceList;
 use App\Filament\Resources\PriceLists\Pages\ListPriceLists;
@@ -19,6 +20,7 @@ use Filament\Tables\Table;
 class PriceListResource extends Resource
 {
     use HasRoleBasedNavigationGroup;
+    use HidesFinanceNavigationFromSupervisors;
 
     protected static ?string $model = PriceList::class;
 
@@ -58,7 +60,7 @@ class PriceListResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return auth()->user()?->isFinanceViewer() ?? false;
+        return auth()->user()?->canAccessFinance() ?? false;
     }
 
     public static function canCreate(): bool
@@ -68,7 +70,7 @@ class PriceListResource extends Resource
 
     public static function canEditAny(): bool
     {
-        return auth()->user()?->isFinanceViewer() ?? false;
+        return auth()->user()?->canAccessFinance() ?? false;
     }
 
     public static function canDeleteAny(): bool

@@ -20,7 +20,7 @@ class OverdueCreditSalesWidget extends TableWidget
 
     public static function canView(): bool
     {
-        return auth()->user()->hasAnyRole(['community_sales_representative', 'open_market', 'retail_market']);
+        return auth()->user()->hasAnyRole(['community_sales_representative', 'area_sales_manager', 'open_market', 'retail_market']);
     }
 
     public function table(Table $table): Table

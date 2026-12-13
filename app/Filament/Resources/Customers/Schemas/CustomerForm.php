@@ -239,7 +239,7 @@ class CustomerForm
     {
         $user = auth()->user();
 
-        if (auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])) {
+        if (auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'area_sales_manager', 'merchandiser', 'open_market', 'retail_market'])) {
             if ($user->lga) {
                 return State::whereHas('lgas', fn ($q) => $q->where('id', $user->lga_id))->first()?->id;
             }
@@ -254,7 +254,7 @@ class CustomerForm
     {
         $user = auth()->user();
 
-        if (auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market'])) {
+        if (auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'area_sales_manager', 'merchandiser', 'open_market', 'retail_market'])) {
             return $user->lga_id;
         }
 

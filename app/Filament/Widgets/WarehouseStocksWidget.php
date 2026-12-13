@@ -41,7 +41,7 @@ class WarehouseStocksWidget extends TableWidget
                     ->where('quantity', '>', 0)
                     ->when(
                         $user?->canManageWarehouses() && ! $user->hasAnyRole(['admin', 'manager']),
-                        fn (Builder $query) => $query->whereIn('warehouse_id', $user->managedWarehouses()->pluck('id'))
+                        fn (Builder $query) => $query->whereIn('warehouse_id', $user->warehouseIdsInCharge())
                     );
             })
             ->columns([
@@ -72,10 +72,20 @@ class WarehouseStocksWidget extends TableWidget
             ->filters([
                 SelectFilter::make('warehouse_id')
                     ->label('Warehouse')
-                    ->options(fn (): Collection => Warehouse::query()
-                        ->where('is_active', true)
-                        ->orderBy('name')
-                        ->pluck('name', 'id'))
+                    ->options(function (): Collection {
+                        $user = auth()->user();
+                        $isScoped = $user?->canManageWarehouses()
+                            && ! $user->hasAnyRole(['admin', 'manager']);
+
+                        return Warehouse::query()
+                            ->where('is_active', true)
+                            ->when(
+                                $isScoped,
+                                fn (Builder $query) => $query->whereIn('id', $user->warehouseIdsInCharge()),
+                            )
+                            ->orderBy('name')
+                            ->pluck('name', 'id');
+                    })
                     ->searchable()
                     ->query(fn (Builder $query, array $data): Builder => $query->when(
                         $data['value'] ?? null,

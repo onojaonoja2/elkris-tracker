@@ -30,17 +30,25 @@ class SupervisorStockCountFinalApprovalWidget extends BaseWidget
     public function table(Table $table): Table
     {
         $scope = SalesScope::for(auth()->user());
+        $agentIds = $scope->csrIds();
+
+        if (auth()->user()?->hasRole('supervisor')) {
+            $agentIds = array_values(array_unique([...$agentIds, ...$scope->asmIds()]));
+        }
 
         $query = StockCount::where('status', 'pending')
             ->where(function ($query) {
                 $query->where('supervisor_status', 'verified')
                     ->orWhereNotNull('warehouse_id')
-                    ->orWhereHas('user', fn ($query) => $query->where('role', '!=', UserRole::CommunitySalesRepresentative->value));
+                    ->orWhereHas('user', fn ($query) => $query->whereNotIn('role', [
+                        UserRole::CommunitySalesRepresentative->value,
+                        UserRole::AreaSalesManager->value,
+                    ]));
             });
 
         if (! $scope->isNational()) {
-            $query->where(function ($query) use ($scope) {
-                $query->whereIn('user_id', $scope->csrIds())
+            $query->where(function ($query) use ($scope, $agentIds) {
+                $query->whereIn('user_id', $agentIds)
                     ->orWhereHas('warehouse', fn ($query) => $query->whereIn('state_id', $scope->stateIds()));
             });
         }

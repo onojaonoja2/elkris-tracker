@@ -134,7 +134,7 @@ class StockTransfersTable
                     ->label('Request from Warehouse')
                     ->icon('heroicon-o-building-storefront')
                     ->color('info')
-                    ->visible(fn () => auth()->user()->hasAnyRole(['supervisor', 'admin', 'community_sales_representative']))
+                    ->visible(fn () => auth()->user()->hasAnyRole(['supervisor', 'admin', 'community_sales_representative', 'area_sales_manager']))
                     ->form([
                         Select::make('from_warehouse_id')
                             ->label('From Warehouse')
@@ -143,8 +143,11 @@ class StockTransfersTable
                             ->required()
                             ->live(),
                         Select::make('to_agent_id')
-                            ->label('To Community Sales Rep')
-                            ->options(fn () => User::where('role', 'community_sales_representative')->where('is_active', true)->pluck('name', 'id'))
+                            ->label('To Agent')
+                            ->options(fn () => User::whereIn('role', ['community_sales_representative', 'area_sales_manager'])
+                                ->where('is_active', true)
+                                ->orderBy('name')
+                                ->pluck('name', 'id'))
                             ->searchable()
                             ->required(),
                         Repeater::make('items')
@@ -534,7 +537,7 @@ class StockTransfersTable
                         && $record->dispatched_by !== auth()->id()
                         && ! $record->isSalesRecordRequest()
                         && (
-                            ($record->to_warehouse_id && in_array($record->to_warehouse_id, auth()->user()->managedWarehouses()->pluck('id')->toArray()))
+                            ($record->to_warehouse_id && in_array($record->to_warehouse_id, auth()->user()->warehouseIdsInCharge()->toArray()))
                             || $record->to_agent_id === auth()->id()
                             || $record->requested_by === auth()->id()
                         ))

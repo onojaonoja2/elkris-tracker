@@ -263,6 +263,32 @@ class OrderStatsWidgetTest extends TestCase
             ->assertSee('₦16,000');
     }
 
+    public function test_sales_agent_stats_shows_processed_order_value_and_count(): void
+    {
+        $sales = User::factory()->sales()->create();
+        $otherSales = User::factory()->sales()->create();
+        $this->actingAs($sales);
+
+        $this->createAssignedOrder($otherSales, $sales, 16000.00, OrderStatus::Delivered);
+        $this->createAssignedOrder($otherSales, $sales, 4000.00, OrderStatus::Pending);
+        $this->createOrder($sales, 25000.00, OrderStatus::Delivered);
+        $this->createAssignedOrder($otherSales, $otherSales, 9000.00, OrderStatus::Delivered);
+
+        Livewire::test(OrderStatsWidget::class)
+            ->assertSee('My Processed Orders')
+            ->assertSee('₦16,000')
+            ->assertSeeText('1 delivered order(s) processed');
+    }
+
+    public function test_processed_orders_card_is_only_for_the_sales_role(): void
+    {
+        $manager = User::factory()->manager()->create();
+        $this->actingAs($manager);
+
+        Livewire::test(OrderStatsWidget::class)
+            ->assertDontSee('My Processed Orders');
+    }
+
     public function test_csr_agent_stats_uses_assigned_orders(): void
     {
         $csr = User::factory()->communitySalesRepresentative()->create();

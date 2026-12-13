@@ -146,6 +146,7 @@ class SupervisorCsrSuspensionTest extends TestCase
         $this->actingAs($supervisor);
 
         Livewire::test(SupervisorCsrListWidget::class)
+            ->call('setStatusTab', 'suspended')
             ->assertTableActionHidden('suspend', $csr->id)
             ->assertTableActionVisible('reactivate', $csr->id);
     }
@@ -164,6 +165,7 @@ class SupervisorCsrSuspensionTest extends TestCase
         $this->actingAs($supervisor);
 
         Livewire::test(SupervisorCsrListWidget::class)
+            ->call('setStatusTab', 'suspended')
             ->callTableAction('reactivate', $csr->id)
             ->assertHasNoTableActionErrors();
 
@@ -174,6 +176,27 @@ class SupervisorCsrSuspensionTest extends TestCase
         $this->assertNull($csr->suspension_reason);
 
         Notification::assertSentTo($csr, AccountStatusNotification::class);
+    }
+
+    public function test_active_and_suspended_csrs_are_separated_into_tabs(): void
+    {
+        $supervisor = User::factory()->supervisor()->create();
+        $activeCsr = User::factory()->communitySalesRepresentative()->create(['name' => 'Active CSR']);
+        $suspendedCsr = User::factory()->communitySalesRepresentative()->create([
+            'name' => 'Suspended CSR',
+            'is_active' => false,
+            'suspended_at' => now(),
+            'suspension_reason' => 'Policy violation',
+        ]);
+
+        $this->actingAs($supervisor);
+
+        Livewire::test(SupervisorCsrListWidget::class)
+            ->assertCanSeeTableRecords([$activeCsr])
+            ->assertCanNotSeeTableRecords([$suspendedCsr])
+            ->call('setStatusTab', 'suspended')
+            ->assertCanSeeTableRecords([$suspendedCsr])
+            ->assertCanNotSeeTableRecords([$activeCsr]);
     }
 
     public function test_collecting_all_stock_deducts_agent_stock_and_credits_warehouse(): void

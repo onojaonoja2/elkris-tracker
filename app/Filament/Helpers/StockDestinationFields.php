@@ -57,7 +57,7 @@ class StockDestinationFields
 
         $query = User::query()
             ->where('is_active', true)
-            ->whereIn('role', ['community_sales_representative', 'open_market', 'retail_market']);
+            ->whereIn('role', ['community_sales_representative', 'area_sales_manager', 'open_market', 'retail_market']);
 
         if ($user?->hasRole('supervisor')) {
             $query->where(function ($query) use ($user) {

@@ -6,7 +6,6 @@ use App\Enums\DamageSource;
 use App\Models\DamagedInventory;
 use App\Models\DamagedStockReturn;
 use App\Models\ProductType;
-use App\Models\Warehouse;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
@@ -35,7 +34,7 @@ class WarehouseDamagedReturnsWidget extends TableWidget
         return $table
             ->query(function () {
                 $user = auth()->user();
-                $warehouseIds = Warehouse::where('manager_id', $user->id)->pluck('id');
+                $warehouseIds = $user->warehouseIdsInCharge();
 
                 return DamagedStockReturn::whereIn('warehouse_id', $warehouseIds)
                     ->where('source', DamageSource::AgentReturn->value)

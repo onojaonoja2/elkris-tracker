@@ -5,6 +5,7 @@ namespace App\Filament\Resources\ChartOfAccounts;
 use App\Enums\AccountType;
 use App\Enums\CashFlowCategory;
 use App\Filament\Navigation\HasRoleBasedNavigationGroup;
+use App\Filament\Navigation\HidesFinanceNavigationFromSupervisors;
 use App\Filament\Resources\ChartOfAccounts\Pages\CreateAccount;
 use App\Filament\Resources\ChartOfAccounts\Pages\EditAccount;
 use App\Filament\Resources\ChartOfAccounts\Pages\ListAccounts;
@@ -27,6 +28,7 @@ use Illuminate\Database\Eloquent\Model;
 class ChartOfAccountsResource extends Resource
 {
     use HasRoleBasedNavigationGroup;
+    use HidesFinanceNavigationFromSupervisors;
 
     protected static ?string $model = Account::class;
 
@@ -126,17 +128,17 @@ class ChartOfAccountsResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return auth()->user()?->isFinanceViewer() ?? false;
+        return auth()->user()?->canAccessFinance() ?? false;
     }
 
     public static function canCreate(): bool
     {
-        return auth()->user()?->canManageFinanceSetup() ?? false;
+        return auth()->user()?->canManageFinanceMasterData() ?? false;
     }
 
     public static function canEdit(Model $record): bool
     {
-        return auth()->user()?->canManageFinanceSetup() ?? false;
+        return auth()->user()?->canManageFinanceMasterData() ?? false;
     }
 
     public static function canDelete(Model $record): bool

@@ -26,7 +26,7 @@ class WarehouseRepacksWidget extends BaseWidget
     public function table(Table $table): Table
     {
         $warehouseIds = (auth()->user()?->canManageWarehouses() && ! auth()->user()->hasAnyRole(['admin', 'manager']))
-            ? auth()->user()->managedWarehouses()->pluck('id')
+            ? auth()->user()->warehouseIdsInCharge()
             : null;
 
         return $table

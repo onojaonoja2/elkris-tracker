@@ -34,7 +34,7 @@ class WarehouseDamagedStockTable extends TableWidget
 
     public function table(Table $table): Table
     {
-        $warehouseIds = auth()->user()->managedWarehouses()->pluck('id');
+        $warehouseIds = auth()->user()->warehouseIdsInCharge();
 
         $excludeCurrentWarehouseOptions = fn (int $currentWarehouseId): array => array_filter(
             WarehouseOptions::for(),
@@ -158,7 +158,7 @@ class WarehouseDamagedStockTable extends TableWidget
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
                     ->visible(function (DamagedInventory $record): bool {
-                        $warehouseIds = auth()->user()->managedWarehouses()->pluck('id')->map(fn ($id): int => (int) $id);
+                        $warehouseIds = auth()->user()->warehouseIdsInCharge()->map(fn ($id): int => (int) $id);
 
                         return $record->status === 'dispatched'
                             && $warehouseIds->contains((int) $record->destination_warehouse_id);

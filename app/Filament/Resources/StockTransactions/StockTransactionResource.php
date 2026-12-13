@@ -48,7 +48,7 @@ class StockTransactionResource extends Resource
         $user = auth()->user();
 
         if ($user->hasRole('warehouse_manager')) {
-            $warehouseIds = $user->managedWarehouses()->pluck('id');
+            $warehouseIds = $user->warehouseIdsInCharge();
 
             return $query->whereIn('stock_transactions.warehouse_id', $warehouseIds);
         }

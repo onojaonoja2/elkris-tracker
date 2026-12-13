@@ -4,6 +4,7 @@ namespace Tests\Feature\Dashboards;
 
 use App\Filament\Pages\AccountantDashboard;
 use App\Filament\Pages\GeneralAccountantDashboard;
+use App\Filament\Pages\SalesOrdersDashboard;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -47,6 +48,17 @@ class DashboardBreakdownTest extends TestCase
         $this->actingAs($user)
             ->get('/admin/sales-orders-dashboard')
             ->assertOk();
+    }
+
+    public function test_sales_dashboard_uses_the_all_orders_breakdown_action(): void
+    {
+        $user = User::factory()->sales()->create();
+
+        $this->actingAs($user);
+
+        Livewire::test(SalesOrdersDashboard::class)
+            ->assertOk()
+            ->assertActionVisible('allOrderBreakdown');
     }
 
     public function test_manager_dashboard_renders(): void

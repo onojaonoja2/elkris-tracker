@@ -5,7 +5,7 @@ namespace App\Filament\Resources\PaymentVouchers\Pages;
 use App\Enums\VoucherType;
 use App\Filament\Resources\PaymentVouchers\PaymentVoucherResource;
 use App\Models\Customer;
-use App\Services\PaymentVoucherService;
+use App\Services\FinanceDocumentService;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
 
@@ -14,6 +14,18 @@ class CreatePaymentVoucher extends CreateRecord
     protected static string $resource = PaymentVoucherResource::class;
 
     protected function handleRecordCreation(array $data): Model
+    {
+        return FinanceDocumentService::createPaymentVoucher(
+            self::prepareVoucherData($data),
+            auth()->user(),
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public static function prepareVoucherData(array $data): array
     {
         $type = $data['type'] ?? null;
         $typeValue = $type instanceof VoucherType ? $type->value : $type;
@@ -28,6 +40,6 @@ class CreatePaymentVoucher extends CreateRecord
 
         unset($data['customer_id']);
 
-        return PaymentVoucherService::create($data, auth()->user());
+        return $data;
     }
 }

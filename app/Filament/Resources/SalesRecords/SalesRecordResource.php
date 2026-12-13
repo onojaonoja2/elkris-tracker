@@ -11,6 +11,7 @@ use App\Filament\Resources\SalesRecords\Tables\SalesRecordsTable;
 use App\Filament\Traits\HasViewModal;
 use App\Models\SalesRecord;
 use App\Support\AccountantScope;
+use App\Support\SalesScope;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -26,7 +27,7 @@ class SalesRecordResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedDocumentText;
 
-    protected static array $navigationRoles = ['admin', 'manager', 'supervisor', 'accountant', 'general_accountant', 'auditor', 'merchandiser'];
+    protected static array $navigationRoles = ['admin', 'manager', 'supervisor', 'regional_manager', 'area_sales_manager', 'accountant', 'general_accountant', 'auditor', 'merchandiser'];
 
     protected static bool $shouldRegisterNavigation = true;
 
@@ -49,14 +50,14 @@ class SalesRecordResource extends Resource
     {
         return auth()->user()->hasAnyRole([
             'open_market', 'retail_market', 'community_sales_representative', 'merchandiser',
-            'supervisor', 'accountant', 'admin', 'manager',
+            'supervisor', 'regional_manager', 'area_sales_manager', 'accountant', 'admin', 'manager',
             'auditor',
         ]);
     }
 
     public static function canCreate(): bool
     {
-        return auth()->user()->hasAnyRole(['open_market', 'retail_market', 'community_sales_representative', 'merchandiser', 'admin']);
+        return auth()->user()->hasAnyRole(['open_market', 'retail_market', 'community_sales_representative', 'merchandiser', 'area_sales_manager', 'admin']);
     }
 
     public static function canEditAny(): bool
@@ -90,6 +91,10 @@ class SalesRecordResource extends Resource
 
         if ($user->hasRole('accountant')) {
             $query = AccountantScope::for($user)->applyToSalesRecords($query);
+        }
+
+        if ($user->isRegionalManager() || $user->isAreaSalesManager() || $user->hasRole('supervisor')) {
+            $query = SalesScope::for($user)->applyToSalesRecords($query);
         }
 
         return $query;

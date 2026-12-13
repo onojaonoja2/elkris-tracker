@@ -6,6 +6,7 @@ use App\Enums\AccountType;
 use App\Enums\InvoiceStatus;
 use App\Enums\InvoiceType;
 use App\Filament\Navigation\HasRoleBasedNavigationGroup;
+use App\Filament\Navigation\HidesFinanceNavigationFromSupervisors;
 use App\Filament\Resources\Invoices\Pages\CreateInvoice;
 use App\Filament\Resources\Invoices\Pages\EditInvoice;
 use App\Filament\Resources\Invoices\Pages\ListInvoices;
@@ -17,6 +18,7 @@ use App\Models\ProductType;
 use App\Models\PurchaseOrder;
 use App\Models\Supplier;
 use App\Services\FinanceDocumentExporter;
+use App\Services\FinanceDocumentService;
 use App\Services\InvoiceService;
 use App\Services\SupplierInvoiceMatchingService;
 use BackedEnum;
@@ -38,13 +40,16 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\ValidationException;
 
 class InvoiceResource extends Resource
 {
     use HasRoleBasedNavigationGroup;
+    use HidesFinanceNavigationFromSupervisors;
 
     protected static ?string $model = Invoice::class;
 
@@ -196,7 +201,13 @@ class InvoiceResource extends Resource
                 ->schema([
                     TextEntry::make('number'),
                     TextEntry::make('type')->badge(),
-                    TextEntry::make('status')->badge(),
+                    TextEntry::make('status')
+                        ->badge()
+                        ->state(fn (Invoice $record): string => $record->approvalStatusLabel())
+                        ->color(fn (Invoice $record): string => $record->approvalStatusColor()),
+                    TextEntry::make('poster.name')
+                        ->label('Approved / Posted By')
+                        ->placeholder('-'),
                     TextEntry::make('customer.customer_name')->label('Customer')->placeholder('—'),
                     TextEntry::make('supplier.name')->label('Supplier')->placeholder('—'),
                     TextEntry::make('vendor_name')->label('Supplier Name (legacy)')->placeholder('—'),
@@ -278,14 +289,25 @@ class InvoiceResource extends Resource
                     ->sortable(),
                 TextColumn::make('status')
                     ->badge()
+                    ->state(fn (Invoice $record): string => $record->approvalStatusLabel())
+                    ->color(fn (Invoice $record): string => $record->approvalStatusColor())
                     ->sortable(),
                 TextColumn::make('match_status')
                     ->label('Matching')
                     ->badge()
                     ->sortable()
                     ->toggleable(),
+                TextColumn::make('poster.name')
+                    ->label('Approved / Posted By')
+                    ->placeholder('-')
+                    ->toggleable(),
             ])
             ->defaultSort('invoice_date', 'desc')
+            ->filters([
+                Filter::make('pending_approval')
+                    ->label('Pending Approval')
+                    ->query(fn (Builder $query): Builder => $query->pendingApproval()),
+            ])
             ->recordActions([
                 ViewAction::make(),
                 Action::make('pdf')
@@ -310,26 +332,27 @@ class InvoiceResource extends Resource
                             ->body($record->fresh()->match_notes)
                             ->send();
                     }),
-                Action::make('post')
-                    ->label('Post')
+                Action::make('approve')
+                    ->label('Approve & Post')
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
-                    ->visible(fn (Invoice $record): bool => $record->isDraft())
+                    ->visible(fn (Invoice $record): bool => $record->isDraft()
+                        && (auth()->user()?->canApproveFinanceDocuments() ?? false))
                     ->requiresConfirmation()
                     ->action(function (Invoice $record): void {
                         try {
-                            InvoiceService::post($record, auth()->user());
+                            FinanceDocumentService::approve($record, auth()->user());
                         } catch (ValidationException $exception) {
                             Notification::make()
                                 ->danger()
-                                ->title('Invoice could not be posted')
+                                ->title('Invoice could not be approved')
                                 ->body(collect($exception->errors())->flatten()->implode(' '))
                                 ->send();
 
                             return;
                         }
 
-                        Notification::make()->success()->title('Invoice posted')->send();
+                        Notification::make()->success()->title('Invoice approved and posted')->send();
                     }),
                 Action::make('void')
                     ->label('Void')
@@ -368,22 +391,22 @@ class InvoiceResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return auth()->user()?->isFinanceViewer() ?? false;
+        return auth()->user()?->canAccessFinance() ?? false;
     }
 
     public static function canCreate(): bool
     {
-        return auth()->user()?->isFinanceViewer() ?? false;
+        return auth()->user()?->canAccessFinance() ?? false;
     }
 
     public static function canEdit(Model $record): bool
     {
-        return $record->isDraft() && (auth()->user()?->isFinanceViewer() ?? false);
+        return $record->isDraft() && (auth()->user()?->canAccessFinance() ?? false);
     }
 
     public static function canDelete(Model $record): bool
     {
-        return $record->isDraft() && (auth()->user()?->isFinanceViewer() ?? false);
+        return $record->isDraft() && (auth()->user()?->canAccessFinance() ?? false);
     }
 
     public static function getPages(): array

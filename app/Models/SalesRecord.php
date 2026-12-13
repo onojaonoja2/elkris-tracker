@@ -125,7 +125,7 @@ class SalesRecord extends Model implements Auditable
                 : null;
             $salesRecord->area_sales_manager_id ??= $agent->isCommunitySalesRep()
                 ? $agent->area_sales_manager_id
-                : null;
+                : ($agent->isAreaSalesManager() ? $agent->id : null);
         });
 
         static::saving(function (SalesRecord $salesRecord) {
@@ -169,6 +169,14 @@ class SalesRecord extends Model implements Auditable
         return $this->agent?->hasRole('community_sales_representative') ?? false;
     }
 
+    public function requiresSupervisorApproval(): bool
+    {
+        return $this->agent?->hasAnyRole([
+            'community_sales_representative',
+            'area_sales_manager',
+        ]) ?? false;
+    }
+
     public function isMerchandiserSale(): bool
     {
         return $this->agent_type === 'merchandiser'
@@ -188,8 +196,15 @@ class SalesRecord extends Model implements Auditable
 
     public function requiresWarehouseAllocation(): bool
     {
-        return in_array($this->agent_type, ['open_market', 'retail_market', 'sales'], true)
-            && $this->stock_source !== 'held';
+        return in_array($this->agent_type, [
+            'open_market',
+            'retail_market',
+            'sales',
+            'community_sales_representative',
+            'area_sales_manager',
+        ], true)
+            && $this->stock_source !== 'held'
+            && $this->stock_deducted_at === null;
     }
 
     public function isOutstanding(): bool

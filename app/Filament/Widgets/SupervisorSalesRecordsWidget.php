@@ -39,11 +39,17 @@ class SupervisorSalesRecordsWidget extends TableWidget
         [$from, $to] = DashboardDateScope::fromSession();
 
         $scope = SalesScope::for(auth()->user());
+        $user = auth()->user();
+        $agentIds = $scope->csrIds();
+
+        if ($user?->hasRole('supervisor')) {
+            $agentIds = array_values(array_unique([...$agentIds, ...$scope->asmIds()]));
+        }
 
         return $table
             ->query(
                 fn () => $scope->applyToSalesRecords(SalesRecord::query())
-                    ->whereIn('agent_id', $scope->csrIds())
+                    ->whereIn('agent_id', $agentIds)
                     ->whereBetween('created_at', [$from, $to])
                     ->with('agent')
             )
@@ -73,9 +79,11 @@ class SupervisorSalesRecordsWidget extends TableWidget
             ])
             ->filters([
                 SelectFilter::make('agent_id')
-                    ->label('CSR')
-                    ->options(fn () => User::where('role', 'community_sales_representative')
+                    ->label('Agent')
+                    ->options(fn () => User::query()
+                        ->whereIn('role', ['community_sales_representative', 'area_sales_manager'])
                         ->active()
+                        ->orderBy('name')
                         ->pluck('name', 'id'))
                     ->query(fn (Builder $query, array $data) => $query->when(
                         $data['value'] ?? null,
@@ -118,8 +126,7 @@ class SupervisorSalesRecordsWidget extends TableWidget
                     ->requiresConfirmation()
                     ->modalHeading('Approve Sales Record')
                     ->modalDescription('Confirm supervisor approval. The record will be forwarded to the accountant for final approval.')
-                    ->visible(fn (SalesRecord $record): bool => in_array($record->status, ['pending', 'receipt_uploaded'], true)
-                        && $record->supervisor_verified_at === null),
+                    ->visible(fn (SalesRecord $record): bool => $this->canSupervisorActOn($record)),
 
                 Action::make('supervisorReject')
                     ->label('Reject')
@@ -145,6 +152,7 @@ class SupervisorSalesRecordsWidget extends TableWidget
 
                         Notification::make()->title('Sales record rejected and stock restored')->danger()->send();
                     })
+                    ->visible(fn (SalesRecord $record): bool => $this->canSupervisorActOn($record))
                     ->requiresConfirmation(),
             ])
             ->headerActions([
@@ -153,5 +161,22 @@ class SupervisorSalesRecordsWidget extends TableWidget
             ])
             ->defaultSort('created_at', 'desc')
             ->paginated([10, 25, 50]);
+    }
+
+    private function canSupervisorActOn(SalesRecord $record): bool
+    {
+        if (! in_array($record->status, ['pending', 'receipt_uploaded'], true)
+            || $record->supervisor_verified_at !== null) {
+            return false;
+        }
+
+        if (! $record->agent?->isAreaSalesManager()) {
+            return true;
+        }
+
+        $actor = auth()->user();
+
+        return $actor?->hasRole('supervisor') === true
+            && (int) $actor->id !== (int) $record->agent_id;
     }
 }

@@ -33,7 +33,7 @@ class StockTransferForm
                         $user = auth()->user();
 
                         $query = User::where('is_active', true)
-                            ->whereIn('role', ['community_sales_representative', 'open_market', 'retail_market']);
+                            ->whereIn('role', ['community_sales_representative', 'area_sales_manager', 'open_market', 'retail_market']);
 
                         if ($user->hasRole('supervisor')) {
                             $query->where(function ($q) use ($user) {
@@ -64,7 +64,7 @@ class StockTransferForm
                         $user = auth()->user();
 
                         $query = User::where('is_active', true)
-                            ->whereIn('role', ['community_sales_representative', 'open_market', 'retail_market']);
+                            ->whereIn('role', ['community_sales_representative', 'area_sales_manager', 'open_market', 'retail_market']);
 
                         if ($user->hasRole('supervisor')) {
                             $query->where(function ($q) use ($user) {

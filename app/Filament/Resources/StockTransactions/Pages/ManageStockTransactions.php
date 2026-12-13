@@ -29,7 +29,7 @@ class ManageStockTransactions extends ManageRecords
                     $transactionsQuery = StockTransaction::query();
 
                     if (auth()->user()->hasRole('warehouse_manager')) {
-                        $warehouseIds = $user->managedWarehouses()->pluck('id');
+                        $warehouseIds = $user->warehouseIdsInCharge();
                         $transactionsQuery->whereIn('stock_transactions.warehouse_id', $warehouseIds);
                     }
 

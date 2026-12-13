@@ -41,10 +41,16 @@ class AccountantSalesRecordsWidget extends TableWidget
     {
         $query = SalesRecord::where(function ($query) {
             $query->where(function ($query) {
-                $query->whereHas('agent', fn ($query) => $query->where('role', UserRole::CommunitySalesRepresentative->value))
+                $query->whereHas('agent', fn ($query) => $query->whereIn('role', [
+                    UserRole::CommunitySalesRepresentative->value,
+                    UserRole::AreaSalesManager->value,
+                ]))
                     ->whereNotNull('supervisor_verified_at');
             })
-                ->orWhereDoesntHave('agent', fn ($query) => $query->where('role', UserRole::CommunitySalesRepresentative->value));
+                ->orWhereDoesntHave('agent', fn ($query) => $query->whereIn('role', [
+                    UserRole::CommunitySalesRepresentative->value,
+                    UserRole::AreaSalesManager->value,
+                ]));
         })
             ->where(function ($query): void {
                 $query->whereIn('status', ['pending', 'receipt_uploaded'])

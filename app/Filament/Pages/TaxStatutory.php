@@ -55,12 +55,12 @@ class TaxStatutory extends Page
 
     public static function canAccess(): bool
     {
-        return auth()->check() && auth()->user()->isFinanceViewer();
+        return auth()->check() && auth()->user()->canAccessFinance();
     }
 
     public static function shouldRegisterNavigation(): bool
     {
-        return static::canAccess();
+        return static::canAccess() && ! auth()->user()->hasRole('supervisor');
     }
 
     public function mount(): void

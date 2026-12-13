@@ -5,8 +5,10 @@ namespace App\Filament\Resources\SalesRecords\Tables;
 use App\Filament\Resources\SalesRecords\SalesRecordResource;
 use App\Models\ProductType;
 use App\Models\SalesRecord;
+use App\Models\User;
 use App\Services\SalesRecordDeletionService;
 use App\Services\SalesRecordService;
+use App\Support\SalesScope;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Forms\Components\DatePicker;
@@ -19,6 +21,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -224,6 +227,49 @@ class SalesRecordsTable
                                 fn (Builder $query) => $query->where('credit_status', $data['credit_status_filter']),
                             );
                     }),
+
+                SelectFilter::make('agent_role')
+                    ->label('Agent Role')
+                    ->options([
+                        'area_sales_manager' => 'Area Sales Manager',
+                        'community_sales_representative' => 'Community Sales Representative',
+                        'merchandiser' => 'Merchandiser',
+                        'open_market' => 'Open Market Agent',
+                        'retail_market' => 'Retail Market Agent',
+                        'warehouse_manager' => 'Warehouse Manager',
+                        'regional_manager' => 'Regional Manager',
+                    ])
+                    ->query(fn (Builder $query, array $data): Builder => $query
+                        ->when(
+                            $data['value'] ?? null,
+                            fn (Builder $query, string $role): Builder => $query
+                                ->whereHas('agent', fn (Builder $query) => $query->where('role', $role)),
+                        )),
+
+                SelectFilter::make('area_sales_manager_id')
+                    ->label('Area Sales Manager')
+                    ->searchable()
+                    ->options(function (): array {
+                        $user = auth()->user();
+                        $isScoped = $user->isRegionalManager()
+                            || $user->isAreaSalesManager()
+                            || $user->hasRole('supervisor');
+
+                        return User::query()
+                            ->where('role', 'area_sales_manager')
+                            ->when(
+                                $isScoped,
+                                fn (Builder $query) => $query->whereIn('id', SalesScope::for($user)->asmIds() ?: [-1]),
+                            )
+                            ->orderBy('name')
+                            ->pluck('name', 'id')
+                            ->all();
+                    })
+                    ->query(fn (Builder $query, array $data): Builder => $query
+                        ->when(
+                            $data['value'] ?? null,
+                            fn (Builder $query, int $asmId): Builder => $query->where('area_sales_manager_id', $asmId),
+                        )),
             ])
             ->recordActions([
 
@@ -335,7 +381,10 @@ class SalesRecordsTable
                     ->label('Approve (Accountant)')
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
-                    ->visible(fn (SalesRecord $record) => ! $record->isMerchandiserSale() && $record->status === 'pending' && (auth()->user()?->isFinanceViewer() ?? false))
+                    ->visible(fn (SalesRecord $record) => ! $record->isMerchandiserSale()
+                        && $record->status === 'pending'
+                        && (! $record->requiresSupervisorApproval() || $record->supervisor_verified_at !== null)
+                        && (auth()->user()?->isFinanceViewer() ?? false))
                     ->form(function () {
                         return [
                             Textarea::make('accountant_notes')
@@ -366,7 +415,10 @@ class SalesRecordsTable
                     ->label('Reject (Accountant)')
                     ->icon('heroicon-o-x-circle')
                     ->color('danger')
-                    ->visible(fn (SalesRecord $record) => ! $record->isMerchandiserSale() && $record->status === 'pending' && (auth()->user()?->isFinanceViewer() ?? false))
+                    ->visible(fn (SalesRecord $record) => ! $record->isMerchandiserSale()
+                        && $record->status === 'pending'
+                        && (! $record->requiresSupervisorApproval() || $record->supervisor_verified_at !== null)
+                        && (auth()->user()?->isFinanceViewer() ?? false))
                     ->form([
                         Textarea::make('rejection_reason')
                             ->label('Reason for Rejection')

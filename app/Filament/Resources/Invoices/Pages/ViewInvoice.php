@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Invoices\Pages;
 use App\Enums\InvoiceStatus;
 use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Services\FinanceDocumentExporter;
+use App\Services\FinanceDocumentService;
 use App\Services\InvoiceService;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
@@ -27,19 +28,20 @@ class ViewInvoice extends ViewRecord
                 ->action(fn () => FinanceDocumentExporter::invoice($this->record)),
             EditAction::make()
                 ->visible(fn (): bool => $this->record->isDraft()),
-            Action::make('post')
-                ->label('Post Invoice')
+            Action::make('approve')
+                ->label('Approve & Post')
                 ->icon('heroicon-o-check-circle')
                 ->color('success')
-                ->visible(fn (): bool => $this->record->isDraft())
+                ->visible(fn (): bool => $this->record->isDraft()
+                    && (auth()->user()?->canApproveFinanceDocuments() ?? false))
                 ->requiresConfirmation()
                 ->action(function (): void {
                     try {
-                        InvoiceService::post($this->record, auth()->user());
+                        FinanceDocumentService::approve($this->record, auth()->user());
                     } catch (ValidationException $exception) {
                         Notification::make()
                             ->danger()
-                            ->title('Invoice could not be posted')
+                            ->title('Invoice could not be approved')
                             ->body(collect($exception->errors())->flatten()->implode(' '))
                             ->send();
 
@@ -47,7 +49,7 @@ class ViewInvoice extends ViewRecord
                     }
 
                     $this->record->refresh();
-                    Notification::make()->success()->title('Invoice posted')->send();
+                    Notification::make()->success()->title('Invoice approved and posted')->send();
                 }),
             Action::make('void')
                 ->label('Void Invoice')
