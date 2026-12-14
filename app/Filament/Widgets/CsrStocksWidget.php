@@ -25,6 +25,7 @@ class CsrStocksWidget extends TableWidget
             'community_sales_representative',
             'merchandiser',
             'area_sales_manager',
+            'regional_manager',
         ]) ?? false;
     }
 

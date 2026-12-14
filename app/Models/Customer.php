@@ -420,6 +420,22 @@ class Customer extends Model implements Auditable
             });
         }
 
+        if ($user->hasRole(UserRole::RegionalManager->value)) {
+            $regionId = $user->currentSalesRegionId();
+
+            if (! $regionId) {
+                return $query->where('agent_id', $user->id);
+            }
+
+            return $query->where(function (Builder $query) use ($user, $regionId): void {
+                $query->where('agent_id', $user->id)
+                    ->orWhereHas('agent', fn (Builder $query) => $query
+                        ->where('sales_region_id', $regionId))
+                    ->orWhereHas('stateRelation', fn (Builder $query) => $query
+                        ->where('sales_region_id', $regionId));
+            });
+        }
+
         if ($user->hasAnyRole([
             UserRole::FieldAgent->value,
             UserRole::CommunitySalesRepresentative->value,

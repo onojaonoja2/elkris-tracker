@@ -13,6 +13,28 @@ class CustomerResolver
         ?int $agentId = null,
         ?int $stateId = null,
     ): ?Customer {
+        return self::resolveOrCreate(
+            $customerId,
+            $customerName,
+            $customerPhone,
+            $agentId,
+            $stateId,
+            'Credit Customer',
+        );
+    }
+
+    /**
+     * Resolve an existing customer or create one from the details entered on
+     * a finance document.
+     */
+    public static function resolveOrCreate(
+        ?int $customerId,
+        ?string $customerName,
+        ?string $customerPhone = null,
+        ?int $agentId = null,
+        ?int $stateId = null,
+        string $fallbackName = 'Customer',
+    ): ?Customer {
         if ($customerId) {
             $customer = Customer::find($customerId);
 
@@ -28,7 +50,9 @@ class CustomerResolver
 
         if ($phone) {
             $customer = Customer::query()->where('phone_number', $phone)->first();
-        } elseif ($name) {
+        }
+
+        if (! $customer && $name) {
             $customer = Customer::query()->where('customer_name', $name)->first();
         }
 
@@ -41,7 +65,7 @@ class CustomerResolver
         }
 
         return Customer::create([
-            'customer_name' => $name ?? 'Credit Customer',
+            'customer_name' => $name ?? $fallbackName,
             'phone_number' => $phone,
             'agent_id' => $agentId,
             'state_id' => $stateId,

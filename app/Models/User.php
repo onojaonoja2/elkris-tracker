@@ -26,7 +26,7 @@ class User extends Authenticatable implements Auditable, FilamentUser
     /** @use HasFactory<UserFactory> */
     use AuditableTrait, HasApiTokens, HasCopilotChat, HasFactory, Notifiable;
 
-    protected $fillable = ['name', 'email', 'phone', 'password', 'role', 'additional_roles', 'my_id', 'lead_id', 'portfolio_agent_id', 'state_id', 'lga_id', 'assigned_cities', 'is_active', 'sms_notifications', 'suspended_at', 'suspension_reason', 'supervisor_scope', 'sales_region_id', 'regional_manager_id', 'area_sales_manager_id', 'distributor_id', 'merchandiser_team_lead_id'];
+    protected $fillable = ['name', 'email', 'phone', 'password', 'role', 'additional_roles', 'my_id', 'lead_id', 'portfolio_agent_id', 'state_id', 'lga_id', 'assigned_cities', 'is_active', 'can_resubmit_receipts', 'sms_notifications', 'suspended_at', 'suspension_reason', 'supervisor_scope', 'sales_region_id', 'regional_manager_id', 'area_sales_manager_id', 'distributor_id', 'merchandiser_team_lead_id'];
 
     protected $hidden = ['password', 'remember_token'];
 
@@ -181,7 +181,10 @@ class User extends Authenticatable implements Auditable, FilamentUser
     public function canManageFinanceMasterData(): bool
     {
         return $this->canManageFinanceSetup()
-            || $this->hasRole(UserRole::Supervisor->value);
+            || $this->hasAnyRole([
+                UserRole::Accountant->value,
+                UserRole::Supervisor->value,
+            ]);
     }
 
     public function canApproveFinanceDocuments(): bool
@@ -273,6 +276,12 @@ class User extends Authenticatable implements Auditable, FilamentUser
     {
         return $this->isFinanceViewer()
             || $this->hasRole(UserRole::Supervisor->value);
+    }
+
+    public function canResubmitReceipts(): bool
+    {
+        return $this->hasRole(UserRole::Admin->value)
+            || (bool) $this->can_resubmit_receipts;
     }
 
     public function isSuspended(): bool
@@ -378,6 +387,7 @@ class User extends Authenticatable implements Auditable, FilamentUser
             'assigned_cities' => 'array',
             'additional_roles' => 'array',
             'is_active' => 'boolean',
+            'can_resubmit_receipts' => 'boolean',
             'sms_notifications' => 'boolean',
             'suspended_at' => 'datetime',
             'supervisor_scope' => SupervisorScope::class,

@@ -12,7 +12,16 @@ class PriceListForm
 {
     public static function configure(Schema $schema): Schema
     {
-        $canManageList = fn (): bool => auth()->user()?->hasAnyRole(['admin', 'general_manager', 'manager']) ?? false;
+        $canManageList = fn (string $operation): bool => match ($operation) {
+            'create' => auth()->user()?->hasAnyRole([
+                'admin',
+                'general_manager',
+                'manager',
+                'accountant',
+                'general_accountant',
+            ]) ?? false,
+            default => auth()->user()?->hasAnyRole(['admin', 'general_manager', 'manager']) ?? false,
+        };
 
         return $schema
             ->components([
@@ -21,38 +30,38 @@ class PriceListForm
                         TextInput::make('name')
                             ->required()
                             ->maxLength(150)
-                            ->disabled(fn (): bool => ! $canManageList())
+                            ->disabled(fn (string $operation): bool => ! $canManageList($operation))
                             ->dehydrated(),
 
                         TextInput::make('code')
                             ->required()
                             ->maxLength(50)
                             ->unique(ignoreRecord: true)
-                            ->disabled(fn (): bool => ! $canManageList())
+                            ->disabled(fn (string $operation): bool => ! $canManageList($operation))
                             ->dehydrated(),
 
                         TextInput::make('currency')
                             ->required()
                             ->default('NGN')
                             ->maxLength(3)
-                            ->disabled(fn (): bool => ! $canManageList())
+                            ->disabled(fn (string $operation): bool => ! $canManageList($operation))
                             ->dehydrated(),
 
                         Toggle::make('is_default')
                             ->label('Default list')
                             ->helperText('The default list supplies prices to orders and sales.')
-                            ->disabled(fn (): bool => ! $canManageList())
+                            ->disabled(fn (string $operation): bool => ! $canManageList($operation))
                             ->dehydrated(),
 
                         Toggle::make('is_active')
                             ->default(true)
-                            ->disabled(fn (): bool => ! $canManageList())
+                            ->disabled(fn (string $operation): bool => ! $canManageList($operation))
                             ->dehydrated(),
 
                         Textarea::make('notes')
                             ->rows(3)
                             ->columnSpanFull()
-                            ->disabled(fn (): bool => ! $canManageList())
+                            ->disabled(fn (string $operation): bool => ! $canManageList($operation))
                             ->dehydrated(),
                     ])
                     ->columns(2)

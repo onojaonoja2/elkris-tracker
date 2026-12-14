@@ -6,11 +6,13 @@ use App\Filament\Pages\AddAgent;
 use App\Filament\Pages\ManagerDashboard;
 use App\Filament\Resources\Users\Pages\CreateUser;
 use App\Filament\Resources\Users\Pages\EditUser;
+use App\Filament\Resources\Users\Pages\ListUsers;
 use App\Filament\Resources\Users\Schemas\UserForm;
 use App\Models\Region;
 use App\Models\SalesRegion;
 use App\Models\State;
 use App\Models\User;
+use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -185,6 +187,31 @@ class UserCreationFormTest extends TestCase
         Livewire::test(EditUser::class, ['record' => $agent->id])
             ->assertFormFieldVisible('phone')
             ->assertFormFieldVisible('sms_notifications');
+    }
+
+    public function test_admin_can_allow_receipt_resubmission_from_the_users_table(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $agent = User::factory()->communitySalesRepresentative()->create([
+            'can_resubmit_receipts' => false,
+        ]);
+        $this->actingAs($admin);
+
+        Livewire::test(ListUsers::class)
+            ->callAction(TestAction::make('allowReceiptResubmission')->table($agent))
+            ->assertNotified('Receipt re-upload allowed');
+
+        $this->assertTrue($agent->fresh()->can_resubmit_receipts);
+    }
+
+    public function test_non_admin_cannot_see_the_receipt_resubmission_toggle(): void
+    {
+        $manager = User::factory()->manager()->create();
+        $agent = User::factory()->communitySalesRepresentative()->create();
+        $this->actingAs($manager);
+
+        Livewire::test(EditUser::class, ['record' => $agent->id])
+            ->assertFormFieldHidden('can_resubmit_receipts');
     }
 
     public function test_manager_dashboard_links_to_agent_creation(): void

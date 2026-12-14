@@ -7,6 +7,7 @@ use App\Filament\Resources\Users\UserResource;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\User;
+use App\Services\CsrAsmAssignmentService;
 use App\Services\SalesHierarchyService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
@@ -54,9 +55,20 @@ class EditUser extends EditRecord
             );
         }
 
+        if (! auth()->user()->hasRole('admin')) {
+            unset($data['can_resubmit_receipts']);
+        }
+
         $data['assignedStates'] = $this->data['assignedStates'] ?? $data['assignedStates'] ?? [];
 
         return SalesHierarchyService::prepare($data, auth()->user(), $this->getRecord());
+    }
+
+    protected function afterSave(): void
+    {
+        if ($this->getRecord()->isAreaSalesManager()) {
+            CsrAsmAssignmentService::syncForAsm($this->getRecord()->fresh('assignedStates'));
+        }
     }
 
     protected function getHeaderActions(): array

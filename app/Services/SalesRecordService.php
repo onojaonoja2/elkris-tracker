@@ -44,6 +44,10 @@ class SalesRecordService
                 ? 'distributor'
                 : ($isWarehouseRole ? 'warehouse' : 'held'));
 
+        if ($stockSource === 'warehouse' && $agent?->isRegionalManager()) {
+            return self::submitWarehouseDirectSale($data, $agentId);
+        }
+
         $data = self::linkCreditCustomer($data, $agentId);
 
         return DB::transaction(function () use ($data, $agentId, $stockSource, $isMerchandiser) {
@@ -1109,10 +1113,33 @@ class SalesRecordService
         });
     }
 
+    public static function actorCanReplaceReceipt(SalesRecord $record, ?User $actor = null): bool
+    {
+        $actor ??= auth()->user();
+
+        if (! $actor || ! $record->receipt_path || $record->status === 'approved') {
+            return false;
+        }
+
+        if ($actor->hasRole('admin')) {
+            return true;
+        }
+
+        if ((int) $record->agent_id !== (int) $actor->id) {
+            return false;
+        }
+
+        if (in_array($record->status, ['pending', 'receipt_uploaded'], true)) {
+            return true;
+        }
+
+        return $record->status === 'rejected' && $actor->canResubmitReceipts();
+    }
+
     /**
      * Replace the payment receipt on a sales record with a corrected upload.
-     * Only the owning agent or an admin may replace, and only while the
-     * record is still editable (not approved or rejected).
+     * Pending records may be corrected by their owner; rejected records may
+     * only be resubmitted by a permitted owner or an admin.
      *
      * @param  array<string, mixed>  $data
      */
@@ -1127,26 +1154,45 @@ class SalesRecordService
                 ]);
             }
 
-            if ($record->isLocked()) {
+            if ($record->status === 'approved') {
                 throw ValidationException::withMessages([
-                    'receipt_path' => 'Receipts on approved or rejected sales cannot be changed.',
+                    'receipt_path' => 'Receipts on approved sales cannot be changed.',
                 ]);
             }
 
             $actor = User::find($actorId);
 
-            if (! $actor || (! $actor->hasRole('admin') && $record->agent_id !== $actorId)) {
+            if (! $actor || ! self::actorCanReplaceReceipt($record, $actor)) {
                 throw ValidationException::withMessages([
-                    'receipt_path' => 'You can only replace receipts on your own sales.',
+                    'receipt_path' => 'You are not permitted to replace this receipt.',
                 ]);
             }
 
             $oldPath = $record->receipt_path;
+            $isRejected = $record->status === 'rejected';
+            $stockDeducted = true;
 
-            $record->update([
+            if ($isRejected) {
+                $stockDeducted = self::reapplyStockForResubmission($record);
+            }
+
+            $attributes = [
                 'receipt_path' => $data['receipt_path'],
                 'receipt_original_name' => $data['receipt_original_name'] ?? $record->receipt_original_name,
-            ]);
+            ];
+
+            if ($isRejected) {
+                $attributes = array_merge($attributes, [
+                    'status' => 'pending',
+                    'rejection_reason' => null,
+                    'accountant_verified_at' => null,
+                    'accountant_verified_by' => null,
+                    'accountant_notes' => null,
+                    'stock_deducted_at' => $stockDeducted ? now() : null,
+                ]);
+            }
+
+            $record->update($attributes);
 
             if ($oldPath && $oldPath !== $data['receipt_path']) {
                 Storage::disk('s3')->delete($oldPath);
@@ -1154,10 +1200,33 @@ class SalesRecordService
         });
     }
 
+    public static function actorCanReplaceCreditAuthorization(SalesRecord $record, ?User $actor = null): bool
+    {
+        $actor ??= auth()->user();
+
+        if (! $actor || ! $record->hasCreditAuthorization() || $record->status === 'approved') {
+            return false;
+        }
+
+        if ($actor->hasRole('admin')) {
+            return true;
+        }
+
+        if ((int) $record->agent_id !== (int) $actor->id) {
+            return false;
+        }
+
+        if (in_array($record->status, ['pending', 'receipt_uploaded'], true)) {
+            return true;
+        }
+
+        return $record->status === 'rejected' && $actor->canResubmitReceipts();
+    }
+
     /**
      * Replace the credit authorization document on a credit sale with a
-     * corrected upload. Only the owning agent or an admin may replace, and
-     * only while the record is still editable (not approved or rejected).
+     * corrected upload. Rejected records may be resubmitted by a permitted
+     * owner or an admin.
      *
      * @param  array<string, mixed>  $data
      */
@@ -1172,26 +1241,45 @@ class SalesRecordService
                 ]);
             }
 
-            if ($record->isLocked()) {
+            if ($record->status === 'approved') {
                 throw ValidationException::withMessages([
-                    'credit_authorization_path' => 'Credit authorization documents on approved or rejected sales cannot be changed.',
+                    'credit_authorization_path' => 'Credit authorization documents on approved sales cannot be changed.',
                 ]);
             }
 
             $actor = User::find($actorId);
 
-            if (! $actor || (! $actor->hasRole('admin') && $record->agent_id !== $actorId)) {
+            if (! $actor || ! self::actorCanReplaceCreditAuthorization($record, $actor)) {
                 throw ValidationException::withMessages([
-                    'credit_authorization_path' => 'You can only replace credit authorization documents on your own sales.',
+                    'credit_authorization_path' => 'You are not permitted to replace this credit authorization document.',
                 ]);
             }
 
             $oldPath = $record->credit_authorization_path;
+            $isRejected = $record->status === 'rejected';
+            $stockDeducted = true;
 
-            $record->update([
+            if ($isRejected) {
+                $stockDeducted = self::reapplyStockForResubmission($record);
+            }
+
+            $attributes = [
                 'credit_authorization_path' => $data['credit_authorization_path'],
                 'credit_authorization_original_name' => $data['credit_authorization_original_name'] ?? $record->credit_authorization_original_name,
-            ]);
+            ];
+
+            if ($isRejected) {
+                $attributes = array_merge($attributes, [
+                    'status' => 'pending',
+                    'rejection_reason' => null,
+                    'accountant_verified_at' => null,
+                    'accountant_verified_by' => null,
+                    'accountant_notes' => null,
+                    'stock_deducted_at' => $stockDeducted ? now() : null,
+                ]);
+            }
+
+            $record->update($attributes);
 
             if ($oldPath && $oldPath !== $data['credit_authorization_path']) {
                 Storage::disk('s3')->delete($oldPath);
@@ -1370,6 +1458,175 @@ class SalesRecordService
             'approved_at' => now(),
             'received_by' => $accountantId,
             'received_at' => now(),
+        ]);
+    }
+
+    /**
+     * Re-apply the stock movement that was reversed when a sales record was
+     * rejected, so the record can enter the approval queue again.
+     */
+    protected static function reapplyStockForResubmission(SalesRecord $record): bool
+    {
+        if ($record->requiresWarehouseAllocation()) {
+            self::reactivateWarehouseStockRequest($record);
+
+            return false;
+        }
+
+        if ($record->stock_deducted_at === null) {
+            return false;
+        }
+
+        if ($record->stock_source === 'distributor' && $record->distributor_id) {
+            DistributorInventoryService::deductForSale($record);
+
+            return true;
+        }
+
+        if ($record->warehouse_id && in_array($record->agent_type, [
+            'warehouse_manager',
+            'regional_manager',
+            'area_sales_manager',
+            'merchandiser',
+        ], true)) {
+            self::deductWarehouseStockForResubmission($record);
+
+            return true;
+        }
+
+        self::deductAgentHeldStockForResubmission($record);
+
+        return true;
+    }
+
+    protected static function deductAgentHeldStockForResubmission(SalesRecord $record): void
+    {
+        $products = $record->products ?? [];
+        $agentId = (int) $record->agent_id;
+
+        foreach ($products as $product) {
+            $productName = $product['product_name'] ?? null;
+            $grammage = (int) ($product['grammage'] ?? 0);
+            $quantity = (int) ($product['quantity'] ?? 0);
+
+            if (! $productName || $grammage <= 0 || $quantity <= 0 || ! $agentId) {
+                continue;
+            }
+
+            $stock = AgentStock::where('user_id', $agentId)
+                ->where('product_name', $productName)
+                ->where('grammage', $grammage)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $stock || $stock->quantity < $quantity) {
+                throw ValidationException::withMessages([
+                    'receipt_path' => 'Insufficient stock for '.$productName
+                        .'. The rejected sale cannot be resubmitted until the stock is available.',
+                ]);
+            }
+        }
+
+        foreach ($products as $product) {
+            $productName = $product['product_name'] ?? null;
+            $grammage = (int) ($product['grammage'] ?? 0);
+            $quantity = (int) ($product['quantity'] ?? 0);
+
+            if (! $productName || $grammage <= 0 || $quantity <= 0 || ! $agentId) {
+                continue;
+            }
+
+            AgentStock::where('user_id', $agentId)
+                ->where('product_name', $productName)
+                ->where('grammage', $grammage)
+                ->lockForUpdate()
+                ->first()
+                ?->decrement('quantity', $quantity);
+        }
+    }
+
+    protected static function deductWarehouseStockForResubmission(SalesRecord $record): void
+    {
+        $warehouseId = (int) $record->warehouse_id;
+        $lines = self::resolveProductLines($record->products ?? []);
+
+        if ($warehouseId <= 0 || $lines === []) {
+            throw ValidationException::withMessages([
+                'receipt_path' => 'This rejected sale has no warehouse stock details to resubmit.',
+            ]);
+        }
+
+        $inventories = self::lockInventoryRows($warehouseId, $lines);
+        $insufficient = self::insufficientInventoryLines($warehouseId, $inventories, $lines);
+
+        if (! empty($insufficient)) {
+            throw ValidationException::withMessages([
+                'receipt_path' => 'Insufficient warehouse stock: '.implode(', ', $insufficient),
+            ]);
+        }
+
+        $consumeBatches = $record->agent_type !== 'merchandiser';
+
+        foreach ($lines as $line) {
+            $key = "{$warehouseId}-{$line['product_type_id']}-{$line['grammage']}";
+
+            $inventories[$key]->decrement('quantity', $line['quantity']);
+
+            if ($consumeBatches) {
+                StockBatchService::consume(
+                    $warehouseId,
+                    (int) $line['product_type_id'],
+                    (int) $line['grammage'],
+                    (float) $line['quantity'],
+                    'Warehouse sale resubmission',
+                    SalesRecord::class,
+                    $record->id,
+                    User::find($record->agent_id),
+                    true,
+                );
+            }
+
+            StockTransaction::create([
+                'type' => 'disbursed',
+                'transaction_date' => now()->toDateString(),
+                'product_type_id' => $line['product_type_id'],
+                'product_name' => $line['product_name'],
+                'grammage' => $line['grammage'],
+                'quantity' => $line['quantity'],
+                'disbursed_to' => "Warehouse sale resubmission (Sales #{$record->id})",
+                'user_id' => $record->agent_id,
+                'warehouse_id' => $warehouseId,
+            ]);
+        }
+    }
+
+    protected static function reactivateWarehouseStockRequest(SalesRecord $record): void
+    {
+        $transfer = StockTransfer::where('sales_record_id', $record->id)
+            ->lockForUpdate()
+            ->first();
+
+        if (! $transfer) {
+            throw ValidationException::withMessages([
+                'receipt_path' => 'The stock request for this sale is missing. Ask an administrator to recreate it.',
+            ]);
+        }
+
+        if ($transfer->status !== StockTransferStatus::Cancelled) {
+            return;
+        }
+
+        $transfer->update([
+            'status' => StockTransferStatus::Requested,
+            'requested_by' => $record->agent_id,
+            'approved_by' => null,
+            'approved_at' => null,
+            'supervisor_approved_by' => null,
+            'supervisor_approved_at' => null,
+            'dispatched_by' => null,
+            'received_by' => null,
+            'received_at' => null,
+            'rejection_reason' => null,
         ]);
     }
 

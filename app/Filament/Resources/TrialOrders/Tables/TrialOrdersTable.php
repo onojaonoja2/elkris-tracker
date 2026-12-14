@@ -11,11 +11,14 @@ use App\Services\TrialOrderService;
 use Filament\Actions\Action;
 use Filament\Actions\ExportAction;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Textarea;
+use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Validation\ValidationException;
 
 class TrialOrdersTable
 {
@@ -90,6 +93,46 @@ class TrialOrdersTable
             ->recordActions([
 
                 TrialOrderResource::getViewActionForResource(TrialOrderResource::class),
+
+                Action::make('resubmitReceipt')
+                    ->label(fn (TrialOrder $record): string => $record->status === TrialOrderStatus::Rejected
+                        ? 'Re-upload Receipt'
+                        : 'Replace Receipt')
+                    ->icon('heroicon-o-arrow-path')
+                    ->color('warning')
+                    ->visible(fn (TrialOrder $record): bool => app(TrialOrderService::class)->actorCanResubmitReceipt($record))
+                    ->form([
+                        FileUpload::make('receipt_path')
+                            ->label('Payment Receipt')
+                            ->image()
+                            ->maxSize(2048)
+                            ->disk('s3')
+                            ->directory('receipts/trial-orders')
+                            ->visibility('private')
+                            ->imageEditor()
+                            ->storeFileNamesIn('receipt_original_name')
+                            ->required(),
+                    ])
+                    ->action(function (TrialOrder $record, array $data): void {
+                        try {
+                            app(TrialOrderService::class)->resubmitReceipt($record, $data, auth()->user());
+                        } catch (ValidationException $exception) {
+                            Notification::make()
+                                ->danger()
+                                ->title('Receipt could not be re-uploaded')
+                                ->body(collect($exception->errors())->flatten()->implode(' '))
+                                ->send();
+
+                            return;
+                        }
+
+                        Notification::make()
+                            ->title('Receipt re-uploaded')
+                            ->success()
+                            ->send();
+                    })
+                    ->modalHeading('Re-upload Receipt')
+                    ->modalDescription('Upload a corrected receipt. A rejected trial order returns to the accountant review queue.'),
 
                 // ACCOUNTANT: Approve (verify + auto-deduct from creator's stock)
                 Action::make('approveByAccountant')

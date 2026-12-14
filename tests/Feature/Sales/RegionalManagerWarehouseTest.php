@@ -2,21 +2,35 @@
 
 namespace Tests\Feature\Sales;
 
+use App\Enums\StockTransferStatus;
 use App\Filament\Pages\SalesOperationsDashboard;
 use App\Filament\Pages\WarehouseManagerDashboard;
+use App\Filament\Resources\SalesRecords\Pages\CreateSalesRecord;
+use App\Filament\Resources\SalesRecords\Pages\ListSalesRecords;
+use App\Filament\Resources\SalesRecords\SalesRecordResource;
 use App\Filament\Resources\StockTransfers\Pages\ListStockTransfers;
 use App\Filament\Resources\Warehouses\Pages\CreateWarehouse;
+use App\Filament\Widgets\CsrPendingDispatchesWidget;
+use App\Filament\Widgets\CsrSalesRecordsWidget;
+use App\Filament\Widgets\CsrStocksWidget;
 use App\Filament\Widgets\WarehouseStocksWidget;
+use App\Models\AgentStock;
+use App\Models\Customer;
 use App\Models\Inventory;
 use App\Models\ProductType;
 use App\Models\Region;
+use App\Models\SalesRecord;
 use App\Models\SalesRegion;
 use App\Models\State;
 use App\Models\StockTransfer;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Services\SalesRecordService;
+use App\Services\StockTransferService;
+use App\Support\WarehouseOptions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -40,6 +54,8 @@ class RegionalManagerWarehouseTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        Storage::fake('s3');
 
         $this->south = SalesRegion::query()->where('code', 'SOUTH')->firstOrFail();
         $north = SalesRegion::query()->where('code', 'NORTH')->firstOrFail();
@@ -125,6 +141,229 @@ class RegionalManagerWarehouseTest extends TestCase
         $this->assertSame($this->lagos->id, $sale->state_id);
         $this->assertSame($this->south->id, $sale->sales_region_id);
         $this->assertSame(15, Inventory::where('warehouse_id', $this->assignedWarehouse->id)->value('quantity'));
+    }
+
+    public function test_regional_manager_can_open_the_new_sale_form_and_dashboard_actions(): void
+    {
+        $this->actingAs($this->regionalManager);
+
+        $this->assertTrue(SalesRecordResource::canCreate());
+
+        Livewire::test(CreateSalesRecord::class)->assertOk();
+
+        Livewire::test(SalesOperationsDashboard::class)
+            ->assertActionVisible('newSale')
+            ->assertActionVisible('newCustomer')
+            ->assertActionVisible('requestStock');
+    }
+
+    public function test_regional_manager_can_create_a_sale_from_stock_at_hand(): void
+    {
+        AgentStock::factory()->create([
+            'user_id' => $this->regionalManager->id,
+            'product_type_id' => $this->productType->id,
+            'product_name' => $this->productType->name,
+            'grammage' => 100,
+            'quantity' => 10,
+        ]);
+
+        $this->actingAs($this->regionalManager);
+
+        Livewire::test(CreateSalesRecord::class)
+            ->fillForm([
+                'stock_source' => 'held',
+                'is_credit' => false,
+                'customer_name' => 'Regional Customer',
+                'customer_phone' => '08012345678',
+                'products' => [[
+                    'product_name' => $this->productType->name,
+                    'grammage' => '100',
+                    'cartons' => 0,
+                    'pieces' => 3,
+                    'quantity' => 3,
+                    'price' => 1000,
+                ]],
+                'total_value' => 3000,
+                'receipt_path' => UploadedFile::fake()->image('receipt.png'),
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors()
+            ->assertRedirect();
+
+        $record = SalesRecord::query()->where('agent_id', $this->regionalManager->id)->firstOrFail();
+
+        $this->assertSame('regional_manager', $record->agent_type);
+        $this->assertSame('held', $record->stock_source);
+        $this->assertSame($this->south->id, $record->sales_region_id);
+        $this->assertNotNull($record->stock_deducted_at);
+        $this->assertSame(7, (int) AgentStock::query()->where('user_id', $this->regionalManager->id)->sum('quantity'));
+    }
+
+    public function test_regional_manager_can_create_a_direct_warehouse_sale_through_the_form(): void
+    {
+        $this->actingAs($this->regionalManager);
+
+        Livewire::test(CreateSalesRecord::class)
+            ->fillForm([
+                'stock_source' => 'warehouse',
+                'warehouse_id' => $this->assignedWarehouse->id,
+                'is_credit' => false,
+                'customer_name' => 'Warehouse Customer',
+                'customer_phone' => '08012345678',
+                'products' => [[
+                    'product_name' => $this->productType->name,
+                    'grammage' => '100',
+                    'cartons' => 0,
+                    'pieces' => 5,
+                    'quantity' => 5,
+                    'price' => 500,
+                ]],
+                'total_value' => 2500,
+                'receipt_path' => UploadedFile::fake()->image('warehouse-receipt.png'),
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors()
+            ->assertRedirect();
+
+        $record = SalesRecord::query()->where('agent_id', $this->regionalManager->id)->firstOrFail();
+
+        $this->assertSame('warehouse', $record->stock_source);
+        $this->assertSame($this->assignedWarehouse->id, $record->warehouse_id);
+        $this->assertSame($this->lagos->id, $record->state_id);
+        $this->assertSame($this->south->id, $record->sales_region_id);
+        $this->assertNotNull($record->stock_deducted_at);
+        $this->assertSame(15, (int) Inventory::query()->where('warehouse_id', $this->assignedWarehouse->id)->value('quantity'));
+        $this->assertDatabaseMissing('stock_transfers', ['sales_record_id' => $record->id]);
+    }
+
+    public function test_regional_manager_warehouse_options_are_limited_to_assigned_warehouses(): void
+    {
+        $options = WarehouseOptions::forRegionalManager($this->regionalManager);
+
+        $this->assertArrayHasKey($this->assignedWarehouse->id, $options);
+        $this->assertArrayNotHasKey($this->unassignedWarehouse->id, $options);
+    }
+
+    public function test_regional_manager_can_see_own_stock_and_sales_records(): void
+    {
+        $stock = AgentStock::factory()->create([
+            'user_id' => $this->regionalManager->id,
+            'product_type_id' => $this->productType->id,
+            'product_name' => $this->productType->name,
+            'grammage' => 100,
+            'quantity' => 6,
+        ]);
+
+        $record = SalesRecord::factory()->create([
+            'agent_id' => $this->regionalManager->id,
+            'agent_type' => 'regional_manager',
+            'sales_region_id' => $this->south->id,
+            'state_id' => $this->lagos->id,
+        ]);
+
+        $this->actingAs($this->regionalManager);
+
+        Livewire::test(CsrStocksWidget::class)
+            ->assertCanSeeTableRecords([$stock]);
+
+        Livewire::test(CsrSalesRecordsWidget::class)
+            ->assertCanSeeTableRecords([$record]);
+
+        Livewire::test(ListSalesRecords::class)
+            ->assertCanSeeTableRecords([$record]);
+    }
+
+    public function test_regional_manager_can_request_stock_from_an_assigned_warehouse(): void
+    {
+        $this->actingAs($this->regionalManager);
+
+        Livewire::test(SalesOperationsDashboard::class)
+            ->mountAction('requestStock')
+            ->set('mountedActions.0.data.from_warehouse_id', $this->assignedWarehouse->id)
+            ->set('mountedActions.0.data.items', [[
+                'product_type_id' => $this->productType->id,
+                'grammage' => '100',
+                'quantity' => 2,
+            ]])
+            ->callMountedAction()
+            ->assertHasNoActionErrors();
+
+        $this->assertDatabaseHas('stock_transfers', [
+            'from_warehouse_id' => $this->assignedWarehouse->id,
+            'to_agent_id' => $this->regionalManager->id,
+            'requested_by' => $this->regionalManager->id,
+            'status' => 'requested',
+        ]);
+    }
+
+    public function test_regional_manager_cannot_request_stock_from_an_unassigned_warehouse(): void
+    {
+        $this->actingAs($this->regionalManager);
+
+        Livewire::test(SalesOperationsDashboard::class)
+            ->mountAction('requestStock')
+            ->set('mountedActions.0.data.from_warehouse_id', $this->unassignedWarehouse->id)
+            ->set('mountedActions.0.data.items', [[
+                'product_type_id' => $this->productType->id,
+                'grammage' => '100',
+                'quantity' => 2,
+            ]])
+            ->callMountedAction()
+            ->assertHasActionErrors();
+
+        $this->assertDatabaseMissing('stock_transfers', [
+            'from_warehouse_id' => $this->unassignedWarehouse->id,
+            'to_agent_id' => $this->regionalManager->id,
+        ]);
+    }
+
+    public function test_regional_manager_can_receive_stock_dispatched_to_them(): void
+    {
+        $transfer = StockTransfer::query()->create([
+            'from_warehouse_id' => $this->assignedWarehouse->id,
+            'to_agent_id' => $this->regionalManager->id,
+            'requested_by' => $this->regionalManager->id,
+            'status' => StockTransferStatus::Dispatched,
+        ]);
+
+        $item = $transfer->items()->create([
+            'product_type_id' => $this->productType->id,
+            'grammage' => 100,
+            'quantity' => 4,
+        ]);
+
+        $this->actingAs($this->regionalManager);
+
+        Livewire::test(CsrPendingDispatchesWidget::class)
+            ->assertCanSeeTableRecords([$transfer]);
+
+        StockTransferService::receive($transfer, [[
+            'item_id' => $item->id,
+            'accepted_quantity' => 4,
+            'rejected_quantity' => 0,
+        ]]);
+
+        $this->assertDatabaseHas('agent_stocks', [
+            'user_id' => $this->regionalManager->id,
+            'product_type_id' => $this->productType->id,
+            'grammage' => 100,
+            'quantity' => 4,
+        ]);
+    }
+
+    public function test_regional_manager_sees_customers_in_their_region(): void
+    {
+        $regionalCustomer = Customer::factory()->create([
+            'agent_id' => null,
+            'state_id' => $this->lagos->id,
+        ]);
+        $otherCustomer = Customer::factory()->create([
+            'agent_id' => null,
+            'state_id' => $this->unassignedWarehouse->state_id,
+        ]);
+
+        $this->assertTrue(Customer::visibleTo($this->regionalManager)->whereKey($regionalCustomer->id)->exists());
+        $this->assertFalse(Customer::visibleTo($this->regionalManager)->whereKey($otherCustomer->id)->exists());
     }
 
     public function test_regional_manager_can_dispatch_stock_from_an_assigned_warehouse(): void

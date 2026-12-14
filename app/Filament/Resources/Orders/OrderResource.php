@@ -346,8 +346,20 @@ class OrderResource extends Resource
 
     private static function canReplacePaymentProof(Order $record): bool
     {
-        return $record->hasPaymentProof()
-            && auth()->user()->hasAnyRole(['admin', 'sales', 'rep', 'lead']);
+        $user = auth()->user();
+
+        if (! $user || ! $record->hasPaymentProof()) {
+            return false;
+        }
+
+        if ($user->hasAnyRole(['admin', 'sales', 'rep', 'lead'])) {
+            return true;
+        }
+
+        $isOwner = (int) $record->user_id === (int) $user->id
+            || (int) $record->assigned_to === (int) $user->id;
+
+        return $isOwner && $user->canResubmitReceipts();
     }
 
     private static function paymentVerificationLabel(Order $record): string

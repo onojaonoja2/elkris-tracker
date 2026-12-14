@@ -6,12 +6,14 @@ use App\Enums\SupervisorScope;
 use App\Models\Lga;
 use App\Models\State;
 use App\Rules\ElevenDigitPhoneNumber;
+use App\Services\CsrAsmAssignmentService;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\MultiSelect;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
@@ -144,6 +146,7 @@ class UserForm
                     ->default(fn (): ?int => auth()->user()?->isAreaSalesManager() ? auth()->id() : null)
                     ->searchable()
                     ->preload()
+                    ->helperText('Auto-filled when exactly one ASM covers the selected state. Select manually when multiple ASMs cover the state.')
                     ->disabled(fn (): bool => auth()->user()?->isAreaSalesManager() ?? false)
                     ->visible(fn (callable $get): bool => self::hasRoleValue($get, 'community_sales_representative'))
                     ->required(fn (callable $get): bool => self::hasRoleValue($get, 'community_sales_representative')
@@ -157,7 +160,30 @@ class UserForm
                     ->required(fn (callable $get): bool => self::hasRoleValue($get, 'community_sales_representative')
                         || self::hasRoleValue($get, 'merchandiser')
                         || (self::hasRoleValue($get, 'supervisor') && $get('supervisor_scope') === 'state'))
-                    ->afterStateUpdated(fn (Set $set) => $set('lga_id', null)),
+                    ->afterStateUpdated(function (Set $set, Get $get, mixed $state): void {
+                        $set('lga_id', null);
+
+                        if (! self::hasRoleValue($get, 'community_sales_representative')) {
+                            return;
+                        }
+
+                        $actor = auth()->user();
+
+                        if (! $actor || $actor->isAreaSalesManager()) {
+                            return;
+                        }
+
+                        $effectiveStateId = $actor->isStateSupervisor()
+                            ? (int) $actor->state_id
+                            : ($state ? (int) $state : null);
+
+                        $asm = CsrAsmAssignmentService::uniqueAsmForState(
+                            $effectiveStateId,
+                            $actor->isRegionalManager() ? (int) $actor->id : null,
+                        );
+
+                        $set('area_sales_manager_id', $asm?->id);
+                    }),
 
                 Select::make('lga_id')
                     ->label('Local Government Area')
@@ -207,6 +233,12 @@ class UserForm
                     ->searchable()
                     ->visible(fn (callable $get) => self::hasRoleValue($get, 'community_sales_representative'))
                     ->live(),
+
+                Toggle::make('can_resubmit_receipts')
+                    ->label('Allow receipt re-upload after rejection')
+                    ->helperText('Lets this user re-upload rejected receipts and re-use the same receipt file while a previous record is still pending or rejected.')
+                    ->visible(fn (): bool => auth()->user()?->hasRole('admin') ?? false)
+                    ->dehydrated(fn (): bool => auth()->user()?->hasRole('admin') ?? false),
             ]);
     }
 

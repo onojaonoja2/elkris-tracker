@@ -44,6 +44,7 @@ use App\Services\PriceResolver;
 use App\Services\SalesRecordService;
 use App\Support\ProductLinePricing;
 use App\Support\ProductTypeOptions;
+use App\Support\WarehouseOptions;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
@@ -130,14 +131,14 @@ class SalesOperationsDashboard extends BaseDashboard
             $this->getClearDateFilterAction(),
         ];
 
-        if (auth()->user()?->isAreaSalesManager()) {
+        if (auth()->user()?->isAreaSalesManager() || auth()->user()?->isRegionalManager()) {
             $actions[] = $this->getNewSaleAction();
             $actions[] = $this->getNewCustomerAction();
             $actions[] = $this->getRequestStockAction();
+        }
 
-            if (Setting::getValue('stock_at_hand_enabled', '0') === '1') {
-                $actions[] = $this->getStockCountAction();
-            }
+        if (auth()->user()?->isAreaSalesManager() && Setting::getValue('stock_at_hand_enabled', '0') === '1') {
+            $actions[] = $this->getStockCountAction();
         }
 
         return $actions;
@@ -167,14 +168,24 @@ class SalesOperationsDashboard extends BaseDashboard
             ->label('Request Stock')
             ->icon('heroicon-o-shopping-cart')
             ->color('warning')
+            ->visible(fn (): bool => ! (auth()->user()?->isRegionalManager() ?? false)
+                || WarehouseOptions::forRegionalManager(auth()->user()) !== [])
             ->form([
                 Select::make('from_warehouse_id')
                     ->label('From Warehouse')
-                    ->options(fn (): array => Warehouse::query()
-                        ->where('is_active', true)
-                        ->orderBy('name')
-                        ->pluck('name', 'id')
-                        ->all())
+                    ->options(function (): array {
+                        $user = auth()->user();
+
+                        if ($user?->isRegionalManager()) {
+                            return WarehouseOptions::forRegionalManager($user);
+                        }
+
+                        return Warehouse::query()
+                            ->where('is_active', true)
+                            ->orderBy('name')
+                            ->pluck('name', 'id')
+                            ->all();
+                    })
                     ->searchable()
                     ->required(),
                 Repeater::make('items')
@@ -208,6 +219,25 @@ class SalesOperationsDashboard extends BaseDashboard
                     ->label('Request Notes'),
             ])
             ->action(function (array $data): void {
+                $user = auth()->user();
+
+                if ($user?->isRegionalManager()) {
+                    $allowedWarehouseIds = array_map(
+                        'intval',
+                        array_keys(WarehouseOptions::forRegionalManager($user)),
+                    );
+
+                    if (! in_array((int) $data['from_warehouse_id'], $allowedWarehouseIds, true)) {
+                        Notification::make()
+                            ->danger()
+                            ->title('Warehouse not available')
+                            ->body('Select a warehouse assigned to you.')
+                            ->send();
+
+                        return;
+                    }
+                }
+
                 $transfer = StockTransfer::create([
                     'from_warehouse_id' => $data['from_warehouse_id'],
                     'to_agent_id' => auth()->id(),

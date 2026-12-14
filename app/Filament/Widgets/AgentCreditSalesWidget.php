@@ -16,7 +16,14 @@ class AgentCreditSalesWidget extends BaseWidget
 
     public static function canView(): bool
     {
-        return auth()->user()->hasAnyRole(['community_sales_representative', 'area_sales_manager', 'merchandiser', 'open_market', 'retail_market']);
+        return auth()->user()->hasAnyRole([
+            'community_sales_representative',
+            'area_sales_manager',
+            'regional_manager',
+            'merchandiser',
+            'open_market',
+            'retail_market',
+        ]);
     }
 
     protected function getStats(): array

@@ -38,11 +38,9 @@ class InvoiceService
             ]);
         }
 
-        if ($type === InvoiceType::Sales && blank($data['customer_id'] ?? null)) {
-            throw ValidationException::withMessages([
-                'customer_id' => 'Select a customer for a sales invoice.',
-            ]);
-        }
+        $customer = $type === InvoiceType::Sales
+            ? self::resolveCustomer($data)
+            : null;
 
         if ($type === InvoiceType::Purchase && blank($data['supplier_id'] ?? null) && blank($data['vendor_name'] ?? null)) {
             throw ValidationException::withMessages([
@@ -52,7 +50,7 @@ class InvoiceService
 
         $date = Carbon::parse($data['invoice_date'] ?? now());
 
-        return DB::transaction(function () use ($data, $actor, $type, $lines, $date): Invoice {
+        return DB::transaction(function () use ($data, $actor, $type, $lines, $date, $customer): Invoice {
             $supplier = $type === InvoiceType::Purchase && filled($data['supplier_id'] ?? null)
                 ? Supplier::query()->find($data['supplier_id'])
                 : null;
@@ -64,7 +62,7 @@ class InvoiceService
                     $date,
                 ),
                 'supplier_invoice_number' => $data['supplier_invoice_number'] ?? null,
-                'customer_id' => $type === InvoiceType::Sales ? ($data['customer_id'] ?? null) : null,
+                'customer_id' => $type === InvoiceType::Sales ? $customer?->id : null,
                 'supplier_id' => $type === InvoiceType::Purchase ? ($data['supplier_id'] ?? null) : null,
                 'vendor_name' => $type === InvoiceType::Purchase
                     ? ($supplier?->name ?? $data['vendor_name'] ?? null)
@@ -118,13 +116,22 @@ class InvoiceService
             ]);
         }
 
-        return DB::transaction(function () use ($invoice, $data, $lines): Invoice {
+        $customer = $invoice->customer;
+
+        if ($invoice->type === InvoiceType::Sales
+            && (filled($data['customer_id'] ?? null) || filled($data['new_customer_name'] ?? null))) {
+            $customer = self::resolveCustomer($data);
+        }
+
+        return DB::transaction(function () use ($invoice, $data, $lines, $customer): Invoice {
             $supplier = filled($data['supplier_id'] ?? null)
                 ? Supplier::query()->find($data['supplier_id'])
                 : null;
 
             $invoice->update([
-                'customer_id' => $data['customer_id'] ?? $invoice->customer_id,
+                'customer_id' => $invoice->type === InvoiceType::Sales
+                    ? ($customer?->id ?? $invoice->customer_id)
+                    : $invoice->customer_id,
                 'supplier_id' => $data['supplier_id'] ?? $invoice->supplier_id,
                 'vendor_name' => $supplier?->name ?? $data['vendor_name'] ?? $invoice->vendor_name,
                 'supplier_invoice_number' => $data['supplier_invoice_number'] ?? $invoice->supplier_invoice_number,
@@ -261,6 +268,45 @@ class InvoiceService
         }
 
         return $invoice->fresh(['lines', 'journalEntry']);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private static function resolveCustomer(array $data): Customer
+    {
+        $customerId = filled($data['customer_id'] ?? null)
+            ? (int) $data['customer_id']
+            : null;
+        $name = filled($data['new_customer_name'] ?? null)
+            ? trim((string) $data['new_customer_name'])
+            : null;
+        $phone = $data['new_customer_phone'] ?? null;
+        $stateId = filled($data['new_customer_state_id'] ?? null)
+            ? (int) $data['new_customer_state_id']
+            : null;
+
+        if (! $customerId && ! $name) {
+            throw ValidationException::withMessages([
+                'customer_id' => 'Select an existing customer or enter a new customer name.',
+            ]);
+        }
+
+        $customer = CustomerResolver::resolveOrCreate(
+            $customerId,
+            $name,
+            $phone,
+            null,
+            $stateId,
+        );
+
+        if (! $customer) {
+            throw ValidationException::withMessages([
+                'customer_id' => 'Select a valid customer or enter a new customer name.',
+            ]);
+        }
+
+        return $customer;
     }
 
     /**

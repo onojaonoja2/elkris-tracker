@@ -12,6 +12,7 @@ use Filament\Actions\BulkAction;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -71,6 +72,11 @@ class DocumentFingerprintResource extends Resource
                     ->searchable()
                     ->sortable()
                     ->placeholder('—'),
+
+                IconColumn::make('owner.can_resubmit_receipts')
+                    ->label('Re-upload')
+                    ->boolean()
+                    ->toggleable(),
 
                 TextColumn::make('document_kind')
                     ->label('Document Type')
@@ -161,6 +167,47 @@ class DocumentFingerprintResource extends Resource
                     ->searchable(),
             ])
             ->recordActions([
+                Action::make('allowReceiptResubmission')
+                    ->label('Allow receipt re-upload')
+                    ->icon('heroicon-o-arrow-path')
+                    ->color('warning')
+                    ->visible(fn (DocumentFingerprint $record): bool => $record->owner !== null
+                        && ! $record->owner->can_resubmit_receipts
+                        && ! $record->owner->hasRole('admin'))
+                    ->requiresConfirmation()
+                    ->modalHeading('Allow receipt re-upload')
+                    ->modalDescription(fn (DocumentFingerprint $record): string => "Allow {$record->owner?->name} to re-upload rejected receipts and re-use receipt files while their records are pending or rejected?")
+                    ->action(function (DocumentFingerprint $record): void {
+                        abort_unless(auth()->user()?->hasRole('admin') ?? false, 403);
+
+                        $record->owner?->update(['can_resubmit_receipts' => true]);
+
+                        Notification::make()
+                            ->success()
+                            ->title('Receipt re-upload allowed')
+                            ->body("{$record->owner?->name} can now re-upload rejected receipts.")
+                            ->send();
+                    }),
+
+                Action::make('revokeReceiptResubmission')
+                    ->label('Revoke receipt re-upload')
+                    ->icon('heroicon-o-x-circle')
+                    ->color('gray')
+                    ->visible(fn (DocumentFingerprint $record): bool => $record->owner?->can_resubmit_receipts ?? false)
+                    ->requiresConfirmation()
+                    ->modalHeading('Revoke receipt re-upload')
+                    ->modalDescription(fn (DocumentFingerprint $record): string => "Revoke {$record->owner?->name}'s ability to re-upload rejected receipts?")
+                    ->action(function (DocumentFingerprint $record): void {
+                        abort_unless(auth()->user()?->hasRole('admin') ?? false, 403);
+
+                        $record->owner?->update(['can_resubmit_receipts' => false]);
+
+                        Notification::make()
+                            ->warning()
+                            ->title('Receipt re-upload revoked')
+                            ->send();
+                    }),
+
                 static::makeAllowAction('allowLegacy'),
             ])
             ->toolbarActions([

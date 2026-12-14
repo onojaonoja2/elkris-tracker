@@ -39,7 +39,13 @@ class PriceList extends Model implements Auditable
             $user = auth()->user();
 
             if ($user) {
-                if (! $priceList->exists && ! $user->hasAnyRole(['admin', 'general_manager', 'manager'])) {
+                if (! $priceList->exists && ! $user->hasAnyRole([
+                    'admin',
+                    'general_manager',
+                    'manager',
+                    'accountant',
+                    'general_accountant',
+                ])) {
                     throw ValidationException::withMessages([
                         'name' => 'You are not authorised to create price lists.',
                     ]);

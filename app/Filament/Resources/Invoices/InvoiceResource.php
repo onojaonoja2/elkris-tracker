@@ -16,7 +16,9 @@ use App\Models\GoodsReceiptNote;
 use App\Models\Invoice;
 use App\Models\ProductType;
 use App\Models\PurchaseOrder;
+use App\Models\State;
 use App\Models\Supplier;
+use App\Rules\ElevenDigitPhoneNumber;
 use App\Services\FinanceDocumentExporter;
 use App\Services\FinanceDocumentService;
 use App\Services\InvoiceService;
@@ -37,6 +39,7 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -84,8 +87,39 @@ class InvoiceResource extends Resource
                 ->relationship('customer', 'customer_name')
                 ->searchable()
                 ->preload()
+                ->live()
+                ->afterStateUpdated(function (Set $set, mixed $state): void {
+                    if (filled($state)) {
+                        $set('new_customer_name', null);
+                        $set('new_customer_phone', null);
+                        $set('new_customer_state_id', null);
+                    }
+                })
                 ->visible(fn (Get $get): bool => self::typeValue($get('type')) === InvoiceType::Sales->value)
-                ->required(fn (Get $get): bool => self::typeValue($get('type')) === InvoiceType::Sales->value),
+                ->required(fn (Get $get): bool => self::typeValue($get('type')) === InvoiceType::Sales->value
+                    && blank($get('new_customer_name'))),
+            TextInput::make('new_customer_name')
+                ->label('Or New Customer Name')
+                ->maxLength(255)
+                ->visible(fn (Get $get): bool => self::typeValue($get('type')) === InvoiceType::Sales->value
+                    && blank($get('customer_id')))
+                ->required(fn (Get $get): bool => self::typeValue($get('type')) === InvoiceType::Sales->value
+                    && blank($get('customer_id'))),
+            TextInput::make('new_customer_phone')
+                ->label('New Customer Phone')
+                ->tel()
+                ->maxLength(11)
+                ->nullable()
+                ->rule(new ElevenDigitPhoneNumber)
+                ->visible(fn (Get $get): bool => self::typeValue($get('type')) === InvoiceType::Sales->value
+                    && blank($get('customer_id'))),
+            Select::make('new_customer_state_id')
+                ->label('New Customer State')
+                ->options(fn (): array => State::pluck('name', 'id')->all())
+                ->searchable()
+                ->exists('states', 'id')
+                ->visible(fn (Get $get): bool => self::typeValue($get('type')) === InvoiceType::Sales->value
+                    && blank($get('customer_id'))),
             Select::make('supplier_id')
                 ->label('Supplier')
                 ->options(fn (): array => Supplier::query()->active()->orderBy('name')->pluck('name', 'id')->all())

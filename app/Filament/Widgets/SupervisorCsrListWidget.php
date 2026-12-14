@@ -12,6 +12,7 @@ use App\Models\StockTransfer;
 use App\Models\User;
 use App\Notifications\AccountStatusNotification;
 use App\Rules\ProductGrammageVisibleToAgents;
+use App\Services\CsrAsmAssignmentService;
 use App\Services\StockTransferService;
 use App\Support\ProductTypeOptions;
 use App\Support\SalesScope;
@@ -26,6 +27,7 @@ use Filament\Tables\Table;
 use Filament\Widgets\TableWidget;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\On;
 
 class SupervisorCsrListWidget extends TableWidget
@@ -70,11 +72,16 @@ class SupervisorCsrListWidget extends TableWidget
                         User::where('role', 'community_sales_representative')
                             ->where('is_active', $isActive)
                     )
-                    ->with(['state', 'lga', 'lead', 'portfolioAgent'])
+                    ->with(['state', 'lga', 'lead', 'portfolioAgent', 'areaSalesManager'])
                     ->orderBy('name')
             )
             ->columns([
                 ...$this->csrOverviewColumns($stats),
+                TextColumn::make('areaSalesManager.name')
+                    ->label('Area Sales Manager')
+                    ->placeholder('Unassigned')
+                    ->searchable()
+                    ->toggleable(),
                 TextColumn::make('lead.name')
                     ->label('Team Lead')
                     ->placeholder('Unassigned')
@@ -148,6 +155,56 @@ class SupervisorCsrListWidget extends TableWidget
 
                         $this->dispatch('refresh-dashboard');
                     }),
+
+                Action::make('assignAsm')
+                    ->label('Assign ASM')
+                    ->icon('heroicon-o-user-circle')
+                    ->color('primary')
+                    ->size('sm')
+                    ->visible(fn (): bool => (auth()->user()?->isNationalSupervisor() ?? false)
+                        || (auth()->user()?->isStateSupervisor() ?? false))
+                    ->form(function (User $record): array {
+                        $options = CsrAsmAssignmentService::asmOptionsForCsr($record, auth()->user());
+                        $currentId = $record->area_sales_manager_id ? (int) $record->area_sales_manager_id : null;
+
+                        return [
+                            Select::make('area_sales_manager_id')
+                                ->label('Area Sales Manager')
+                                ->options($options)
+                                ->searchable()
+                                ->required()
+                                ->default($currentId !== null && array_key_exists($currentId, $options) ? $currentId : null),
+                        ];
+                    })
+                    ->action(function (User $record, array $data): void {
+                        try {
+                            CsrAsmAssignmentService::assignBySupervisor(
+                                $record,
+                                (int) $data['area_sales_manager_id'],
+                                auth()->user(),
+                            );
+                        } catch (ValidationException $exception) {
+                            Notification::make()
+                                ->danger()
+                                ->title('ASM assignment failed')
+                                ->body(collect($exception->errors())->flatten()->implode(' '))
+                                ->send();
+
+                            return;
+                        }
+
+                        $asmName = $record->fresh('areaSalesManager')->areaSalesManager?->name;
+
+                        Notification::make()
+                            ->title('ASM assignment updated')
+                            ->body("{$record->name} now reports to ".($asmName ?? 'the selected ASM').'.')
+                            ->success()
+                            ->send();
+
+                        $this->dispatch('refresh-dashboard');
+                    })
+                    ->modalHeading('Assign Area Sales Manager'),
+
                 Action::make('collectStock')
                     ->label('Collect Stock')
                     ->icon('heroicon-o-arrow-down-tray')

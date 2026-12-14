@@ -13,6 +13,11 @@ class DocumentFingerprint extends Model
 {
     use HasFactory;
 
+    /**
+     * Allows a permitted resubmission to bypass the unique duplicate key.
+     */
+    public bool $allowDuplicateKey = false;
+
     protected $fillable = [
         'documentable_type',
         'documentable_id',
@@ -44,7 +49,7 @@ class DocumentFingerprint extends Model
     protected static function booted(): void
     {
         static::creating(function (DocumentFingerprint $fingerprint): void {
-            if ($fingerprint->is_legacy) {
+            if ($fingerprint->is_legacy || $fingerprint->allowDuplicateKey) {
                 $fingerprint->duplicate_key = null;
 
                 return;

@@ -10,6 +10,7 @@ use App\Filament\Widgets\AccountantCreditSalesWidget;
 use App\Filament\Widgets\CsrAssignedOrdersWidget;
 use App\Filament\Widgets\CsrSalesRecordsWidget;
 use App\Filament\Widgets\SalesPendingOrdersWidget;
+use App\Models\AgentStock;
 use App\Models\Order;
 use App\Models\SalesRecord;
 use App\Models\User;
@@ -151,6 +152,54 @@ class ProofReplacementTest extends TestCase
         $record->refresh();
         $this->assertStringStartsWith('receipts/sales-records/', $record->receipt_path);
         $this->assertSame('corrected.png', $record->receipt_original_name);
+        Storage::disk('s3')->assertMissing('receipts/sales-records/old.png');
+    }
+
+    public function test_permitted_agent_can_reupload_receipt_on_rejected_record(): void
+    {
+        Storage::fake('s3');
+
+        $agent = User::factory()->communitySalesRepresentative()->create([
+            'can_resubmit_receipts' => true,
+        ]);
+
+        AgentStock::query()->create([
+            'user_id' => $agent->id,
+            'product_name' => 'Rejected Receipt Product',
+            'grammage' => 100,
+            'quantity' => 5,
+        ]);
+
+        $record = SalesRecord::factory()->create([
+            'agent_id' => $agent->id,
+            'agent_type' => 'community_sales_representative',
+            'stock_source' => 'held',
+            'is_credit' => false,
+            'status' => 'rejected',
+            'rejection_reason' => 'Invalid receipt',
+            'products' => [[
+                'product_name' => 'Rejected Receipt Product',
+                'grammage' => 100,
+                'quantity' => 1,
+            ]],
+            'receipt_path' => 'receipts/sales-records/old.png',
+            'stock_deducted_at' => now()->subDay(),
+        ]);
+        Storage::disk('s3')->put('receipts/sales-records/old.png', 'old-content');
+
+        $this->actingAs($agent);
+
+        Livewire::test(ListSalesRecords::class)
+            ->mountTableAction('replaceReceipt', $record->id)
+            ->setTableActionData(['receipt_path' => UploadedFile::fake()->image('resubmitted.png')])
+            ->callMountedTableAction()
+            ->assertHasNoTableActionErrors();
+
+        $record->refresh();
+
+        $this->assertSame('pending', $record->status);
+        $this->assertNull($record->rejection_reason);
+        $this->assertStringStartsWith('receipts/sales-records/', $record->receipt_path);
         Storage::disk('s3')->assertMissing('receipts/sales-records/old.png');
     }
 

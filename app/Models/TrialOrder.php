@@ -89,6 +89,15 @@ class TrialOrder extends Model implements Auditable
             && $this->status === TrialOrderStatus::Approved;
     }
 
+    public function isOpenForReceiptResubmission(): bool
+    {
+        return in_array($this->status, [
+            TrialOrderStatus::Pending,
+            TrialOrderStatus::ReceiptUploaded,
+            TrialOrderStatus::Rejected,
+        ], true);
+    }
+
     public function agent(): BelongsTo
     {
         return $this->belongsTo(User::class, 'agent_id');

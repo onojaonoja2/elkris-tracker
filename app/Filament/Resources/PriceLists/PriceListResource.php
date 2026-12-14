@@ -65,7 +65,13 @@ class PriceListResource extends Resource
 
     public static function canCreate(): bool
     {
-        return auth()->user()?->hasAnyRole(['admin', 'general_manager', 'manager']) ?? false;
+        return auth()->user()?->hasAnyRole([
+            'admin',
+            'general_manager',
+            'manager',
+            'accountant',
+            'general_accountant',
+        ]) ?? false;
     }
 
     public static function canEditAny(): bool

@@ -165,21 +165,6 @@ class SalesHierarchyService
      */
     private static function prepareCsr(array $data, User $actor, ?User $record): array
     {
-        $asmId = $actor->isAreaSalesManager()
-            ? $actor->id
-            : (int) ($data['area_sales_manager_id'] ?? $record?->area_sales_manager_id ?? 0);
-
-        $asm = User::query()
-            ->whereKey($asmId)
-            ->where('role', UserRole::AreaSalesManager->value)
-            ->first();
-
-        if (! $asm) {
-            throw ValidationException::withMessages([
-                'area_sales_manager_id' => 'Select the ASM this CSR reports to.',
-            ]);
-        }
-
         $stateId = $actor->isStateSupervisor()
             ? (int) $actor->state_id
             : (int) ($data['state_id'] ?? $record?->state_id ?? 0);
@@ -193,6 +178,41 @@ class SalesHierarchyService
         if ($actor->isStateSupervisor() && $stateId !== (int) $actor->state_id) {
             throw ValidationException::withMessages([
                 'state_id' => 'You can only manage CSRs in your assigned state.',
+            ]);
+        }
+
+        $explicitAsmId = $actor->isAreaSalesManager()
+            ? (int) $actor->id
+            : (filled($data['area_sales_manager_id'] ?? null) ? (int) $data['area_sales_manager_id'] : null);
+
+        $asm = null;
+
+        if ($explicitAsmId) {
+            $asm = User::query()
+                ->whereKey($explicitAsmId)
+                ->where('role', UserRole::AreaSalesManager->value)
+                ->first();
+        } elseif ($record?->area_sales_manager_id) {
+            $existing = User::query()
+                ->whereKey($record->area_sales_manager_id)
+                ->where('role', UserRole::AreaSalesManager->value)
+                ->first();
+
+            if ($existing && $existing->assignedStates()->whereKey($stateId)->exists()) {
+                $asm = $existing;
+            }
+        }
+
+        if (! $asm) {
+            $asm = CsrAsmAssignmentService::uniqueAsmForState(
+                $stateId,
+                $actor->isRegionalManager() ? (int) $actor->id : null,
+            );
+        }
+
+        if (! $asm) {
+            throw ValidationException::withMessages([
+                'area_sales_manager_id' => 'Select the ASM this CSR reports to.',
             ]);
         }
 

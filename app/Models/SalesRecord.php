@@ -120,9 +120,9 @@ class SalesRecord extends Model implements Auditable
             $stateId = $agent->state_id ?? $agent->lga?->state_id;
 
             $salesRecord->state_id ??= $stateId;
-            $salesRecord->sales_region_id ??= $stateId
+            $salesRecord->sales_region_id ??= ($stateId
                 ? State::find($stateId)?->sales_region_id
-                : null;
+                : null) ?? $agent->currentSalesRegionId();
             $salesRecord->area_sales_manager_id ??= $agent->isCommunitySalesRep()
                 ? $agent->area_sales_manager_id
                 : ($agent->isAreaSalesManager() ? $agent->id : null);
@@ -162,6 +162,11 @@ class SalesRecord extends Model implements Auditable
     public function isLocked(): bool
     {
         return $this->status === 'approved' || $this->status === 'rejected';
+    }
+
+    public function isOpenForReceiptResubmission(): bool
+    {
+        return in_array($this->status, ['pending', 'receipt_uploaded', 'rejected'], true);
     }
 
     public function isCsrSale(): bool

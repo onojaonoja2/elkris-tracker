@@ -122,6 +122,12 @@ class Order extends Model implements Auditable
         return ! empty($this->payment_proof_path);
     }
 
+    public function isOpenForReceiptResubmission(): bool
+    {
+        return $this->status === OrderStatus::Pending
+            && ! $this->hasVerifiedPayment();
+    }
+
     public function requiresPaymentVerification(): bool
     {
         return (bool) $this->requires_payment_verification;

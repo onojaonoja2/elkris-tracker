@@ -57,7 +57,15 @@ class SalesRecordResource extends Resource
 
     public static function canCreate(): bool
     {
-        return auth()->user()->hasAnyRole(['open_market', 'retail_market', 'community_sales_representative', 'merchandiser', 'area_sales_manager', 'admin']);
+        return auth()->user()->hasAnyRole([
+            'open_market',
+            'retail_market',
+            'community_sales_representative',
+            'merchandiser',
+            'area_sales_manager',
+            'regional_manager',
+            'admin',
+        ]);
     }
 
     public static function canEditAny(): bool

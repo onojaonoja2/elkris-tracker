@@ -65,6 +65,15 @@ class SalesRecordForm
                             ]);
                         }
 
+                        if ($user->isRegionalManager()) {
+                            return array_filter([
+                                'held' => 'Stock at hand',
+                                'warehouse' => WarehouseOptions::forRegionalManager($user) !== []
+                                    ? 'Fulfil from warehouse'
+                                    : null,
+                            ]);
+                        }
+
                         return [
                             'held' => 'Stock at hand',
                             'warehouse' => 'Request stock from warehouse',
@@ -77,22 +86,26 @@ class SalesRecordForm
                             return $user->distributor_id ? 'distributor' : 'held';
                         }
 
-                        if ($user->hasAnyRole(['community_sales_representative', 'area_sales_manager'])) {
+                        if ($user->hasAnyRole(['community_sales_representative', 'area_sales_manager', 'regional_manager'])) {
                             return 'held';
                         }
 
                         return 'warehouse';
                     })
-                    ->helperText('Choose whether this sale is fulfilled from held stock, a mini warehouse or the assigned distributor inventory.')
+                    ->helperText(fn (): string => auth()->user()->isRegionalManager()
+                        ? 'Choose whether this sale is fulfilled from stock at hand or directly from a warehouse assigned to you.'
+                        : 'Choose whether this sale is fulfilled from held stock, a mini warehouse or the assigned distributor inventory.')
                     ->live()
-                    ->required(fn () => auth()->user()->hasAnyRole(['community_sales_representative', 'area_sales_manager', 'open_market', 'retail_market', 'merchandiser']))
-                    ->visible(fn () => auth()->user()->hasAnyRole(['community_sales_representative', 'area_sales_manager', 'open_market', 'retail_market', 'merchandiser']))
+                    ->required(fn () => auth()->user()->hasAnyRole(['community_sales_representative', 'area_sales_manager', 'regional_manager', 'open_market', 'retail_market', 'merchandiser']))
+                    ->visible(fn () => auth()->user()->hasAnyRole(['community_sales_representative', 'area_sales_manager', 'regional_manager', 'open_market', 'retail_market', 'merchandiser']))
                     ->disabled(fn (?SalesRecord $record) => $record !== null)
                     ->columnSpanFull(),
 
                 Select::make('warehouse_id')
                     ->label('Fulfilling Warehouse')
-                    ->helperText('Stock will be allocated from this warehouse upon approval.')
+                    ->helperText(fn (): string => auth()->user()->isRegionalManager()
+                        ? 'Stock will be deducted from this warehouse when the sale is submitted.'
+                        : 'Stock will be allocated from this warehouse upon approval.')
                     ->options(function (): array {
                         $user = auth()->user();
 
@@ -103,6 +116,10 @@ class SalesRecordForm
                                 ->all();
                         }
 
+                        if ($user->isRegionalManager()) {
+                            return WarehouseOptions::forRegionalManager($user);
+                        }
+
                         if ($user->hasAnyRole(['community_sales_representative', 'area_sales_manager'])) {
                             return WarehouseOptions::forAgent($user);
                         }
@@ -110,9 +127,9 @@ class SalesRecordForm
                         return WarehouseOptions::for();
                     })
                     ->searchable()
-                    ->required(fn (Get $get): bool => auth()->user()->hasAnyRole(['community_sales_representative', 'area_sales_manager', 'open_market', 'retail_market', 'merchandiser']) && $get('stock_source') === 'warehouse')
+                    ->required(fn (Get $get): bool => auth()->user()->hasAnyRole(['community_sales_representative', 'area_sales_manager', 'regional_manager', 'open_market', 'retail_market', 'merchandiser']) && $get('stock_source') === 'warehouse')
                     ->visible(fn (Get $get): bool => auth()->user()->hasRole('admin')
-                        || (auth()->user()->hasAnyRole(['community_sales_representative', 'area_sales_manager', 'open_market', 'retail_market', 'merchandiser']) && $get('stock_source') === 'warehouse'))
+                        || (auth()->user()->hasAnyRole(['community_sales_representative', 'area_sales_manager', 'regional_manager', 'open_market', 'retail_market', 'merchandiser']) && $get('stock_source') === 'warehouse'))
                     ->columnSpanFull(),
 
                 Section::make('Customer Information')

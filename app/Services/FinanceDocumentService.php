@@ -7,7 +7,7 @@ use App\Models\Invoice;
 use App\Models\JournalEntry;
 use App\Models\PaymentVoucher;
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
+use Filament\Notifications\Notification;
 use Illuminate\Validation\ValidationException;
 
 class FinanceDocumentService
@@ -17,9 +17,17 @@ class FinanceDocumentService
      */
     public static function createJournalEntry(array $data, User $actor): JournalEntry
     {
-        return AccountingService::createEntry(array_merge($data, [
-            'post' => $actor->canApproveFinanceDocuments(),
-        ]), $actor);
+        $entry = AccountingService::createEntry(array_merge($data, ['post' => false]), $actor);
+
+        if ($actor->canApproveFinanceDocuments()) {
+            try {
+                $entry = AccountingService::post($entry, $actor);
+            } catch (ValidationException $exception) {
+                self::notifyPostingFailure('Journal entry', $exception);
+            }
+        }
+
+        return $entry->fresh(['lines']);
     }
 
     /**
@@ -27,15 +35,17 @@ class FinanceDocumentService
      */
     public static function createInvoice(array $data, User $actor): Invoice
     {
-        return DB::transaction(function () use ($data, $actor): Invoice {
-            $invoice = InvoiceService::create($data, $actor);
+        $invoice = InvoiceService::create($data, $actor);
 
-            if ($actor->canApproveFinanceDocuments()) {
+        if ($actor->canApproveFinanceDocuments()) {
+            try {
                 $invoice = InvoiceService::post($invoice, $actor);
+            } catch (ValidationException $exception) {
+                self::notifyPostingFailure('Invoice', $exception);
             }
+        }
 
-            return $invoice;
-        });
+        return $invoice->fresh(['lines', 'journalEntry']);
     }
 
     /**
@@ -43,15 +53,17 @@ class FinanceDocumentService
      */
     public static function createCreditNote(array $data, User $actor): CreditNote
     {
-        return DB::transaction(function () use ($data, $actor): CreditNote {
-            $creditNote = CreditNoteService::create($data, $actor);
+        $creditNote = CreditNoteService::create($data, $actor);
 
-            if ($actor->canApproveFinanceDocuments()) {
+        if ($actor->canApproveFinanceDocuments()) {
+            try {
                 $creditNote = CreditNoteService::post($creditNote, $actor);
+            } catch (ValidationException $exception) {
+                self::notifyPostingFailure('Credit note', $exception);
             }
+        }
 
-            return $creditNote;
-        });
+        return $creditNote->fresh(['lines', 'journalEntry']);
     }
 
     /**
@@ -59,15 +71,17 @@ class FinanceDocumentService
      */
     public static function createPaymentVoucher(array $data, User $actor): PaymentVoucher
     {
-        return DB::transaction(function () use ($data, $actor): PaymentVoucher {
-            $voucher = PaymentVoucherService::create($data, $actor);
+        $voucher = PaymentVoucherService::create($data, $actor);
 
-            if ($actor->canApproveFinanceDocuments()) {
+        if ($actor->canApproveFinanceDocuments()) {
+            try {
                 $voucher = PaymentVoucherService::post($voucher, $actor);
+            } catch (ValidationException $exception) {
+                self::notifyPostingFailure('Payment voucher', $exception);
             }
+        }
 
-            return $voucher;
-        });
+        return $voucher->fresh(['allocations.invoice', 'journalEntry']);
     }
 
     public static function approve(
@@ -86,5 +100,16 @@ class FinanceDocumentService
             $document instanceof CreditNote => CreditNoteService::post($document, $actor),
             $document instanceof PaymentVoucher => PaymentVoucherService::post($document, $actor),
         };
+    }
+
+    private static function notifyPostingFailure(string $documentLabel, ValidationException $exception): void
+    {
+        $reason = collect($exception->errors())->flatten()->filter()->implode(' ');
+
+        Notification::make()
+            ->warning()
+            ->title($documentLabel.' saved as draft')
+            ->body('It could not be posted automatically: '.($reason !== '' ? $reason : $exception->getMessage()))
+            ->send();
     }
 }
