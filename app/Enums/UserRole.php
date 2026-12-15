@@ -262,6 +262,8 @@ enum UserRole: string implements HasLabel
     public static function systemCartonPriceEditors(): array
     {
         return [
+            self::Accountant->value,
+            self::GeneralAccountant->value,
             self::Manager->value,
             self::GeneralManager->value,
             self::Admin->value,

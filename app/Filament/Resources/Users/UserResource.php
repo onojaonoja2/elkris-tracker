@@ -46,13 +46,18 @@ class UserResource extends Resource
         }
 
         if ($user->isRegionalManager()) {
-            return $query->where(function (Builder $query) use ($user): void {
+            $regionId = $user->currentSalesRegionId();
+
+            return $query->where(function (Builder $query) use ($user, $regionId): void {
                 $query->where(function (Builder $query) use ($user): void {
                     $query->where('role', 'area_sales_manager')
                         ->where('regional_manager_id', $user->id);
-                })->orWhere(function (Builder $query) use ($user): void {
+                })->orWhere(function (Builder $query) use ($regionId): void {
                     $query->whereIn('role', ['community_sales_representative', 'merchandiser'])
-                        ->whereHas('state', fn (Builder $query) => $query->where('sales_region_id', $user->sales_region_id));
+                        ->when($regionId, fn (Builder $query) => $query->whereHas(
+                            'state',
+                            fn (Builder $query) => $query->where('sales_region_id', $regionId),
+                        ));
                 });
             });
         }
@@ -125,8 +130,11 @@ class UserResource extends Resource
             }
 
             if (in_array($record->role, ['community_sales_representative', 'merchandiser'], true)) {
+                $regionId = $user->currentSalesRegionId();
+
                 return $record->state?->sales_region_id !== null
-                    && (int) $record->state->sales_region_id === (int) $user->sales_region_id;
+                    && $regionId !== null
+                    && (int) $record->state->sales_region_id === (int) $regionId;
             }
 
             return false;

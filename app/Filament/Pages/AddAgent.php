@@ -29,6 +29,12 @@ class AddAgent extends Page
         $available = UserForm::getCreateRoleOptions();
 
         $cards = [
+            'area_sales_manager' => [
+                'role' => 'area_sales_manager',
+                'label' => 'Area Sales Manager (ASM)',
+                'description' => 'Create an Area Sales Manager and assign the states they cover.',
+                'url' => UserResource::getUrl('create', ['role' => 'area_sales_manager']),
+            ],
             'community_sales_representative' => [
                 'role' => 'community_sales_representative',
                 'label' => 'Community Sales Representative (CSR)',
@@ -63,7 +69,8 @@ class AddAgent extends Page
     {
         $available = UserForm::getCreateRoleOptions();
 
-        return array_key_exists('community_sales_representative', $available)
+        return array_key_exists('area_sales_manager', $available)
+            || array_key_exists('community_sales_representative', $available)
             || array_key_exists('merchandiser', $available);
     }
 }

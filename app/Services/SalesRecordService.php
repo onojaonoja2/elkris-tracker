@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\PriceTier;
 use App\Enums\StockTransferStatus;
 use App\Models\AgentStock;
 use App\Models\CreditCollection;
@@ -34,6 +35,8 @@ class SalesRecordService
         $agentId ??= auth()->id();
 
         $agent = User::find($agentId);
+
+        $data = self::applyPriceTierToProducts($data);
 
         $isWarehouseRole = $agent
             && in_array($agent->getPrimaryRole(), ['open_market', 'retail_market'], true);
@@ -304,6 +307,29 @@ class SalesRecordService
     }
 
     /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected static function applyPriceTierToProducts(array $data): array
+    {
+        $priceTier = $data['price_tier'] ?? PriceTier::Retail->value;
+
+        if (is_array($data['products'] ?? null)) {
+            $data['products'] = array_map(function ($product) use ($priceTier) {
+                if (is_array($product)) {
+                    $product['price_tier'] = $product['price_tier'] ?? $priceTier;
+                }
+
+                return $product;
+            }, $data['products']);
+        }
+
+        unset($data['price_tier']);
+
+        return $data;
+    }
+
+    /**
      * @param  array<int, array<string, mixed>>  $products
      * @return array<int, array<string, mixed>>
      */
@@ -417,6 +443,8 @@ class SalesRecordService
      */
     public static function submitWarehouseDirectSale(array $data, int $sellerId): SalesRecord
     {
+        $data = self::applyPriceTierToProducts($data);
+
         $seller = User::find($sellerId);
 
         $canSellDirectly = $seller && $seller->hasAnyRole([

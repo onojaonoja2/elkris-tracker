@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Orders;
 
 use App\Enums\OrderStatus;
+use App\Enums\PriceTier;
 use App\Filament\Navigation\HasRoleBasedNavigationGroup;
 use App\Filament\Resources\Orders\Pages\ManageOrders;
 use App\Filament\Traits\HasViewModal;
@@ -149,6 +150,41 @@ class OrderResource extends Resource
                     ->label('Expected Delivery Date')
                     ->native(false)
                     ->displayFormat('d/m/Y'),
+                Select::make('price_tier')
+                    ->label('Price Tier')
+                    ->options(PriceTier::options())
+                    ->default(fn (?Order $record): string => PriceTier::resolve($record?->products()->value('price_tier'))->value)
+                    ->selectablePlaceholder(false)
+                    ->dehydrated(false)
+                    ->live()
+                    ->afterStateUpdated(function (Set $set, Get $get, mixed $state): void {
+                        $tier = PriceTier::resolve($state);
+
+                        foreach ($get('products') ?? [] as $key => $line) {
+                            if (! is_array($line)) {
+                                continue;
+                            }
+
+                            $productType = ProductType::where('name', $line['product_name'] ?? null)->first();
+                            $grammage = (int) ($line['grammage'] ?? 0);
+
+                            $set("products.{$key}.price_tier", $tier->value);
+
+                            if (! $productType || $grammage <= 0) {
+                                continue;
+                            }
+
+                            $price = PriceResolver::unitPrice($productType, $grammage, null, $tier);
+
+                            if ($price !== null) {
+                                $set("products.{$key}.price", $price);
+                            }
+
+                            $set("products.{$key}.carton_price", PriceResolver::cartonPrice($productType, $grammage, null, $tier));
+                        }
+
+                        self::recalculateTotalPrice($set, $get);
+                    }),
                 Section::make('Order Items')
                     ->schema([
                         Repeater::make('products')
@@ -170,6 +206,7 @@ class OrderResource extends Resource
                                 }
 
                                 $data['carton_quantity'] = $cartonQuantity;
+                                $data['price_tier'] = PriceTier::resolve($data['price_tier'] ?? null)->value;
                                 $data['line_total'] = ProductLinePricing::lineTotal($data);
 
                                 return $data;
@@ -179,12 +216,14 @@ class OrderResource extends Resource
                                 $cartonQuantity = $productType?->cartonQuantityFor((int) ($data['grammage'] ?? 0)) ?? 1;
                                 $cartons = (int) ($data['cartons'] ?? 0);
                                 $pieces = (int) ($data['pieces'] ?? 0);
+                                $tier = PriceTier::resolve($data['price_tier'] ?? null);
 
                                 $data['carton_quantity'] = $cartonQuantity;
+                                $data['price_tier'] = $tier->value;
 
                                 if (blank($data['carton_price'] ?? null)) {
                                     $data['carton_price'] = $productType
-                                        ? PriceResolver::cartonPrice($productType, (int) ($data['grammage'] ?? 0))
+                                        ? PriceResolver::cartonPrice($productType, (int) ($data['grammage'] ?? 0), null, $tier)
                                         : null;
                                 }
 
@@ -213,9 +252,11 @@ class OrderResource extends Resource
                                         $set('line_total', 0);
                                         $pt = ProductType::where('name', $get('product_name'))->first();
                                         $set('product_type_id', $pt?->id);
+                                        $set('price_tier', PriceTier::resolve($get('../../price_tier'))->value);
                                         self::recalculateTotalPrice($set, $get);
                                     }),
                                 Hidden::make('product_type_id'),
+                                Hidden::make('price_tier')->default(PriceTier::Retail->value),
                                 Select::make('grammage')
                                     ->label('Grammage (g)')
                                     ->options(fn (Get $get): array => ProductTypeOptions::grammagesForAgents($get('product_name')))
@@ -224,8 +265,15 @@ class OrderResource extends Resource
                                     ->live()
                                     ->columnSpan(2)
                                     ->afterStateUpdated(function (Set $set, Get $get): void {
-                                        ProductPriceForm::applyUnitPrice($set, $get);
-                                        $set('carton_price', null);
+                                        $tier = PriceTier::resolve($get('../../price_tier'));
+                                        $set('price_tier', $tier->value);
+                                        ProductPriceForm::applyUnitPrice($set, $get, 'product_name', 'grammage', 'price', $tier);
+                                        $set('carton_price', PriceResolver::cartonPriceForName(
+                                            $get('product_name'),
+                                            (int) ($get('grammage') ?? 0),
+                                            null,
+                                            $tier,
+                                        ));
                                         self::recalculateQuantity($set, $get);
                                     }),
                                 TextInput::make('cartons')
@@ -265,7 +313,7 @@ class OrderResource extends Resource
                                     ->required()
                                     ->minValue(0.01)
                                     ->live(onBlur: true)
-                                    ->helperText('Auto-filled from the default retail price list. Editable when a commercial arrangement applies.')
+                                    ->helperText('Auto-filled from the selected price tier. Editable when a commercial arrangement applies.')
                                     ->columnSpan(3)
                                     ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateLineTotal($set, $get)),
                                 TextInput::make('carton_price')
@@ -277,14 +325,17 @@ class OrderResource extends Resource
                                     ->live(onBlur: true)
                                     ->disabled(fn (): bool => ! (auth()->user()?->canSetTransactionCartonPrice() ?? false))
                                     ->helperText(function (Get $get): string {
+                                        $tier = PriceTier::resolve($get('../../price_tier'));
                                         $default = PriceResolver::cartonPriceForName(
                                             $get('product_name'),
                                             (int) ($get('grammage') ?? 0),
+                                            null,
+                                            $tier,
                                         );
 
                                         return $default === null
                                             ? 'Optional. If blank, the unit price applies to every piece.'
-                                            : 'System default: ₦'.number_format($default, 2).'. Leave blank to use it.';
+                                            : 'Tier default: ₦'.number_format($default, 2).'. Leave blank to use it.';
                                     })
                                     ->columnSpan(3)
                                     ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateLineTotal($set, $get)),
@@ -491,6 +542,7 @@ class OrderResource extends Resource
             'carton_quantity' => (int) ($get('carton_quantity') ?? 0),
             'price' => (float) ($get('price') ?? 0),
             'carton_price' => $get('carton_price'),
+            'price_tier' => PriceTier::resolve($get('price_tier') ?? $get('../../price_tier'))->value,
         ]);
 
         $quantity = (int) ($get('quantity') ?? 0);

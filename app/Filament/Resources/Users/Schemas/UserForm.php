@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Users\Schemas;
 use App\Enums\SupervisorScope;
 use App\Models\Lga;
 use App\Models\State;
+use App\Models\User;
 use App\Rules\ElevenDigitPhoneNumber;
 use App\Services\CsrAsmAssignmentService;
 use Filament\Forms\Components\Checkbox;
@@ -118,7 +119,11 @@ class UserForm
                         $user = auth()->user();
 
                         if ($user?->isRegionalManager()) {
-                            return $query->where('sales_region_id', $user->sales_region_id);
+                            $regionId = $user->currentSalesRegionId();
+
+                            return $regionId
+                                ? $query->where('sales_region_id', $regionId)
+                                : $query;
                         }
 
                         return $query;
@@ -154,7 +159,7 @@ class UserForm
 
                 Select::make('state_id')
                     ->label('State')
-                    ->options(fn () => State::pluck('name', 'id'))
+                    ->options(fn (?User $record): array => self::stateOptions($record))
                     ->searchable()
                     ->live(debounce: 300)
                     ->required(fn (callable $get): bool => self::hasRoleValue($get, 'community_sales_representative')
@@ -242,6 +247,41 @@ class UserForm
             ]);
     }
 
+    /**
+     * @return array<int|string, string>
+     */
+    protected static function stateOptions(?User $record = null): array
+    {
+        $actor = auth()->user();
+        $query = State::query()->orderBy('name');
+
+        if ($actor instanceof User) {
+            if ($actor->isRegionalManager()) {
+                $regionId = $actor->currentSalesRegionId();
+
+                if ($regionId) {
+                    $query->where('sales_region_id', $regionId);
+                }
+            } elseif ($actor->isAreaSalesManager()) {
+                $query->whereIn('id', $actor->assignedStates()->pluck('states.id')->all());
+            } elseif ($actor->isStateSupervisor()) {
+                $query->whereKey($actor->state_id);
+            }
+        }
+
+        $options = $query->pluck('name', 'id')->all();
+
+        if ($record?->state_id && ! array_key_exists($record->state_id, $options)) {
+            $currentState = State::find($record->state_id);
+
+            if ($currentState) {
+                $options[$currentState->id] = $currentState->name;
+            }
+        }
+
+        return $options;
+    }
+
     protected static function hasRoleValue(callable $get, string $role): bool
     {
         $primary = $get('role');
@@ -284,6 +324,7 @@ class UserForm
         $role = request()->query('role');
 
         return in_array($role, [
+            'area_sales_manager',
             'community_sales_representative',
             'merchandiser',
         ], true) ? $role : null;
@@ -295,10 +336,6 @@ class UserForm
 
         if (! auth()->user()->hasAnyRole(['admin', 'general_manager'])) {
             unset($options['auditor']);
-        }
-
-        if (auth()->user()->isRegionalManager()) {
-            unset($options['community_sales_representative'], $options['merchandiser']);
         }
 
         return $options;

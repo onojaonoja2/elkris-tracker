@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Api\V1;
 
+use App\Enums\PriceTier;
 use App\Enums\ProductTypeVisibility;
 use App\Models\ProductType;
 use App\Services\PriceResolver;
@@ -28,6 +29,12 @@ class ProductTypeResource extends JsonResource
                 'packaging_label' => ProductType::packagingLabel($this->resource, $entry['grammage']),
                 'unit_price' => PriceResolver::unitPrice($this->resource, $entry['grammage'], $date),
                 'carton_price' => PriceResolver::cartonPrice($this->resource, $entry['grammage'], $date),
+                'retail_piece_price' => PriceResolver::unitPrice($this->resource, $entry['grammage'], $date, PriceTier::Retail),
+                'retail_carton_price' => PriceResolver::cartonPrice($this->resource, $entry['grammage'], $date, PriceTier::Retail),
+                'wholesale_piece_price' => PriceResolver::unitPrice($this->resource, $entry['grammage'], $date, PriceTier::Wholesale),
+                'wholesale_carton_price' => PriceResolver::cartonPrice($this->resource, $entry['grammage'], $date, PriceTier::Wholesale),
+                'staff_piece_price' => PriceResolver::unitPrice($this->resource, $entry['grammage'], $date, PriceTier::Staff),
+                'staff_carton_price' => PriceResolver::cartonPrice($this->resource, $entry['grammage'], $date, PriceTier::Staff),
             ])
             ->values()
             ->all();

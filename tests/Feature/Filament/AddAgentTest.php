@@ -27,12 +27,13 @@ class AddAgentTest extends TestCase
         ]);
     }
 
-    public function test_add_agent_page_offers_csr_and_merchandiser_categories(): void
+    public function test_add_agent_page_offers_all_agent_categories(): void
     {
         $this->actingAs(User::factory()->admin()->create());
 
         $this->get(AddAgent::getUrl())
             ->assertOk()
+            ->assertSee('Area Sales Manager (ASM)')
             ->assertSee('Community Sales Representative (CSR)')
             ->assertSee('Merchandiser');
     }

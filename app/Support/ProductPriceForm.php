@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Enums\PriceTier;
 use App\Models\ProductType;
 use App\Services\PriceResolver;
 use Filament\Schemas\Components\Utilities\Get;
@@ -9,16 +10,40 @@ use Filament\Schemas\Components\Utilities\Set;
 
 class ProductPriceForm
 {
+    public static function resolveTier(PriceTier|string|null $tier = null, ?Get $get = null, string $key = 'price_tier'): PriceTier
+    {
+        if ($tier instanceof PriceTier) {
+            return $tier;
+        }
+
+        if (is_string($tier) && $tier !== '') {
+            return PriceTier::tryFrom($tier) ?? PriceTier::Retail;
+        }
+
+        $state = $get ? $get($key) : null;
+
+        if ($state instanceof PriceTier) {
+            return $state;
+        }
+
+        if (is_string($state) && $state !== '') {
+            return PriceTier::tryFrom($state) ?? PriceTier::Retail;
+        }
+
+        return PriceTier::Retail;
+    }
+
     public static function applyUnitPrice(
         Set $set,
         Get $get,
         string $productNameKey = 'product_name',
         string $grammageKey = 'grammage',
         string $priceKey = 'price',
+        PriceTier|string|null $tier = null,
     ): void {
         $productName = $get($productNameKey);
         $grammage = (int) ($get($grammageKey) ?? 0);
-        $price = PriceResolver::unitPriceForName($productName, $grammage);
+        $price = PriceResolver::unitPriceForName($productName, $grammage, null, self::resolveTier($tier, $get));
 
         if ($price !== null) {
             $set($priceKey, $price);
@@ -31,6 +56,7 @@ class ProductPriceForm
         string $productTypeKey = 'product_type_id',
         string $grammageKey = 'grammage',
         string $priceKey = 'price',
+        PriceTier|string|null $tier = null,
     ): void {
         $productType = ProductType::find($get($productTypeKey));
         $grammage = (int) ($get($grammageKey) ?? 0);
@@ -39,7 +65,7 @@ class ProductPriceForm
             return;
         }
 
-        $price = PriceResolver::unitPrice($productType, $grammage);
+        $price = PriceResolver::unitPrice($productType, $grammage, null, self::resolveTier($tier, $get));
 
         if ($price !== null) {
             $set($priceKey, $price);
@@ -52,11 +78,38 @@ class ProductPriceForm
         string $productNameKey = 'product_name',
         string $grammageKey = 'grammage',
         string $cartonPriceKey = 'carton_price',
+        PriceTier|string|null $tier = null,
     ): void {
         $productName = $get($productNameKey);
         $grammage = (int) ($get($grammageKey) ?? 0);
-        $cartonPrice = PriceResolver::cartonPriceForName($productName, $grammage);
+        $cartonPrice = PriceResolver::cartonPriceForName($productName, $grammage, null, self::resolveTier($tier, $get));
 
         $set($cartonPriceKey, $cartonPrice);
+    }
+
+    public static function applyPricesForProductType(
+        Set $set,
+        Get $get,
+        string $productTypeKey = 'product_type_id',
+        string $grammageKey = 'grammage',
+        string $priceKey = 'price',
+        string $cartonPriceKey = 'carton_price',
+        PriceTier|string|null $tier = null,
+    ): void {
+        $resolvedTier = self::resolveTier($tier, $get);
+        $productType = ProductType::find($get($productTypeKey));
+        $grammage = (int) ($get($grammageKey) ?? 0);
+
+        if (! $productType) {
+            return;
+        }
+
+        $piecePrice = PriceResolver::unitPrice($productType, $grammage, null, $resolvedTier);
+
+        if ($piecePrice !== null) {
+            $set($priceKey, $piecePrice);
+        }
+
+        $set($cartonPriceKey, PriceResolver::cartonPrice($productType, $grammage, null, $resolvedTier));
     }
 }

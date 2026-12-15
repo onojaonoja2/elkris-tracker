@@ -34,6 +34,10 @@ class SalesHierarchyService
             return self::prepareCsr($data, $actor, $record);
         }
 
+        if ($role === UserRole::Merchandiser->value) {
+            return self::prepareMerchandiser($data, $actor, $record);
+        }
+
         unset(
             $data['regional_manager_id'],
             $data['area_sales_manager_id'],
@@ -155,6 +159,55 @@ class SalesHierarchyService
         $data['sales_region_id'] = $regionalManager->sales_region_id;
         $data['supervisor_scope'] = null;
         $data['area_sales_manager_id'] = null;
+
+        return $data;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private static function prepareMerchandiser(array $data, User $actor, ?User $record): array
+    {
+        $stateId = $actor->isStateSupervisor()
+            ? (int) $actor->state_id
+            : (int) ($data['state_id'] ?? $record?->state_id ?? 0);
+
+        if (! $stateId) {
+            throw ValidationException::withMessages([
+                'state_id' => 'Select the merchandiser\'s state.',
+            ]);
+        }
+
+        if ($actor->isStateSupervisor() && $stateId !== (int) $actor->state_id) {
+            throw ValidationException::withMessages([
+                'state_id' => 'You can only manage merchandisers in your assigned state.',
+            ]);
+        }
+
+        if ($actor->isAreaSalesManager() && ! $actor->assignedStates()->whereKey($stateId)->exists()) {
+            throw ValidationException::withMessages([
+                'state_id' => 'Select a state covered by your ASM assignment.',
+            ]);
+        }
+
+        $state = State::query()->find($stateId);
+
+        if ($actor->isRegionalManager()) {
+            $regionId = $actor->currentSalesRegionId();
+
+            if (! $state || ($regionId !== null && (int) $state->sales_region_id !== (int) $regionId)) {
+                throw ValidationException::withMessages([
+                    'state_id' => 'You can only create merchandisers in your sales region.',
+                ]);
+            }
+        }
+
+        unset($data['regional_manager_id'], $data['area_sales_manager_id']);
+
+        $data['state_id'] = $stateId;
+        $data['sales_region_id'] = $state?->sales_region_id;
+        $data['supervisor_scope'] = null;
 
         return $data;
     }

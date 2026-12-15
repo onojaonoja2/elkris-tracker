@@ -256,6 +256,30 @@ class CsrOrderTest extends TestCase
         ]);
     }
 
+    public function test_csr_order_uses_the_selected_price_tier(): void
+    {
+        $accountant = User::factory()->accountant()->create();
+        $this->actingAs($accountant);
+
+        PriceListItem::query()->firstOrFail()->update([
+            'wholesale_piece_price' => 450,
+            'wholesale_carton_price' => 4000,
+            'staff_piece_price' => 400,
+            'staff_carton_price' => 3600,
+        ]);
+
+        $payload = $this->orderPayload();
+        $payload['price_tier'] = 'staff';
+
+        $order = CsrOrderService::create($payload, $this->csr);
+        $line = $order->products()->firstOrFail();
+
+        $this->assertSame('staff', $line->price_tier);
+        $this->assertSame(400.0, (float) $line->price);
+        $this->assertSame(3600.0, (float) $line->carton_price);
+        $this->assertSame(8400.0, (float) $order->total_price);
+    }
+
     /**
      * @return array<string, mixed>
      */

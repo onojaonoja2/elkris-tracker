@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\SalesRecords\Schemas;
 
+use App\Enums\PriceTier;
 use App\Models\Customer;
 use App\Models\ProductType;
 use App\Models\SalesRecord;
@@ -50,6 +51,16 @@ class SalesRecordForm
                     ->helperText('Toggle on if the customer will pay later')
                     ->default(false)
                     ->live()
+                    ->columnSpanFull(),
+
+                Select::make('price_tier')
+                    ->label('Price Tier')
+                    ->options(PriceTier::options())
+                    ->default(PriceTier::Retail->value)
+                    ->selectablePlaceholder(false)
+                    ->required()
+                    ->live()
+                    ->afterStateUpdated(fn (Set $set, Get $get, mixed $state) => self::applyTierToProducts($set, $get, $state))
                     ->columnSpanFull(),
 
                 Radio::make('stock_source')
@@ -208,7 +219,7 @@ class SalesRecordForm
                                     ->required()
                                     ->live()
                                     ->afterStateUpdated(function (Set $set, Get $get): void {
-                                        ProductPriceForm::applyUnitPrice($set, $get);
+                                        ProductPriceForm::applyUnitPrice($set, $get, 'product_name', 'grammage', 'price', $get('../../price_tier'));
                                         $set('carton_price', null);
                                         self::recalculateQuantity($set, $get);
                                     }),
@@ -250,7 +261,7 @@ class SalesRecordForm
                                     ->required()
                                     ->minValue(0)
                                     ->live(onBlur: true)
-                                    ->helperText('Auto-filled from the default retail price list. Editable when a commercial arrangement applies.')
+                                    ->helperText('Auto-filled from the selected price tier. Editable when a commercial arrangement applies.')
                                     ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateLineTotal($set, $get)),
 
                                 TextInput::make('carton_price')
@@ -262,14 +273,17 @@ class SalesRecordForm
                                     ->live(onBlur: true)
                                     ->disabled(fn (): bool => ! (auth()->user()?->canSetTransactionCartonPrice() ?? false))
                                     ->helperText(function (Get $get): string {
+                                        $tier = PriceTier::resolve($get('../../price_tier'));
                                         $default = PriceResolver::cartonPriceForName(
                                             $get('product_name'),
                                             (int) ($get('grammage') ?? 0),
+                                            null,
+                                            $tier,
                                         );
 
                                         return $default === null
                                             ? 'Optional. If blank, the unit price applies to every piece.'
-                                            : 'System default: ₦'.number_format($default, 2).'. Leave blank to use it.';
+                                            : 'Tier default: ₦'.number_format($default, 2).'. Leave blank to use it.';
                                     })
                                     ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateLineTotal($set, $get)),
 
@@ -368,6 +382,7 @@ class SalesRecordForm
             'carton_quantity' => (int) ($get('carton_quantity') ?? 0),
             'price' => (float) ($get('price') ?? 0),
             'carton_price' => $get('carton_price'),
+            'price_tier' => $get('../../price_tier') ?? PriceTier::Retail->value,
         ]);
 
         $set('line_total', $lineTotal);
@@ -376,8 +391,54 @@ class SalesRecordForm
 
     private static function recalculateTotalPrice(Set $set, Get $get): void
     {
-        $products = $get('../../products') ?? [];
+        $tier = $get('../../price_tier') ?? PriceTier::Retail->value;
+        $products = collect($get('../../products') ?? [])
+            ->map(function ($product) use ($tier) {
+                if (is_array($product)) {
+                    $product['price_tier'] = $product['price_tier'] ?? $tier;
+                }
+
+                return $product;
+            })
+            ->all();
+
         $total = ProductLinePricing::total($products);
         $set('../../total_value', $total);
+    }
+
+    private static function applyTierToProducts(Set $set, Get $get, mixed $state): void
+    {
+        $tier = PriceTier::resolve($state);
+
+        $products = $get('products') ?? [];
+        $updated = [];
+
+        foreach ($products as $key => $line) {
+            if (! is_array($line)) {
+                continue;
+            }
+
+            $line['price_tier'] = $tier->value;
+
+            $productType = ProductType::where('name', $line['product_name'] ?? null)->first();
+            $grammage = (int) ($line['grammage'] ?? 0);
+
+            if ($productType && $grammage > 0) {
+                $piece = PriceResolver::unitPrice($productType, $grammage, null, $tier);
+
+                if ($piece !== null) {
+                    $line['price'] = $piece;
+                    $set("products.{$key}.price", $piece);
+                }
+
+                $carton = PriceResolver::cartonPrice($productType, $grammage, null, $tier);
+                $line['carton_price'] = $carton;
+                $set("products.{$key}.carton_price", $carton);
+            }
+
+            $updated[$key] = $line;
+        }
+
+        $set('total_value', ProductLinePricing::total($updated));
     }
 }

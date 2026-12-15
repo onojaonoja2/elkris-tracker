@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Enums\PriceTier;
 use App\Models\ProductType;
 use App\Services\PriceResolver;
 
@@ -64,9 +65,11 @@ class ProductLinePricing
             $cartonQuantity = max(1, $productType->cartonQuantityFor($grammage));
         }
 
+        $tier = PriceTier::resolve($line['price_tier'] ?? null);
+
         $cartonPrice = array_key_exists('carton_price', $line) && $line['carton_price'] !== null && $line['carton_price'] !== ''
             ? (float) $line['carton_price']
-            : ($productType ? PriceResolver::cartonPrice($productType, $grammage) : null);
+            : ($productType ? PriceResolver::cartonPrice($productType, $grammage, null, $tier) : null);
 
         $cartons = (int) ($line['cartons'] ?? 0);
         $pieces = (int) ($line['pieces'] ?? 0);
