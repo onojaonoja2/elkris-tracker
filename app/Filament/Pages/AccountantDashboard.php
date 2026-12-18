@@ -30,6 +30,7 @@ use App\Filament\Widgets\ProductionStoreStockWidget;
 use App\Filament\Widgets\RawMaterialReceiptApprovalsWidget;
 use App\Models\SalesRecord;
 use App\Support\DashboardDateScope;
+use App\Support\StaffOrderForm;
 use Filament\Actions\Action;
 use Filament\Pages\Dashboard as BaseDashboard;
 
@@ -88,6 +89,7 @@ class AccountantDashboard extends BaseDashboard
     protected function getHeaderActions(): array
     {
         return [
+            StaffOrderForm::action('raiseStaffOrder'),
             $this->getDateFilterAction(),
             $this->getClearDateFilterAction(),
             $this->getCreditBreakdownAction(),

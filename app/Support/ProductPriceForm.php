@@ -87,6 +87,33 @@ class ProductPriceForm
         $set($cartonPriceKey, $cartonPrice);
     }
 
+    public static function applyUnitPriceFromCartonPriceIfMissing(
+        Set $set,
+        Get $get,
+        string $priceKey = 'price',
+        string $cartonPriceKey = 'carton_price',
+        string $cartonQuantityKey = 'carton_quantity',
+    ): void {
+        $price = $get($priceKey);
+
+        if (filled($price) && (float) $price > 0) {
+            return;
+        }
+
+        $cartonPrice = $get($cartonPriceKey);
+
+        if (blank($cartonPrice) || (float) $cartonPrice <= 0) {
+            return;
+        }
+
+        $cartonQuantity = (int) ($get($cartonQuantityKey) ?? 0);
+        $derived = ProductLinePricing::unitPriceFromCartonPrice((float) $cartonPrice, $cartonQuantity);
+
+        if ($derived !== null) {
+            $set($priceKey, $derived);
+        }
+    }
+
     public static function applyPricesForProductType(
         Set $set,
         Get $get,

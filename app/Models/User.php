@@ -124,6 +124,15 @@ class User extends Authenticatable implements Auditable, FilamentUser
         return $this->hasRole(UserRole::GeneralManager->value);
     }
 
+    public function canRaiseStaffOrders(): bool
+    {
+        return $this->hasAnyRole([
+            UserRole::Accountant->value,
+            UserRole::GeneralAccountant->value,
+            UserRole::WarehouseManager->value,
+        ]) || $this->managesWarehouses();
+    }
+
     public function isAuditor(): bool
     {
         return $this->hasRole(UserRole::Auditor->value);
@@ -224,7 +233,7 @@ class User extends Authenticatable implements Auditable, FilamentUser
 
     public function canSetTransactionCartonPrice(): bool
     {
-        return $this->hasAnyRole(UserRole::transactionCartonPriceEditors());
+        return true;
     }
 
     public function isLogisticsManager(): bool
@@ -676,6 +685,22 @@ class User extends Authenticatable implements Auditable, FilamentUser
     public function managesWarehouses(): bool
     {
         return $this->warehousesInCharge()->exists();
+    }
+
+    /**
+     * Whether the user is in charge of at least one central warehouse.
+     */
+    public function managesCentralWarehouse(): bool
+    {
+        return $this->warehousesInCharge()->where('type', 'central')->exists();
+    }
+
+    /**
+     * Central warehouse managers can view every order in the system.
+     */
+    public function canViewAllOrders(): bool
+    {
+        return $this->hasRole(UserRole::WarehouseManager->value) && $this->managesCentralWarehouse();
     }
 
     /**

@@ -275,14 +275,7 @@ enum UserRole: string implements HasLabel
      */
     public static function transactionCartonPriceEditors(): array
     {
-        return [
-            self::Accountant->value,
-            self::GeneralAccountant->value,
-            self::Auditor->value,
-            self::Manager->value,
-            self::GeneralManager->value,
-            self::Admin->value,
-        ];
+        return array_map(fn (self $role): string => $role->value, self::cases());
     }
 
     /**

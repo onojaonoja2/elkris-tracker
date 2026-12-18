@@ -61,21 +61,34 @@ class CartonPriceActionTest extends TestCase
         $this->assertSame(27000.0, (float) $order->fresh()->total_price);
     }
 
-    public function test_sales_cannot_see_the_order_carton_price_action(): void
+    public function test_sales_can_see_and_adjust_the_order_carton_price_action(): void
     {
-        $order = Order::factory()->create();
-        $order->products()->create([
+        $order = Order::factory()->create(['total_price' => 43000]);
+        $line = $order->products()->create([
             'product_type_id' => $this->productType->id,
             'product_name' => $this->productType->name,
             'grammage' => 1000,
-            'quantity' => 10,
+            'quantity' => 43,
+            'cartons' => 2,
+            'pieces' => 3,
+            'carton_quantity' => 20,
             'price' => 1000,
         ]);
 
         $this->actingAs(User::factory()->sales()->create());
 
-        Livewire::test(ManageOrders::class)
-            ->assertTableActionHidden('adjustCartonPrice', $order->id);
+        $component = Livewire::test(ManageOrders::class)
+            ->assertTableActionVisible('adjustCartonPrice', $order->id)
+            ->mountAction(TestAction::make('adjustCartonPrice')->table($order));
+
+        $pricesKey = array_key_first($component->get('mountedActions.0.data.prices'));
+        $component
+            ->set("mountedActions.0.data.prices.{$pricesKey}.carton_price", 12000)
+            ->callMountedAction()
+            ->assertNotified('Carton prices updated');
+
+        $this->assertSame('12000.00', $line->fresh()->carton_price);
+        $this->assertSame(27000.0, (float) $order->fresh()->total_price);
     }
 
     public function test_delivered_orders_hide_the_carton_price_action(): void

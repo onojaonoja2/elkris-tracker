@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\VoucherStatus;
 use App\Enums\VoucherType;
 use App\Models\Concerns\HasFinanceApproval;
+use App\Models\Concerns\HasReviewFlags;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -15,7 +16,7 @@ use OwenIt\Auditing\Contracts\Auditable;
 
 class PaymentVoucher extends Model implements Auditable
 {
-    use AuditableTrait, HasFactory, HasFinanceApproval;
+    use AuditableTrait, HasFactory, HasFinanceApproval, HasReviewFlags;
 
     protected $fillable = [
         'type',
@@ -38,6 +39,12 @@ class PaymentVoucher extends Model implements Auditable
         'posted_at',
         'posted_by',
         'created_by',
+        'flagged_by',
+        'flagged_at',
+        'flag_reason',
+        'flag_resolved_by',
+        'flag_resolved_at',
+        'flag_resolution_notes',
     ];
 
     protected function casts(): array
@@ -51,6 +58,8 @@ class PaymentVoucher extends Model implements Auditable
             'wht_rate' => 'decimal:2',
             'wht_base' => 'decimal:2',
             'wht_amount' => 'decimal:2',
+            'flagged_at' => 'datetime',
+            'flag_resolved_at' => 'datetime',
         ];
     }
 

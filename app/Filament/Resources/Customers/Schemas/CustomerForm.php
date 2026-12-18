@@ -11,6 +11,7 @@ use App\Models\State;
 use App\Models\User;
 use App\Rules\ElevenDigitPhoneNumber;
 use App\Rules\UniquePhoneWithOwner;
+use App\Services\CustomerAccountService;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\MultiSelect;
@@ -170,6 +171,16 @@ class CustomerForm
                     ->schema([
                         Text::make(fn (?Customer $record): HtmlString => new HtmlString(
                             $record ? self::renderLifetimePurchasesTable($record) : 'No purchases recorded.'
+                        )),
+                    ]),
+
+                Section::make('Customer Accounting')
+                    ->columnSpanFull()
+                    ->visible(fn (?Customer $record): bool => $record !== null
+                        && ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market']))
+                    ->schema([
+                        Text::make(fn (?Customer $record): HtmlString => new HtmlString(
+                            $record ? (string) CustomerAccountService::renderSummaryHtml($record) : ''
                         )),
                     ]),
 

@@ -2,5 +2,6 @@
 
 @source '../../../../app/Filament/**/*';
 @source '../../../../app/Livewire/**/*';
+@source '../../../../app/Services/CustomerAccountService.php';
 @source '../../../../resources/views/filament/**/*';
 @source '../../../../resources/views/livewire/**/*';

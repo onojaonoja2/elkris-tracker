@@ -22,11 +22,11 @@ class ViewJournalEntry extends ViewRecord
             EditAction::make()
                 ->visible(fn (): bool => $this->record->isDraft()),
             Action::make('approve')
-                ->label('Approve & Post')
+                ->label('Post')
                 ->icon('heroicon-o-check-circle')
                 ->color('success')
                 ->visible(fn (): bool => $this->record->isDraft()
-                    && (auth()->user()?->canApproveFinanceDocuments() ?? false))
+                    && (auth()->user()?->isFinanceViewer() ?? false))
                 ->requiresConfirmation()
                 ->action(function (): void {
                     try {
@@ -34,7 +34,7 @@ class ViewJournalEntry extends ViewRecord
                     } catch (ValidationException $exception) {
                         Notification::make()
                             ->danger()
-                            ->title('Journal could not be approved')
+                            ->title('Journal could not be posted')
                             ->body(collect($exception->errors())->flatten()->implode(' '))
                             ->send();
 
@@ -42,7 +42,7 @@ class ViewJournalEntry extends ViewRecord
                     }
 
                     $this->record->refresh();
-                    Notification::make()->success()->title('Journal entry approved and posted')->send();
+                    Notification::make()->success()->title('Journal entry posted')->send();
                 }),
             Action::make('reverse')
                 ->label('Reverse Entry')

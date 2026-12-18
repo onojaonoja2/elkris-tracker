@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\JournalEntryStatus;
 use App\Models\Concerns\HasFinanceApproval;
+use App\Models\Concerns\HasReviewFlags;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -16,7 +17,7 @@ use OwenIt\Auditing\Contracts\Auditable;
 
 class JournalEntry extends Model implements Auditable
 {
-    use AuditableTrait, HasFactory, HasFinanceApproval;
+    use AuditableTrait, HasFactory, HasFinanceApproval, HasReviewFlags;
 
     protected $fillable = [
         'reference',
@@ -32,6 +33,12 @@ class JournalEntry extends Model implements Auditable
         'reversed_by',
         'reversed_at',
         'reversal_reason',
+        'flagged_by',
+        'flagged_at',
+        'flag_reason',
+        'flag_resolved_by',
+        'flag_resolved_at',
+        'flag_resolution_notes',
     ];
 
     protected function casts(): array
@@ -41,6 +48,8 @@ class JournalEntry extends Model implements Auditable
             'status' => JournalEntryStatus::class,
             'posted_at' => 'datetime',
             'reversed_at' => 'datetime',
+            'flagged_at' => 'datetime',
+            'flag_resolved_at' => 'datetime',
         ];
     }
 
@@ -138,7 +147,19 @@ class JournalEntry extends Model implements Auditable
                 return;
             }
 
-            $allowed = ['status', 'reversed_by', 'reversed_at', 'reversal_reason', 'updated_at'];
+            $allowed = [
+                'status',
+                'reversed_by',
+                'reversed_at',
+                'reversal_reason',
+                'flagged_by',
+                'flagged_at',
+                'flag_reason',
+                'flag_resolved_by',
+                'flag_resolved_at',
+                'flag_resolution_notes',
+                'updated_at',
+            ];
             $dirty = array_diff(array_keys($entry->getDirty()), $allowed);
 
             if ($dirty !== []) {

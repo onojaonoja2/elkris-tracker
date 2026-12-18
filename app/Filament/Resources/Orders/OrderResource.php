@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Orders;
 use App\Enums\OrderStatus;
 use App\Enums\PriceTier;
 use App\Filament\Navigation\HasRoleBasedNavigationGroup;
+use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Resources\Orders\Pages\ManageOrders;
 use App\Filament\Traits\HasViewModal;
 use App\Models\Customer;
@@ -12,15 +13,19 @@ use App\Models\Order;
 use App\Models\ProductType;
 use App\Models\User;
 use App\Rules\ProductGrammageVisibleToAgents;
+use App\Services\DeliveryNoteExporter;
 use App\Services\OrderAssignmentService;
 use App\Services\OrderDeletionService;
 use App\Services\OrderPaymentService;
 use App\Services\OrderPricingService;
 use App\Services\PriceResolver;
+use App\Services\StaffOrderService;
 use App\Support\AccountantScope;
+use App\Support\CustomerAccountExportActions;
 use App\Support\ProductLinePricing;
 use App\Support\ProductPriceForm;
 use App\Support\ProductTypeOptions;
+use App\Support\StaffOrderForm;
 use BackedEnum;
 use Carbon\Carbon;
 use Closure;
@@ -56,7 +61,7 @@ class OrderResource extends Resource
 {
     use HasRoleBasedNavigationGroup, HasViewModal;
 
-    protected static array $navigationRoles = ['admin', 'manager', 'general_manager', 'sales', 'rep', 'lead', 'accountant', 'general_accountant', 'auditor'];
+    protected static array $navigationRoles = ['admin', 'manager', 'general_manager', 'sales', 'rep', 'lead', 'accountant', 'general_accountant', 'auditor', 'warehouse_manager'];
 
     protected static ?string $model = Order::class;
 
@@ -66,12 +71,22 @@ class OrderResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return auth()->user()->hasAnyRole(['admin', 'sales', 'rep', 'lead', 'manager', 'accountant', 'general_accountant', 'auditor']);
+        return auth()->user()->hasAnyRole(['admin', 'sales', 'rep', 'lead', 'manager', 'accountant', 'general_accountant', 'auditor', 'warehouse_manager']);
     }
 
     public static function canCreate(): bool
     {
-        return ! auth()->user()->hasAnyRole(['accountant', 'general_accountant', 'auditor']);
+        return auth()->user()?->hasAnyRole([
+            'admin',
+            'manager',
+            'general_manager',
+            'sales',
+            'rep',
+            'lead',
+            'accountant',
+            'general_accountant',
+            'warehouse_manager',
+        ]) ?? false;
     }
 
     public static function canDeleteAny(): bool
@@ -227,6 +242,17 @@ class OrderResource extends Resource
                                         : null;
                                 }
 
+                                $resolvedCartonPrice = $data['carton_price'] !== null ? (float) $data['carton_price'] : null;
+                                $unitPrice = (float) ($data['price'] ?? 0);
+
+                                if ($unitPrice <= 0) {
+                                    $unitPrice = ProductLinePricing::resolveUnitPrice(null, $resolvedCartonPrice, $cartonQuantity) ?? 0;
+                                }
+
+                                if ($unitPrice > 0) {
+                                    $data['price'] = round($unitPrice, 2);
+                                }
+
                                 if (($cartons + $pieces) > 0) {
                                     $data['quantity'] = ProductLinePricing::quantityFromCartons($cartons, $pieces, $cartonQuantity);
                                 }
@@ -310,12 +336,16 @@ class OrderResource extends Resource
                                     ->label('Unit Price (₦)')
                                     ->numeric()
                                     ->prefix('₦')
-                                    ->required()
+                                    ->nullable()
+                                    ->required(fn (Get $get): bool => blank($get('carton_price')) || (float) $get('carton_price') <= 0)
                                     ->minValue(0.01)
                                     ->live(onBlur: true)
-                                    ->helperText('Auto-filled from the selected price tier. Editable when a commercial arrangement applies.')
+                                    ->helperText('Auto-filled from the selected price tier or derived from carton price ÷ units. Editable when a commercial arrangement applies.')
                                     ->columnSpan(3)
-                                    ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateLineTotal($set, $get)),
+                                    ->afterStateUpdated(function (Set $set, Get $get): void {
+                                        ProductPriceForm::applyUnitPriceFromCartonPriceIfMissing($set, $get);
+                                        self::recalculateLineTotal($set, $get);
+                                    }),
                                 TextInput::make('carton_price')
                                     ->label('Carton Price (₦)')
                                     ->numeric()
@@ -338,7 +368,10 @@ class OrderResource extends Resource
                                             : 'Tier default: ₦'.number_format($default, 2).'. Leave blank to use it.';
                                     })
                                     ->columnSpan(3)
-                                    ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateLineTotal($set, $get)),
+                                    ->afterStateUpdated(function (Set $set, Get $get): void {
+                                        ProductPriceForm::applyUnitPriceFromCartonPriceIfMissing($set, $get);
+                                        self::recalculateLineTotal($set, $get);
+                                    }),
                                 Select::make('promotion_type')
                                     ->label('Promotion')
                                     ->options([
@@ -528,6 +561,7 @@ class OrderResource extends Resource
 
         $set('carton_quantity', $cartonQuantity);
         $set('quantity', ProductLinePricing::quantityFromCartons($cartons, $pieces, $cartonQuantity));
+        ProductPriceForm::applyUnitPriceFromCartonPriceIfMissing($set, $get);
         self::recalculateLineTotal($set, $get);
     }
 
@@ -588,6 +622,37 @@ class OrderResource extends Resource
                 TextColumn::make('status')
                     ->badge()
                     ->color(fn (OrderStatus $state): string => $state->color()),
+                TextColumn::make('is_staff_raised')
+                    ->label('Type')
+                    ->badge()
+                    ->state(fn (Order $record): string => $record->isStaffRaised() ? 'Staff raised' : 'Standard')
+                    ->color(fn (Order $record): string => $record->isStaffRaised() ? 'info' : 'gray')
+                    ->toggleable(),
+                TextColumn::make('invoice.number')
+                    ->label('Invoice')
+                    ->placeholder('—')
+                    ->searchable()
+                    ->toggleable(),
+                TextColumn::make('invoice_status')
+                    ->label('Invoice Status')
+                    ->badge()
+                    ->state(fn (Order $record): string => $record->invoice?->status?->getLabel() ?? '—')
+                    ->color(fn (Order $record): string => $record->invoice?->status?->color() ?? 'gray')
+                    ->toggleable(),
+                TextColumn::make('invoice_flag')
+                    ->label('Flag')
+                    ->badge()
+                    ->state(fn (Order $record): string => $record->invoice?->isFlagged()
+                        ? 'Flagged'
+                        : ($record->invoice?->flag_resolved_at ? 'Resolved' : '—'))
+                    ->color(fn (Order $record): string => $record->invoice?->isFlagged()
+                        ? 'danger'
+                        : ($record->invoice?->flag_resolved_at ? 'success' : 'gray'))
+                    ->toggleable(),
+                TextColumn::make('deliveryNote.number')
+                    ->label('Delivery Note')
+                    ->placeholder('—')
+                    ->toggleable(),
                 TextColumn::make('total_price')
                     ->money('NGN'),
                 TextColumn::make('payment_proof_status')
@@ -619,6 +684,9 @@ class OrderResource extends Resource
                     ->sortable(),
             ])
             ->defaultSort('created_at', 'desc')
+            ->headerActions([
+                StaffOrderForm::action(),
+            ])
             ->filters([
                 SelectFilter::make('status')
                     ->options(OrderStatus::class),
@@ -662,10 +730,12 @@ class OrderResource extends Resource
                             ->native(false)
                             ->displayFormat('d/m/Y'),
                     ])
-                    ->default([
-                        'created_from' => now()->startOfDay(),
-                        'created_until' => now()->endOfDay(),
-                    ])
+                    ->default(fn (): array => (auth()->user()?->canViewAllOrders() ?? false)
+                        ? []
+                        : [
+                            'created_from' => now()->startOfDay(),
+                            'created_until' => now()->endOfDay(),
+                        ])
                     ->query(function (Builder $query, array $data): Builder {
                         return $query
                             ->when(
@@ -680,6 +750,131 @@ class OrderResource extends Resource
             ])
             ->recordActions([
                 HasViewModal::getViewActionForResource(static::class),
+
+                Action::make('deliveryNotePdf')
+                    ->label('Delivery Note')
+                    ->icon('heroicon-o-document-arrow-down')
+                    ->color('gray')
+                    ->visible(fn (Order $record): bool => $record->deliveryNote !== null)
+                    ->action(fn (Order $record) => DeliveryNoteExporter::download($record->deliveryNote)),
+
+                Action::make('viewInvoice')
+                    ->label('View Invoice')
+                    ->icon('heroicon-o-document-text')
+                    ->color('info')
+                    ->url(fn (Order $record): ?string => $record->invoice
+                        ? InvoiceResource::getUrl('view', ['record' => $record->invoice->id])
+                        : null)
+                    ->visible(fn (Order $record): bool => $record->invoice !== null),
+
+                Action::make('customerAccount')
+                    ->label('Customer Account')
+                    ->icon('heroicon-o-banknotes')
+                    ->color('info')
+                    ->visible(fn (Order $record): bool => $record->customer !== null)
+                    ->modalHeading(fn (Order $record): string => 'Customer Account — '.($record->customer?->customer_name ?? ''))
+                    ->modalContent(fn (Order $record) => view('filament.customer-account-modal', ['customer' => $record->customer]))
+                    ->modalFooterActions(fn (Order $record): array => [
+                        CustomerAccountExportActions::pdf('exportOrderAccountPdf'),
+                        CustomerAccountExportActions::xlsx('exportOrderAccountXlsx'),
+                        Action::make('closeCustomerAccountModal')
+                            ->label('Close')
+                            ->color('gray')
+                            ->close(),
+                    ])
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel('Close'),
+
+                Action::make('confirmStaffDelivery')
+                    ->label('Confirm Delivery')
+                    ->icon('heroicon-o-check-circle')
+                    ->color('success')
+                    ->visible(fn (Order $record): bool => $record->isStaffRaised()
+                        && ! in_array($record->status, [OrderStatus::Delivered, OrderStatus::Cancelled], true)
+                        && ((auth()->user()?->canRaiseStaffOrders() ?? false)
+                            || (auth()->user()?->hasAnyRole(['admin', 'manager', 'general_manager']) ?? false)))
+                    ->modalHeading('Confirm Fulfilment & Payment')
+                    ->modalDescription(function (Order $record): string {
+                        $invoice = $record->invoice;
+
+                        if (! $invoice) {
+                            return 'Record the payment received or select No Payment, then mark this order as delivered.';
+                        }
+
+                        return "Invoice {$invoice->number} — Outstanding balance: ₦"
+                            .number_format($invoice->outstandingBalance(), 2)
+                            .'. Full payment settles the balance; Partial records the amount entered and leaves the remainder pending; No Payment marks the order delivered without recording a receipt.';
+                    })
+                    ->form([
+                        Select::make('payment_status')
+                            ->label('Payment Status')
+                            ->options([
+                                'full' => 'Full Payment',
+                                'partial' => 'Partial Payment',
+                                'no_payment' => 'No Payment',
+                            ])
+                            ->default('full')
+                            ->required()
+                            ->live(),
+                        TextInput::make('amount_paid')
+                            ->label('Amount Paid (₦)')
+                            ->numeric()
+                            ->prefix('₦')
+                            ->minValue(0.01)
+                            ->visible(fn (Get $get): bool => $get('payment_status') === 'partial')
+                            ->required(fn (Get $get): bool => $get('payment_status') === 'partial')
+                            ->helperText('Must be less than the outstanding invoice balance.'),
+                        Select::make('payment_method')
+                            ->label('Payment Method')
+                            ->options([
+                                'bank_transfer' => 'Bank Transfer',
+                                'cash' => 'Cash',
+                                'cheque' => 'Cheque',
+                                'pos' => 'POS',
+                                'mobile_money' => 'Mobile Money',
+                            ])
+                            ->default('bank_transfer')
+                            ->visible(fn (Get $get): bool => in_array($get('payment_status'), ['full', 'partial'], true))
+                            ->required(fn (Get $get): bool => in_array($get('payment_status'), ['full', 'partial'], true)),
+                        DatePicker::make('payment_date')
+                            ->label('Payment Date')
+                            ->default(now())
+                            ->native(false)
+                            ->displayFormat('d/m/Y')
+                            ->visible(fn (Get $get): bool => in_array($get('payment_status'), ['full', 'partial'], true))
+                            ->required(fn (Get $get): bool => in_array($get('payment_status'), ['full', 'partial'], true)),
+                        TextInput::make('reference')
+                            ->label('Reference (optional)')
+                            ->maxLength(255)
+                            ->visible(fn (Get $get): bool => in_array($get('payment_status'), ['full', 'partial'], true)),
+                    ])
+                    ->action(function (Order $record, array $data): void {
+                        try {
+                            $order = StaffOrderService::confirmDelivery($record, auth()->user(), $data);
+                        } catch (ValidationException $exception) {
+                            Notification::make()
+                                ->danger()
+                                ->title('Fulfilment confirmation failed')
+                                ->body(collect($exception->errors())->flatten()->implode(' '))
+                                ->send();
+
+                            return;
+                        }
+
+                        $invoice = $order->invoice;
+
+                        $body = match (true) {
+                            ! $invoice => "Order #{$order->id} is marked as delivered.",
+                            ($data['payment_status'] ?? null) === 'no_payment' => "Order #{$order->id} is marked as delivered without payment. Invoice {$invoice->number} is {$invoice->status->getLabel()} with a balance of ₦".number_format((float) $invoice->balance, 2).'.',
+                            default => "Payment recorded for Order #{$order->id}. Invoice {$invoice->number} is {$invoice->status->getLabel()} with a balance of ₦".number_format((float) $invoice->balance, 2).'.',
+                        };
+
+                        Notification::make()
+                            ->success()
+                            ->title('Order fulfilled')
+                            ->body($body)
+                            ->send();
+                    }),
 
                 Action::make('uploadPaymentProof')
                     ->label('Upload Payment Proof')
@@ -1004,18 +1199,27 @@ class OrderResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         $user = auth()->user();
-        if (auth()->user()->hasAnyRole(['admin', 'sales', 'accountant', 'general_accountant', 'auditor'])) {
+        if ($user?->hasAnyRole(['admin', 'sales', 'accountant', 'general_accountant', 'auditor'])) {
             $query = parent::getEloquentQuery();
 
             if ($user->hasRole('accountant')) {
-                $query = AccountantScope::for($user)->applyToOrders($query);
+                $scope = AccountantScope::for($user);
+
+                if ($scope->isScoped()) {
+                    $scope->applyToOrders($query);
+                    $query->orWhere('user_id', $user->id);
+                }
             }
 
             return $query;
         }
 
-        // Reps/Leads see only theirs
-        return parent::getEloquentQuery()->where('user_id', $user->id);
+        if ($user?->canViewAllOrders()) {
+            return parent::getEloquentQuery();
+        }
+
+        // Reps/Leads/other Warehouse managers see only theirs
+        return parent::getEloquentQuery()->where('user_id', $user?->id);
     }
 
     protected static function getViewRelations(): array

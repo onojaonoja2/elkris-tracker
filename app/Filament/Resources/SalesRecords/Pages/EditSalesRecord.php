@@ -183,6 +183,18 @@ class EditSalesRecord extends EditRecord
                     : null;
             }
 
+            $resolvedCartonPrice = filled($product['carton_price'] ?? null) ? (float) $product['carton_price'] : null;
+            $unitPrice = (float) ($product['price'] ?? 0);
+
+            if ($unitPrice <= 0) {
+                $unitPrice = ProductLinePricing::resolveUnitPrice(null, $resolvedCartonPrice, $cartonQuantity)
+                    ?? (float) (PriceResolver::unitPrice($productType, (int) ($product['grammage'] ?? 0), null, $tier) ?? 0);
+            }
+
+            if ($unitPrice > 0) {
+                $product['price'] = round($unitPrice, 2);
+            }
+
             if (($cartons + $pieces) > 0) {
                 $product['quantity'] = ProductLinePricing::quantityFromCartons($cartons, $pieces, $cartonQuantity);
             }

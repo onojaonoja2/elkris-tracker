@@ -3,7 +3,6 @@
 namespace Tests\Feature\Finance;
 
 use App\Enums\AccountingPeriodStatus;
-use App\Enums\InvoiceStatus;
 use App\Filament\Resources\ChartOfAccounts\Pages\CreateAccount;
 use App\Filament\Resources\CreditNotes\Pages\CreateCreditNote;
 use App\Filament\Resources\Invoices\Pages\CreateInvoice;
@@ -16,6 +15,7 @@ use App\Models\User;
 use App\Services\AccountingService;
 use Database\Seeders\FinanceChartOfAccountsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -196,12 +196,12 @@ class FinanceResourceFormsTest extends TestCase
         $this->assertDatabaseHas('invoices', [
             'customer_id' => $customer->id,
             'type' => 'sales',
-            'status' => 'draft',
+            'status' => 'posted',
             'total' => 300,
         ]);
     }
 
-    public function test_an_invoice_is_saved_as_a_draft_when_auto_posting_fails(): void
+    public function test_invoice_creation_is_blocked_when_accounting_period_is_closed(): void
     {
         $admin = User::factory()->admin()->create();
         $this->actingAs($admin);
@@ -211,28 +211,28 @@ class FinanceResourceFormsTest extends TestCase
             ->firstOrFail()
             ->update(['status' => AccountingPeriodStatus::Closed]);
 
-        Livewire::test(CreateInvoice::class)
-            ->fillForm([
-                'type' => 'sales',
-                'customer_id' => $this->customer->id,
-                'invoice_date' => now()->toDateString(),
-                'lines' => [[
-                    'description' => 'Draft on posting failure',
-                    'quantity' => 1,
-                    'unit_price' => 100,
-                    'discount' => 0,
-                    'tax_rate' => 0,
-                ]],
-            ])
-            ->call('create')
-            ->assertNotified('Invoice saved as draft');
+        try {
+            Livewire::test(CreateInvoice::class)
+                ->fillForm([
+                    'type' => 'sales',
+                    'customer_id' => $this->customer->id,
+                    'invoice_date' => now()->toDateString(),
+                    'lines' => [[
+                        'description' => 'Blocked on closed period',
+                        'quantity' => 1,
+                        'unit_price' => 100,
+                        'discount' => 0,
+                        'tax_rate' => 0,
+                    ]],
+                ])
+                ->call('create');
+        } catch (ValidationException $exception) {
+            $this->assertStringContainsString(
+                'closed',
+                strtolower(collect($exception->errors())->flatten()->implode(' ')),
+            );
+        }
 
-        $invoice = Invoice::query()
-            ->whereHas('lines', fn ($query) => $query->where('description', 'Draft on posting failure'))
-            ->first();
-
-        $this->assertNotNull($invoice);
-        $this->assertSame(InvoiceStatus::Draft, $invoice->status);
-        $this->assertNull($invoice->journal_entry_id);
+        $this->assertSame(0, Invoice::query()->count());
     }
 }

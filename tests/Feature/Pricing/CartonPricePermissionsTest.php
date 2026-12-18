@@ -41,15 +41,25 @@ class CartonPricePermissionsTest extends TestCase
         }
     }
 
-    public function test_sales_and_csr_cannot_set_any_price_type(): void
+    public function test_transaction_users_can_set_transaction_carton_price_but_not_unit_or_system_prices(): void
     {
         foreach ([
             User::factory()->sales()->create(),
             User::factory()->communitySalesRepresentative()->create(),
+            User::factory()->rep()->create(),
+            User::factory()->lead()->create(),
+            User::factory()->warehouseManager()->create(),
+            User::factory()->fieldAgent()->create(),
+            User::factory()->merchandiser()->create(),
+            User::factory()->openMarket()->create(),
+            User::factory()->retailMarket()->create(),
+            User::factory()->areaSalesManager()->create(),
+            User::factory()->regionalManager()->create(),
+            User::factory()->supervisor()->create(),
         ] as $user) {
+            $this->assertTrue($user->canSetTransactionCartonPrice());
             $this->assertFalse($user->canSetUnitPrice());
             $this->assertFalse($user->canSetSystemCartonPrice());
-            $this->assertFalse($user->canSetTransactionCartonPrice());
         }
     }
 }

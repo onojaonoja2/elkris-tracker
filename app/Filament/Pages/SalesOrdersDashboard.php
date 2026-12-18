@@ -271,15 +271,20 @@ class SalesOrdersDashboard extends BaseDashboard
                 TextInput::make('price')
                     ->label('Unit Price (₦)')
                     ->numeric()
-                    ->minValue(0)
-                    ->required()
-                    ->helperText('Auto-filled from the selected price tier.'),
+                    ->nullable()
+                    ->required(fn (Get $get): bool => blank($get('carton_price')) || (float) $get('carton_price') <= 0)
+                    ->minValue(0.01)
+                    ->live(onBlur: true)
+                    ->afterStateUpdated(fn (Set $set, Get $get) => ProductPriceForm::applyUnitPriceFromCartonPriceIfMissing($set, $get))
+                    ->helperText('Auto-filled from the selected price tier or derived from carton price ÷ units.'),
                 TextInput::make('carton_price')
                     ->label('Carton Price (₦)')
                     ->numeric()
                     ->prefix('₦')
                     ->minValue(0)
                     ->nullable()
+                    ->live(onBlur: true)
+                    ->afterStateUpdated(fn (Set $set, Get $get) => ProductPriceForm::applyUnitPriceFromCartonPriceIfMissing($set, $get))
                     ->disabled(fn (): bool => ! (auth()->user()?->canSetTransactionCartonPrice() ?? false))
                     ->helperText(function (Get $get): string {
                         $tier = PriceTier::resolve($get('price_tier'));
@@ -318,9 +323,16 @@ class SalesOrdersDashboard extends BaseDashboard
                 $tier = PriceTier::resolve($data['price_tier'] ?? null);
                 $cartonQuantity = (int) ($data['carton_quantity'] ?? 0);
                 $cartonQuantity = $cartonQuantity > 0 ? $cartonQuantity : ($pt?->cartonQuantityFor((int) $data['grammage']) ?? 1);
-                $cartonPrice = filled($data['carton_price'] ?? null)
+                $providedCartonPrice = filled($data['carton_price'] ?? null)
                     ? (float) $data['carton_price']
-                    : ($pt ? PriceResolver::cartonPrice($pt, (int) $data['grammage'], null, $tier) : null);
+                    : null;
+                $cartonPrice = $providedCartonPrice
+                    ?? ($pt ? PriceResolver::cartonPrice($pt, (int) $data['grammage'], null, $tier) : null);
+                $unitPrice = (float) ($data['price'] ?? 0);
+                if ($unitPrice <= 0) {
+                    $unitPrice = ProductLinePricing::resolveUnitPrice(null, $providedCartonPrice, $cartonQuantity)
+                        ?? (float) (PriceResolver::unitPrice($pt, (int) $data['grammage'], null, $tier) ?? 0);
+                }
                 $productLine = [
                     'product_name' => $pt?->name,
                     'grammage' => $data['grammage'],
@@ -328,7 +340,7 @@ class SalesOrdersDashboard extends BaseDashboard
                     'cartons' => (int) ($data['cartons'] ?? 0),
                     'pieces' => (int) ($data['pieces'] ?? 0),
                     'carton_quantity' => $cartonQuantity,
-                    'price' => (float) $data['price'],
+                    'price' => $unitPrice,
                     'carton_price' => $cartonPrice,
                     'price_tier' => $tier->value,
                 ];
@@ -493,15 +505,20 @@ class SalesOrdersDashboard extends BaseDashboard
                         TextInput::make('price')
                             ->label('Unit Price (₦)')
                             ->numeric()
+                            ->nullable()
+                            ->required(fn (Get $get): bool => blank($get('carton_price')) || (float) $get('carton_price') <= 0)
                             ->minValue(0.01)
-                            ->required()
-                            ->helperText('Auto-filled from the selected price tier.'),
+                            ->live(onBlur: true)
+                            ->afterStateUpdated(fn (Set $set, Get $get) => ProductPriceForm::applyUnitPriceFromCartonPriceIfMissing($set, $get))
+                            ->helperText('Auto-filled from the selected price tier or derived from carton price ÷ units.'),
                         TextInput::make('carton_price')
                             ->label('Carton Price (₦)')
                             ->numeric()
                             ->prefix('₦')
                             ->minValue(0)
                             ->nullable()
+                            ->live(onBlur: true)
+                            ->afterStateUpdated(fn (Set $set, Get $get) => ProductPriceForm::applyUnitPriceFromCartonPriceIfMissing($set, $get))
                             ->disabled(fn (): bool => ! (auth()->user()?->canSetTransactionCartonPrice() ?? false))
                             ->helperText(function (Get $get): string {
                                 $tier = PriceTier::resolve($get('../../price_tier'));
@@ -563,9 +580,16 @@ class SalesOrdersDashboard extends BaseDashboard
                     $pt = ProductType::find($item['product_type_id']);
                     $cartonQuantity = (int) ($item['carton_quantity'] ?? 0);
                     $cartonQuantity = $cartonQuantity > 0 ? $cartonQuantity : ($pt?->cartonQuantityFor((int) $item['grammage']) ?? 1);
-                    $cartonPrice = filled($item['carton_price'] ?? null)
+                    $providedCartonPrice = filled($item['carton_price'] ?? null)
                         ? (float) $item['carton_price']
-                        : ($pt ? PriceResolver::cartonPrice($pt, (int) $item['grammage'], null, $tier) : null);
+                        : null;
+                    $cartonPrice = $providedCartonPrice
+                        ?? ($pt ? PriceResolver::cartonPrice($pt, (int) $item['grammage'], null, $tier) : null);
+                    $unitPrice = (float) ($item['price'] ?? 0);
+                    if ($unitPrice <= 0) {
+                        $unitPrice = ProductLinePricing::resolveUnitPrice(null, $providedCartonPrice, $cartonQuantity)
+                            ?? (float) (PriceResolver::unitPrice($pt, (int) $item['grammage'], null, $tier) ?? 0);
+                    }
 
                     return [
                         'product_type_id' => $item['product_type_id'],
@@ -575,7 +599,7 @@ class SalesOrdersDashboard extends BaseDashboard
                         'cartons' => (int) ($item['cartons'] ?? 0),
                         'pieces' => (int) ($item['pieces'] ?? 0),
                         'carton_quantity' => $cartonQuantity,
-                        'price' => (float) $item['price'],
+                        'price' => $unitPrice,
                         'carton_price' => $cartonPrice,
                         'price_tier' => $tier->value,
                     ];
@@ -655,6 +679,7 @@ class SalesOrdersDashboard extends BaseDashboard
             (int) ($get('pieces') ?? 0),
             $cartonQuantity,
         ));
+        ProductPriceForm::applyUnitPriceFromCartonPriceIfMissing($set, $get);
     }
 
     private function buildSubmitStockCountAction(): Action

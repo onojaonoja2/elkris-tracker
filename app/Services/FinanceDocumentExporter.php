@@ -20,6 +20,11 @@ class FinanceDocumentExporter
         $pdf = Pdf::loadView('pdf.invoice', [
             'invoice' => $invoice,
             'generatedAt' => now(),
+            'branding' => [
+                'logo' => InvoiceSettingsService::logoDataUri(),
+                'defaultNumber' => InvoiceSettingsService::defaultNumber(),
+                'office' => InvoiceSettingsService::officeForInvoice($invoice),
+            ],
         ])->setPaper('a4');
 
         return PdfDownload::stream($pdf, 'invoice-'.$invoice->number.'.pdf');

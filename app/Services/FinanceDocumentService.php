@@ -7,7 +7,8 @@ use App\Models\Invoice;
 use App\Models\JournalEntry;
 use App\Models\PaymentVoucher;
 use App\Models\User;
-use Filament\Notifications\Notification;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class FinanceDocumentService
@@ -17,17 +18,19 @@ class FinanceDocumentService
      */
     public static function createJournalEntry(array $data, User $actor): JournalEntry
     {
-        $entry = AccountingService::createEntry(array_merge($data, ['post' => false]), $actor);
+        return DB::transaction(function () use ($data, $actor): JournalEntry {
+            $autoPost = $actor->isFinanceViewer();
 
-        if ($actor->canApproveFinanceDocuments()) {
-            try {
-                $entry = AccountingService::post($entry, $actor);
-            } catch (ValidationException $exception) {
-                self::notifyPostingFailure('Journal entry', $exception);
+            if ($autoPost) {
+                FinanceSetupService::ensurePostingReadyFor(Carbon::parse($data['entry_date'] ?? now()));
             }
-        }
 
-        return $entry->fresh(['lines']);
+            $entry = AccountingService::createEntry(array_merge($data, ['post' => false]), $actor);
+
+            return $autoPost
+                ? AccountingService::post($entry, $actor)
+                : $entry->fresh(['lines']);
+        });
     }
 
     /**
@@ -35,17 +38,19 @@ class FinanceDocumentService
      */
     public static function createInvoice(array $data, User $actor): Invoice
     {
-        $invoice = InvoiceService::create($data, $actor);
+        return DB::transaction(function () use ($data, $actor): Invoice {
+            $autoPost = $actor->isFinanceViewer();
 
-        if ($actor->canApproveFinanceDocuments()) {
-            try {
-                $invoice = InvoiceService::post($invoice, $actor);
-            } catch (ValidationException $exception) {
-                self::notifyPostingFailure('Invoice', $exception);
+            if ($autoPost) {
+                FinanceSetupService::ensurePostingReadyFor(Carbon::parse($data['invoice_date'] ?? now()));
             }
-        }
 
-        return $invoice->fresh(['lines', 'journalEntry']);
+            $invoice = InvoiceService::create($data, $actor);
+
+            return $autoPost
+                ? InvoiceService::post($invoice, $actor)
+                : $invoice->fresh(['lines']);
+        });
     }
 
     /**
@@ -53,17 +58,19 @@ class FinanceDocumentService
      */
     public static function createCreditNote(array $data, User $actor): CreditNote
     {
-        $creditNote = CreditNoteService::create($data, $actor);
+        return DB::transaction(function () use ($data, $actor): CreditNote {
+            $autoPost = $actor->isFinanceViewer();
 
-        if ($actor->canApproveFinanceDocuments()) {
-            try {
-                $creditNote = CreditNoteService::post($creditNote, $actor);
-            } catch (ValidationException $exception) {
-                self::notifyPostingFailure('Credit note', $exception);
+            if ($autoPost) {
+                FinanceSetupService::ensurePostingReadyFor(Carbon::parse($data['credit_note_date'] ?? now()));
             }
-        }
 
-        return $creditNote->fresh(['lines', 'journalEntry']);
+            $creditNote = CreditNoteService::create($data, $actor);
+
+            return $autoPost
+                ? CreditNoteService::post($creditNote, $actor)
+                : $creditNote->fresh(['lines']);
+        });
     }
 
     /**
@@ -71,26 +78,28 @@ class FinanceDocumentService
      */
     public static function createPaymentVoucher(array $data, User $actor): PaymentVoucher
     {
-        $voucher = PaymentVoucherService::create($data, $actor);
+        return DB::transaction(function () use ($data, $actor): PaymentVoucher {
+            $autoPost = $actor->isFinanceViewer();
 
-        if ($actor->canApproveFinanceDocuments()) {
-            try {
-                $voucher = PaymentVoucherService::post($voucher, $actor);
-            } catch (ValidationException $exception) {
-                self::notifyPostingFailure('Payment voucher', $exception);
+            if ($autoPost) {
+                FinanceSetupService::ensurePostingReadyFor(Carbon::parse($data['voucher_date'] ?? now()));
             }
-        }
 
-        return $voucher->fresh(['allocations.invoice', 'journalEntry']);
+            $voucher = PaymentVoucherService::create($data, $actor);
+
+            return $autoPost
+                ? PaymentVoucherService::post($voucher, $actor)
+                : $voucher->fresh(['allocations.invoice']);
+        });
     }
 
     public static function approve(
         JournalEntry|Invoice|CreditNote|PaymentVoucher $document,
         User $actor,
     ): JournalEntry|Invoice|CreditNote|PaymentVoucher {
-        if (! $actor->canApproveFinanceDocuments()) {
+        if (! $actor->isFinanceViewer()) {
             throw ValidationException::withMessages([
-                'status' => 'Only a General Accountant, Auditor or Admin may approve finance documents.',
+                'status' => 'Only finance users can post finance documents.',
             ]);
         }
 
@@ -100,16 +109,5 @@ class FinanceDocumentService
             $document instanceof CreditNote => CreditNoteService::post($document, $actor),
             $document instanceof PaymentVoucher => PaymentVoucherService::post($document, $actor),
         };
-    }
-
-    private static function notifyPostingFailure(string $documentLabel, ValidationException $exception): void
-    {
-        $reason = collect($exception->errors())->flatten()->filter()->implode(' ');
-
-        Notification::make()
-            ->warning()
-            ->title($documentLabel.' saved as draft')
-            ->body('It could not be posted automatically: '.($reason !== '' ? $reason : $exception->getMessage()))
-            ->send();
     }
 }

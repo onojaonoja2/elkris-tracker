@@ -258,11 +258,15 @@ class SalesRecordForm
                                     ->label('Unit Price (₦)')
                                     ->numeric()
                                     ->prefix('₦')
-                                    ->required()
+                                    ->nullable()
+                                    ->required(fn (Get $get): bool => blank($get('carton_price')) || (float) $get('carton_price') <= 0)
                                     ->minValue(0)
                                     ->live(onBlur: true)
-                                    ->helperText('Auto-filled from the selected price tier. Editable when a commercial arrangement applies.')
-                                    ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateLineTotal($set, $get)),
+                                    ->helperText('Auto-filled from the selected price tier or derived from carton price ÷ units. Editable when a commercial arrangement applies.')
+                                    ->afterStateUpdated(function (Set $set, Get $get): void {
+                                        ProductPriceForm::applyUnitPriceFromCartonPriceIfMissing($set, $get);
+                                        self::recalculateLineTotal($set, $get);
+                                    }),
 
                                 TextInput::make('carton_price')
                                     ->label('Carton Price (₦)')
@@ -285,7 +289,10 @@ class SalesRecordForm
                                             ? 'Optional. If blank, the unit price applies to every piece.'
                                             : 'Tier default: ₦'.number_format($default, 2).'. Leave blank to use it.';
                                     })
-                                    ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateLineTotal($set, $get)),
+                                    ->afterStateUpdated(function (Set $set, Get $get): void {
+                                        ProductPriceForm::applyUnitPriceFromCartonPriceIfMissing($set, $get);
+                                        self::recalculateLineTotal($set, $get);
+                                    }),
 
                                 TextInput::make('line_total')
                                     ->label('Line Total (₦)')
@@ -368,6 +375,7 @@ class SalesRecordForm
 
         $set('carton_quantity', $cartonQuantity);
         $set('quantity', ProductLinePricing::quantityFromCartons($cartons, $pieces, $cartonQuantity));
+        ProductPriceForm::applyUnitPriceFromCartonPriceIfMissing($set, $get);
         self::recalculateLineTotal($set, $get);
     }
 

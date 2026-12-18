@@ -27,13 +27,13 @@ class ViewInvoice extends ViewRecord
                 ->color('gray')
                 ->action(fn () => FinanceDocumentExporter::invoice($this->record)),
             EditAction::make()
-                ->visible(fn (): bool => $this->record->isDraft()),
+                ->visible(fn (): bool => InvoiceResource::canEdit($this->record)),
             Action::make('approve')
-                ->label('Approve & Post')
+                ->label('Post')
                 ->icon('heroicon-o-check-circle')
                 ->color('success')
                 ->visible(fn (): bool => $this->record->isDraft()
-                    && (auth()->user()?->canApproveFinanceDocuments() ?? false))
+                    && (auth()->user()?->isFinanceViewer() ?? false))
                 ->requiresConfirmation()
                 ->action(function (): void {
                     try {
@@ -41,7 +41,7 @@ class ViewInvoice extends ViewRecord
                     } catch (ValidationException $exception) {
                         Notification::make()
                             ->danger()
-                            ->title('Invoice could not be approved')
+                            ->title('Invoice could not be posted')
                             ->body(collect($exception->errors())->flatten()->implode(' '))
                             ->send();
 
@@ -49,7 +49,7 @@ class ViewInvoice extends ViewRecord
                     }
 
                     $this->record->refresh();
-                    Notification::make()->success()->title('Invoice approved and posted')->send();
+                    Notification::make()->success()->title('Invoice posted')->send();
                 }),
             Action::make('void')
                 ->label('Void Invoice')

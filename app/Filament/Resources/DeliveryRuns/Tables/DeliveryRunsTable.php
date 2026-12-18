@@ -5,6 +5,7 @@ namespace App\Filament\Resources\DeliveryRuns\Tables;
 use App\Enums\DeliveryRunStatus;
 use App\Models\DeliveryRun;
 use App\Services\DeliveryRunService;
+use App\Support\PdfDownload;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -107,15 +108,19 @@ class DeliveryRunsTable
                     ->label('Delivery Note')
                     ->icon('heroicon-o-document-arrow-down')
                     ->color('info')
-                    ->action(fn (DeliveryRun $record) => Pdf::loadView('pdf.delivery-note', [
-                        'run' => $record->load([
-                            'driver',
-                            'vehicle',
-                            'deliveryRoute',
-                            'stops.deliverable',
-                            'stops.proofOfDelivery',
-                        ]),
-                    ])->download("delivery-note-{$record->id}.pdf")),
+                    ->action(function (DeliveryRun $record) {
+                        $pdf = Pdf::loadView('pdf.delivery-note', [
+                            'run' => $record->load([
+                                'driver',
+                                'vehicle',
+                                'deliveryRoute',
+                                'stops.deliverable',
+                                'stops.proofOfDelivery',
+                            ]),
+                        ]);
+
+                        return PdfDownload::stream($pdf, "delivery-note-{$record->id}.pdf");
+                    }),
 
                 Action::make('dispatch')
                     ->label('Dispatch')

@@ -6,6 +6,7 @@ use App\Enums\InvoiceStatus;
 use App\Enums\InvoiceType;
 use App\Enums\SupplierInvoiceMatchStatus;
 use App\Models\Concerns\HasFinanceApproval;
+use App\Models\Concerns\HasReviewFlags;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -17,7 +18,7 @@ use OwenIt\Auditing\Contracts\Auditable;
 
 class Invoice extends Model implements Auditable
 {
-    use AuditableTrait, HasFactory, HasFinanceApproval;
+    use AuditableTrait, HasFactory, HasFinanceApproval, HasReviewFlags;
 
     protected $fillable = [
         'type',
@@ -27,6 +28,7 @@ class Invoice extends Model implements Auditable
         'supplier_id',
         'vendor_name',
         'sales_record_id',
+        'order_id',
         'purchase_order_id',
         'goods_receipt_note_id',
         'invoice_date',
@@ -47,6 +49,10 @@ class Invoice extends Model implements Auditable
         'balance',
         'currency',
         'notes',
+        'agent_number',
+        'office_key',
+        'office_name',
+        'office_address',
         'journal_entry_id',
         'posted_at',
         'posted_by',
@@ -54,6 +60,12 @@ class Invoice extends Model implements Auditable
         'voided_by',
         'void_reason',
         'created_by',
+        'flagged_by',
+        'flagged_at',
+        'flag_reason',
+        'flag_resolved_by',
+        'flag_resolved_at',
+        'flag_resolution_notes',
     ];
 
     protected function casts(): array
@@ -67,6 +79,8 @@ class Invoice extends Model implements Auditable
             'posted_at' => 'datetime',
             'matched_at' => 'datetime',
             'voided_at' => 'datetime',
+            'flagged_at' => 'datetime',
+            'flag_resolved_at' => 'datetime',
             'subtotal' => 'decimal:2',
             'discount_total' => 'decimal:2',
             'tax_total' => 'decimal:2',
@@ -92,6 +106,11 @@ class Invoice extends Model implements Auditable
     public function salesRecord(): BelongsTo
     {
         return $this->belongsTo(SalesRecord::class);
+    }
+
+    public function order(): BelongsTo
+    {
+        return $this->belongsTo(Order::class);
     }
 
     public function purchaseOrder(): BelongsTo

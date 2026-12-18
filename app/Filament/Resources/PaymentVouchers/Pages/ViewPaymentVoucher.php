@@ -27,11 +27,11 @@ class ViewPaymentVoucher extends ViewRecord
             EditAction::make()
                 ->visible(fn (): bool => $this->record->status === VoucherStatus::Draft),
             Action::make('approve')
-                ->label('Approve & Post')
+                ->label('Post')
                 ->icon('heroicon-o-check-circle')
                 ->color('success')
                 ->visible(fn (): bool => $this->record->status === VoucherStatus::Draft
-                    && (auth()->user()?->canApproveFinanceDocuments() ?? false))
+                    && (auth()->user()?->isFinanceViewer() ?? false))
                 ->requiresConfirmation()
                 ->action(function (): void {
                     try {
@@ -39,7 +39,7 @@ class ViewPaymentVoucher extends ViewRecord
                     } catch (ValidationException $exception) {
                         Notification::make()
                             ->danger()
-                            ->title('Voucher could not be approved')
+                            ->title('Voucher could not be posted')
                             ->body(collect($exception->errors())->flatten()->implode(' '))
                             ->send();
 
@@ -47,7 +47,7 @@ class ViewPaymentVoucher extends ViewRecord
                     }
 
                     $this->record->refresh();
-                    Notification::make()->success()->title('Voucher approved and posted')->send();
+                    Notification::make()->success()->title('Voucher posted')->send();
                 }),
         ];
     }

@@ -177,6 +177,14 @@ class Customer extends Model implements Auditable
     }
 
     /**
+     * @return HasMany<Invoice, $this>
+     */
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(Invoice::class);
+    }
+
+    /**
      * @return HasMany<SalesRecord, $this>
      */
     public function salesRecords(): HasMany

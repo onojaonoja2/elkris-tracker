@@ -22,6 +22,7 @@ use App\Rules\ElevenDigitPhoneNumber;
 use App\Services\FinanceDocumentExporter;
 use App\Services\FinanceDocumentService;
 use App\Services\InvoiceService;
+use App\Services\InvoiceSettingsService;
 use App\Services\SupplierInvoiceMatchingService;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -71,6 +72,7 @@ class InvoiceResource extends Resource
         'accountant',
         'general_accountant',
         'auditor',
+        'warehouse_manager',
     ];
 
     public static function form(Schema $schema): Schema
@@ -161,6 +163,20 @@ class InvoiceResource extends Resource
             DatePicker::make('due_date')
                 ->native(false)
                 ->displayFormat('d/m/Y'),
+            Select::make('office_key')
+                ->label('Office Address')
+                ->options(fn (): array => InvoiceSettingsService::officeOptions())
+                ->default(fn (): ?string => InvoiceSettingsService::defaultOfficeKey())
+                ->searchable()
+                ->nullable()
+                ->visible(fn (): bool => InvoiceSettingsService::officeOptions() !== [])
+                ->helperText('Leave blank to use the admin default office.'),
+            TextInput::make('agent_number')
+                ->label('Agent Number (optional)')
+                ->tel()
+                ->maxLength(50)
+                ->nullable()
+                ->helperText('Optional second contact number shown on the invoice.'),
             TextInput::make('wht_rate')
                 ->label('WHT Rate (%)')
                 ->numeric()
@@ -242,6 +258,9 @@ class InvoiceResource extends Resource
                     TextEntry::make('poster.name')
                         ->label('Approved / Posted By')
                         ->placeholder('-'),
+                    TextEntry::make('order.id')
+                        ->label('Order #')
+                        ->placeholder('—'),
                     TextEntry::make('customer.customer_name')->label('Customer')->placeholder('—'),
                     TextEntry::make('supplier.name')->label('Supplier')->placeholder('—'),
                     TextEntry::make('vendor_name')->label('Supplier Name (legacy)')->placeholder('—'),
@@ -258,6 +277,21 @@ class InvoiceResource extends Resource
                     TextEntry::make('amount_paid')->money('NGN'),
                     TextEntry::make('amount_credited')->money('NGN'),
                     TextEntry::make('balance')->money('NGN'),
+                    TextEntry::make('office_name')->label('Office')->placeholder('Default office'),
+                    TextEntry::make('office_address')->label('Office Address')->placeholder('—'),
+                    TextEntry::make('agent_number')->label('Agent Number')->placeholder('—'),
+                    TextEntry::make('flag_status')
+                        ->label('Flag')
+                        ->badge()
+                        ->state(fn (Invoice $record): string => $record->isFlagged()
+                            ? 'Flagged'
+                            : ($record->flag_resolved_at ? 'Resolved' : '—'))
+                        ->color(fn (Invoice $record): string => $record->isFlagged()
+                            ? 'danger'
+                            : ($record->flag_resolved_at ? 'success' : 'gray')),
+                    TextEntry::make('flag_reason')->label('Flag Reason')->placeholder('—'),
+                    TextEntry::make('flaggedBy.name')->label('Flagged By')->placeholder('—'),
+                    TextEntry::make('flag_resolution_notes')->label('Resolution Notes')->placeholder('—'),
                     TextEntry::make('notes')->columnSpanFull()->placeholder('—'),
                 ])
                 ->columns(3),
@@ -282,6 +316,11 @@ class InvoiceResource extends Resource
                 TextColumn::make('number')
                     ->searchable()
                     ->sortable(),
+                TextColumn::make('order_id')
+                    ->label('Order #')
+                    ->placeholder('—')
+                    ->sortable()
+                    ->toggleable(),
                 TextColumn::make('type')
                     ->badge()
                     ->sortable(),
@@ -331,6 +370,16 @@ class InvoiceResource extends Resource
                     ->badge()
                     ->sortable()
                     ->toggleable(),
+                TextColumn::make('flag_status')
+                    ->label('Flag')
+                    ->badge()
+                    ->state(fn (Invoice $record): string => $record->isFlagged()
+                        ? 'Flagged'
+                        : ($record->flag_resolved_at ? 'Resolved' : '—'))
+                    ->color(fn (Invoice $record): string => $record->isFlagged()
+                        ? 'danger'
+                        : ($record->flag_resolved_at ? 'success' : 'gray'))
+                    ->toggleable(),
                 TextColumn::make('poster.name')
                     ->label('Approved / Posted By')
                     ->placeholder('-')
@@ -339,8 +388,11 @@ class InvoiceResource extends Resource
             ->defaultSort('invoice_date', 'desc')
             ->filters([
                 Filter::make('pending_approval')
-                    ->label('Pending Approval')
+                    ->label('Drafts')
                     ->query(fn (Builder $query): Builder => $query->pendingApproval()),
+                Filter::make('flagged')
+                    ->label('Flagged for Review')
+                    ->query(fn (Builder $query): Builder => $query->flagged()),
             ])
             ->recordActions([
                 ViewAction::make(),
@@ -350,7 +402,61 @@ class InvoiceResource extends Resource
                     ->color('gray')
                     ->action(fn (Invoice $record) => FinanceDocumentExporter::invoice($record)),
                 EditAction::make()
-                    ->visible(fn (Invoice $record): bool => $record->isDraft()),
+                    ->visible(fn (Invoice $record): bool => self::canEdit($record)),
+                Action::make('flag')
+                    ->label('Flag')
+                    ->icon('heroicon-o-flag')
+                    ->color('warning')
+                    ->visible(fn (Invoice $record): bool => (auth()->user()?->isFinanceViewer() ?? false)
+                        && $record->status !== InvoiceStatus::Void
+                        && ! $record->isFlagged())
+                    ->form([
+                        Textarea::make('flag_reason')
+                            ->label('Flag Reason')
+                            ->required()
+                            ->rows(3),
+                    ])
+                    ->action(function (Invoice $record, array $data): void {
+                        try {
+                            InvoiceService::flag($record, auth()->user(), $data['flag_reason']);
+                        } catch (ValidationException $exception) {
+                            Notification::make()
+                                ->danger()
+                                ->title('Invoice could not be flagged')
+                                ->body(collect($exception->errors())->flatten()->implode(' '))
+                                ->send();
+
+                            return;
+                        }
+
+                        Notification::make()->warning()->title('Invoice flagged for review')->send();
+                    }),
+                Action::make('resolveFlag')
+                    ->label('Resolve Flag')
+                    ->icon('heroicon-o-check-badge')
+                    ->color('success')
+                    ->visible(fn (Invoice $record): bool => $record->isFlagged()
+                        && (auth()->user()?->isFinanceViewer() ?? false))
+                    ->form([
+                        Textarea::make('flag_resolution_notes')
+                            ->label('Resolution Notes')
+                            ->rows(3),
+                    ])
+                    ->action(function (Invoice $record, array $data): void {
+                        try {
+                            InvoiceService::resolveFlag($record, auth()->user(), $data['flag_resolution_notes'] ?? null);
+                        } catch (ValidationException $exception) {
+                            Notification::make()
+                                ->danger()
+                                ->title('Invoice flag could not be resolved')
+                                ->body(collect($exception->errors())->flatten()->implode(' '))
+                                ->send();
+
+                            return;
+                        }
+
+                        Notification::make()->success()->title('Invoice flag resolved')->send();
+                    }),
                 Action::make('match')
                     ->label('Match')
                     ->icon('heroicon-o-link')
@@ -367,11 +473,11 @@ class InvoiceResource extends Resource
                             ->send();
                     }),
                 Action::make('approve')
-                    ->label('Approve & Post')
+                    ->label('Post')
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
                     ->visible(fn (Invoice $record): bool => $record->isDraft()
-                        && (auth()->user()?->canApproveFinanceDocuments() ?? false))
+                        && (auth()->user()?->isFinanceViewer() ?? false))
                     ->requiresConfirmation()
                     ->action(function (Invoice $record): void {
                         try {
@@ -379,14 +485,14 @@ class InvoiceResource extends Resource
                         } catch (ValidationException $exception) {
                             Notification::make()
                                 ->danger()
-                                ->title('Invoice could not be approved')
+                                ->title('Invoice could not be posted')
                                 ->body(collect($exception->errors())->flatten()->implode(' '))
                                 ->send();
 
                             return;
                         }
 
-                        Notification::make()->success()->title('Invoice approved and posted')->send();
+                        Notification::make()->success()->title('Invoice posted')->send();
                     }),
                 Action::make('void')
                     ->label('Void')
@@ -414,7 +520,7 @@ class InvoiceResource extends Resource
                         Notification::make()->success()->title('Invoice voided')->send();
                     }),
                 DeleteAction::make()
-                    ->visible(fn (Invoice $record): bool => $record->isDraft()),
+                    ->visible(fn (Invoice $record): bool => self::canDelete($record)),
             ]);
     }
 
@@ -423,9 +529,67 @@ class InvoiceResource extends Resource
         return $value instanceof InvoiceType ? $value->value : (is_string($value) ? $value : null);
     }
 
+    public static function canAccess(): bool
+    {
+        $user = auth()->user();
+
+        return ($user?->canAccessFinance() ?? false)
+            || ($user?->isWarehouseManager() ?? false);
+    }
+
     public static function canViewAny(): bool
     {
-        return auth()->user()?->canAccessFinance() ?? false;
+        return static::canAccess();
+    }
+
+    public static function canView(Model $record): bool
+    {
+        if (! $record instanceof Invoice) {
+            return false;
+        }
+
+        $user = auth()->user();
+
+        if (! $user) {
+            return false;
+        }
+
+        if ($user->canAccessFinance()) {
+            return true;
+        }
+
+        if (! $user->isWarehouseManager()) {
+            return false;
+        }
+
+        $order = $record->order;
+
+        if (! $order) {
+            return false;
+        }
+
+        return $user->canViewAllOrders()
+            || (int) $order->user_id === (int) $user->id;
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        $query = parent::getEloquentQuery();
+        $user = auth()->user();
+
+        if (! $user || $user->canAccessFinance()) {
+            return $query;
+        }
+
+        if (! $user->isWarehouseManager()) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        if ($user->canViewAllOrders()) {
+            return $query->whereHas('order');
+        }
+
+        return $query->whereHas('order', fn (Builder $query): Builder => $query->where('user_id', $user->id));
     }
 
     public static function canCreate(): bool

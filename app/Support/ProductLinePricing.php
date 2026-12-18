@@ -28,6 +28,24 @@ class ProductLinePricing
         return ($cartons * $effectiveCartonPrice) + ($pieces * $unitPrice);
     }
 
+    public static function unitPriceFromCartonPrice(?float $cartonPrice, int $cartonQuantity): ?float
+    {
+        if ($cartonPrice === null || $cartonPrice <= 0) {
+            return null;
+        }
+
+        return round($cartonPrice / max(1, $cartonQuantity), 2);
+    }
+
+    public static function resolveUnitPrice(?float $unitPrice, ?float $cartonPrice, int $cartonQuantity): ?float
+    {
+        if ($unitPrice !== null && $unitPrice > 0) {
+            return $unitPrice;
+        }
+
+        return self::unitPriceFromCartonPrice($cartonPrice, $cartonQuantity);
+    }
+
     public static function lineTotalFromQuantity(
         int $quantity,
         float $unitPrice,

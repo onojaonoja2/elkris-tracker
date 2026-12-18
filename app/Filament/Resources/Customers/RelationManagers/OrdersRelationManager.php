@@ -211,6 +211,17 @@ class OrdersRelationManager extends RelationManager
                                 : null;
                         }
 
+                        $resolvedCartonPrice = $data['carton_price'] !== null ? (float) $data['carton_price'] : null;
+                        $unitPrice = (float) ($data['price'] ?? 0);
+
+                        if ($unitPrice <= 0) {
+                            $unitPrice = ProductLinePricing::resolveUnitPrice(null, $resolvedCartonPrice, $cartonQuantity) ?? 0;
+                        }
+
+                        if ($unitPrice > 0) {
+                            $data['price'] = round($unitPrice, 2);
+                        }
+
                         if (($cartons + $pieces) > 0) {
                             $data['quantity'] = ProductLinePricing::quantityFromCartons($cartons, $pieces, $cartonQuantity);
                         }
@@ -288,12 +299,16 @@ class OrdersRelationManager extends RelationManager
                             ->label('Unit Price (₦)')
                             ->numeric()
                             ->prefix('₦')
-                            ->required()
+                            ->nullable()
+                            ->required(fn (Get $get): bool => blank($get('carton_price')) || (float) $get('carton_price') <= 0)
                             ->minValue(0.01)
                             ->live(onBlur: true)
-                            ->helperText('Auto-filled from the default retail price list.')
+                            ->helperText('Auto-filled from the default retail price list or derived from carton price ÷ units.')
                             ->columnSpan(3)
-                            ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateLineTotal($set, $get)),
+                            ->afterStateUpdated(function (Set $set, Get $get): void {
+                                ProductPriceForm::applyUnitPriceFromCartonPriceIfMissing($set, $get);
+                                self::recalculateLineTotal($set, $get);
+                            }),
                         TextInput::make('carton_price')
                             ->label('Carton Price (₦)')
                             ->numeric()
@@ -316,7 +331,10 @@ class OrdersRelationManager extends RelationManager
                                     : 'Tier default: ₦'.number_format($default, 2).'. Leave blank to use it.';
                             })
                             ->columnSpan(3)
-                            ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateLineTotal($set, $get)),
+                            ->afterStateUpdated(function (Set $set, Get $get): void {
+                                ProductPriceForm::applyUnitPriceFromCartonPriceIfMissing($set, $get);
+                                self::recalculateLineTotal($set, $get);
+                            }),
                         Select::make('promotion_type')
                             ->label('Promotion')
                             ->options([
@@ -484,6 +502,7 @@ class OrdersRelationManager extends RelationManager
 
         $set('carton_quantity', $cartonQuantity);
         $set('quantity', ProductLinePricing::quantityFromCartons($cartons, $pieces, $cartonQuantity));
+        ProductPriceForm::applyUnitPriceFromCartonPriceIfMissing($set, $get);
         self::recalculateLineTotal($set, $get);
     }
 

@@ -39,14 +39,23 @@ class OrderResourceAccessTest extends TestCase
         $this->assertSame('Accountant', OrderResource::getNavigationGroup());
     }
 
-    public function test_account_roles_cannot_create_orders(): void
+    public function test_staff_roles_can_create_orders_but_auditor_stays_read_only(): void
     {
         $accountant = User::factory()->accountant()->create();
         $this->actingAs($accountant);
-        $this->assertFalse(OrderResource::canCreate());
+        $this->assertTrue(OrderResource::canCreate());
 
-        $generalAccountant = User::factory()->state(['role' => 'general_accountant'])->create();
+        $generalAccountant = User::factory()->generalAccountant()->create();
         $this->actingAs($generalAccountant);
+        $this->assertTrue(OrderResource::canCreate());
+
+        $warehouseManager = User::factory()->warehouseManager()->create();
+        $this->actingAs($warehouseManager);
+        $this->assertTrue(OrderResource::canCreate());
+        $this->assertTrue(OrderResource::canViewAny());
+
+        $auditor = User::factory()->auditor()->create();
+        $this->actingAs($auditor);
         $this->assertFalse(OrderResource::canCreate());
 
         $sales = User::factory()->sales()->create();

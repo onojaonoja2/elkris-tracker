@@ -52,8 +52,10 @@ class StockCountService
     }
 
     /**
-     * An initial count replaces the warehouse's entire inventory with the counted
-     * items; an additional count increments existing quantities on top of them.
+     * An initial count replaces the warehouse's non-negative inventory with the
+     * counted items; an additional count increments existing quantities on top.
+     * Negative balances (deductions made before stock was uploaded) are never
+     * wiped: uploaded quantities net against them until the balance is covered.
      */
     private static function withWarehouseStock(StockCount $record): void
     {
@@ -72,15 +74,48 @@ class StockCountService
             return;
         }
 
-        Inventory::where('warehouse_id', $record->warehouse_id)->delete();
+        $existing = Inventory::query()
+            ->where('warehouse_id', $record->warehouse_id)
+            ->get()
+            ->keyBy(fn (Inventory $inventory): string => self::inventoryKey($inventory->product_type_id, $inventory->grammage));
+
+        $handledKeys = [];
 
         foreach ($record->items as $item) {
+            $key = self::inventoryKey($item->product_type_id, $item->grammage);
+            $handledKeys[] = $key;
+            $inventory = $existing->get($key);
+
+            if ($inventory && $inventory->quantity < 0) {
+                $inventory->update([
+                    'quantity' => (int) $inventory->quantity + (int) $item->quantity,
+                ]);
+
+                continue;
+            }
+
             Inventory::updateOrCreate([
                 'warehouse_id' => $record->warehouse_id,
                 'product_type_id' => $item->product_type_id,
                 'grammage' => $item->grammage,
             ], ['quantity' => $item->quantity]);
         }
+
+        Inventory::query()
+            ->where('warehouse_id', $record->warehouse_id)
+            ->where('quantity', '>=', 0)
+            ->get()
+            ->reject(fn (Inventory $inventory): bool => in_array(
+                self::inventoryKey($inventory->product_type_id, $inventory->grammage),
+                $handledKeys,
+                true,
+            ))
+            ->each(fn (Inventory $inventory) => $inventory->delete());
+    }
+
+    private static function inventoryKey(int $productTypeId, int $grammage): string
+    {
+        return $productTypeId.'-'.$grammage;
     }
 
     /**

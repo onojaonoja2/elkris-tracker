@@ -186,7 +186,7 @@ class CreditNoteResource extends Resource
             ->defaultSort('credit_note_date', 'desc')
             ->filters([
                 Filter::make('pending_approval')
-                    ->label('Pending Approval')
+                    ->label('Drafts')
                     ->query(fn (Builder $query): Builder => $query->pendingApproval()),
             ])
             ->recordActions([
@@ -199,11 +199,11 @@ class CreditNoteResource extends Resource
                     ->color('gray')
                     ->action(fn (CreditNote $record) => FinanceDocumentExporter::creditNote($record)),
                 Action::make('approve')
-                    ->label('Approve & Post')
+                    ->label('Post')
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
                     ->visible(fn (CreditNote $record): bool => $record->status === DocumentStatus::Draft
-                        && (auth()->user()?->canApproveFinanceDocuments() ?? false))
+                        && (auth()->user()?->isFinanceViewer() ?? false))
                     ->requiresConfirmation()
                     ->action(function (CreditNote $record): void {
                         try {
@@ -211,14 +211,14 @@ class CreditNoteResource extends Resource
                         } catch (ValidationException $exception) {
                             Notification::make()
                                 ->danger()
-                                ->title('Credit note could not be approved')
+                                ->title('Credit note could not be posted')
                                 ->body(collect($exception->errors())->flatten()->implode(' '))
                                 ->send();
 
                             return;
                         }
 
-                        Notification::make()->success()->title('Credit note approved and posted')->send();
+                        Notification::make()->success()->title('Credit note posted')->send();
                     }),
             ]);
     }

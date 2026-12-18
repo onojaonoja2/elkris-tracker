@@ -318,6 +318,24 @@ class SalesRecordService
             $data['products'] = array_map(function ($product) use ($priceTier) {
                 if (is_array($product)) {
                     $product['price_tier'] = $product['price_tier'] ?? $priceTier;
+
+                    $unitPrice = (float) ($product['price'] ?? 0);
+
+                    if ($unitPrice <= 0 && filled($product['carton_price'] ?? null) && (float) $product['carton_price'] > 0) {
+                        $productType = ProductType::query()->where('name', $product['product_name'] ?? null)->first();
+                        $grammage = (int) ($product['grammage'] ?? 0);
+                        $cartonQuantity = (int) ($product['carton_quantity'] ?? 0)
+                            ?: ($productType?->cartonQuantityFor($grammage) ?? 1);
+                        $derived = ProductLinePricing::resolveUnitPrice(
+                            null,
+                            (float) $product['carton_price'],
+                            $cartonQuantity,
+                        );
+
+                        if ($derived !== null) {
+                            $product['price'] = $derived;
+                        }
+                    }
                 }
 
                 return $product;

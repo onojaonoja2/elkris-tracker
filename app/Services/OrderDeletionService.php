@@ -3,11 +3,13 @@
 namespace App\Services;
 
 use App\Enums\AssignmentStatus;
+use App\Enums\InvoiceStatus;
 use App\Enums\OrderStatus;
 use App\Enums\StockTransferStatus;
 use App\Models\AgentStock;
 use App\Models\Customer;
 use App\Models\Inventory;
+use App\Models\Invoice;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\StockTransaction;
@@ -37,7 +39,7 @@ class OrderDeletionService
 
         DB::transaction(function () use ($order, $actor): void {
             $order = Order::query()
-                ->with(['customer', 'products', 'assignedTo', 'user'])
+                ->with(['customer', 'products', 'assignedTo', 'user', 'invoice', 'deliveryNote'])
                 ->lockForUpdate()
                 ->findOrFail($order->getKey());
 
@@ -61,7 +63,9 @@ class OrderDeletionService
                 && $order->assignment_status === AssignmentStatus::Delivered
                 && ! $order->is_migrated_order;
 
-            if ($deliveryFlowCompleted) {
+            if ($order->isStaffRaised()) {
+                self::reverseStaffOrderStock($order, $products, $actor);
+            } elseif ($deliveryFlowCompleted) {
                 self::reverseDelivery($order, $products);
             }
 
@@ -76,6 +80,8 @@ class OrderDeletionService
                 self::reverseLifetimePurchases($order->customer, $products);
             }
 
+            self::removeOrVoidLinkedInvoice($order, $actor);
+            $order->deliveryNote?->delete();
             self::deleteOrderStockTransactions($order);
             self::deleteNotifications($order->id, $transfers->modelKeys());
             self::deleteOrderFiles($order);
@@ -84,6 +90,67 @@ class OrderDeletionService
 
             self::purgeAudits($order->id, $transfers->modelKeys());
         });
+    }
+
+    /**
+     * Restore warehouse stock deducted when a staff-raised order was created.
+     *
+     * @param  Collection<int, Product>  $products
+     */
+    protected static function reverseStaffOrderStock(Order $order, Collection $products, User $actor): void
+    {
+        if (! $order->warehouse_id) {
+            return;
+        }
+
+        foreach ($products as $product) {
+            $quantity = (int) $product->quantity + (int) ($product->free_quantity ?? 0);
+
+            if ($quantity <= 0) {
+                continue;
+            }
+
+            Inventory::firstOrCreate(
+                [
+                    'warehouse_id' => $order->warehouse_id,
+                    'product_type_id' => $product->product_type_id,
+                    'grammage' => $product->grammage,
+                ],
+                ['quantity' => 0]
+            )->increment('quantity', $quantity);
+        }
+
+        StockBatchService::restoreByReference(
+            Order::class,
+            $order->id,
+            'Staff order #'.$order->id.' deleted',
+            $actor,
+        );
+    }
+
+    protected static function removeOrVoidLinkedInvoice(Order $order, User $actor): void
+    {
+        $invoice = $order->invoice;
+
+        if (! $invoice instanceof Invoice || $invoice->status === InvoiceStatus::Void) {
+            return;
+        }
+
+        if ($invoice->status === InvoiceStatus::Draft) {
+            $invoice->delete();
+
+            return;
+        }
+
+        if ((float) $invoice->amount_paid > 0 || (float) $invoice->amount_credited > 0 || $invoice->allocations()->exists()) {
+            throw ValidationException::withMessages([
+                'order' => "Cannot delete this order: invoice {$invoice->number} has payments or credits recorded. Reverse those first.",
+            ]);
+        }
+
+        if ($invoice->journal_entry_id) {
+            InvoiceService::void($invoice, $actor, 'Order #'.$order->id.' deleted');
+        }
     }
 
     /**
@@ -228,7 +295,11 @@ class OrderDeletionService
         StockTransaction::query()
             ->where(function ($query) use ($order): void {
                 $query->where('disbursed_to', 'Order #'.$order->id.' delivery')
-                    ->orWhere('disbursed_to', 'like', '%(Order #'.$order->id.')');
+                    ->orWhere('disbursed_to', 'like', '%(Order #'.$order->id.')')
+                    ->orWhere(function ($query) use ($order): void {
+                        $query->where('reference_type', Order::class)
+                            ->where('reference_id', $order->id);
+                    });
             })
             ->delete();
     }

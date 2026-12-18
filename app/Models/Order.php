@@ -47,6 +47,9 @@ class Order extends Model implements Auditable
         'assignment_notes',
         'stock_source',
         'warehouse_id',
+        'is_staff_raised',
+        'delivered_at',
+        'delivered_by',
     ];
 
     protected function casts(): array
@@ -59,6 +62,8 @@ class Order extends Model implements Auditable
             'requires_payment_verification' => 'boolean',
             'payment_verified_at' => 'datetime',
             'assignment_status' => AssignmentStatus::class,
+            'is_staff_raised' => 'boolean',
+            'delivered_at' => 'datetime',
         ];
     }
 
@@ -100,6 +105,26 @@ class Order extends Model implements Auditable
     public function warehouse(): BelongsTo
     {
         return $this->belongsTo(Warehouse::class);
+    }
+
+    public function invoice(): HasOne
+    {
+        return $this->hasOne(Invoice::class, 'order_id');
+    }
+
+    public function deliveryNote(): HasOne
+    {
+        return $this->hasOne(DeliveryNote::class);
+    }
+
+    public function deliveredBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'delivered_by');
+    }
+
+    public function isStaffRaised(): bool
+    {
+        return (bool) $this->is_staff_raised;
     }
 
     public function fulfillmentTransfers(): HasMany

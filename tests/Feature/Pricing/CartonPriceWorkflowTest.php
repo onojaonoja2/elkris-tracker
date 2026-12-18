@@ -61,22 +61,26 @@ class CartonPriceWorkflowTest extends TestCase
         $this->assertSame(27000.0, (float) $order->fresh()->total_price);
     }
 
-    public function test_sales_cannot_set_an_order_carton_price(): void
+    public function test_sales_can_set_an_order_carton_price(): void
     {
-        $order = Order::factory()->create();
+        $order = Order::factory()->create(['total_price' => 43000]);
         $line = $order->products()->create([
             'product_type_id' => $this->productType->id,
             'product_name' => $this->productType->name,
             'grammage' => 1000,
             'quantity' => 43,
+            'cartons' => 2,
+            'pieces' => 3,
+            'carton_quantity' => 20,
             'price' => 1000,
         ]);
 
         $this->actingAs(User::factory()->sales()->create());
 
-        $this->expectException(ValidationException::class);
-
         OrderPricingService::setCartonPrices($order, [$line->id => 12000]);
+
+        $this->assertSame('12000.00', $line->fresh()->carton_price);
+        $this->assertSame(27000.0, (float) $order->fresh()->total_price);
     }
 
     public function test_delivered_orders_cannot_have_carton_prices_changed(): void
@@ -175,23 +179,30 @@ class CartonPriceWorkflowTest extends TestCase
         $this->assertSame('27000.00', $record->fresh()->total_value);
     }
 
-    public function test_sales_cannot_set_a_sales_record_carton_price(): void
+    public function test_sales_can_set_a_sales_record_carton_price(): void
     {
         $record = SalesRecord::factory()->create([
             'products' => [[
                 'product_name' => $this->productType->name,
                 'grammage' => 1000,
                 'quantity' => 43,
+                'cartons' => 2,
+                'pieces' => 3,
+                'carton_quantity' => 20,
                 'price' => 1000,
             ]],
+            'total_value' => 43000,
             'status' => 'pending',
         ]);
 
         $this->actingAs(User::factory()->sales()->create());
 
-        $this->expectException(ValidationException::class);
-
         SalesRecordService::updateCartonPrices($record, [0 => 12000]);
+
+        $record->refresh();
+
+        $this->assertSame(12000.0, (float) $record->products[0]['carton_price']);
+        $this->assertSame('27000.00', $record->total_value);
     }
 
     public function test_locked_sales_records_cannot_have_carton_prices_changed(): void
