@@ -24,6 +24,7 @@ use App\Services\FinanceDocumentService;
 use App\Services\InvoiceService;
 use App\Services\InvoiceSettingsService;
 use App\Services\SupplierInvoiceMatchingService;
+use App\Support\InvoicePaymentActions;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -401,6 +402,7 @@ class InvoiceResource extends Resource
                     ->icon('heroicon-o-document-arrow-down')
                     ->color('gray')
                     ->action(fn (Invoice $record) => FinanceDocumentExporter::invoice($record)),
+                InvoicePaymentActions::forInvoice(),
                 EditAction::make()
                     ->visible(fn (Invoice $record): bool => self::canEdit($record)),
                 Action::make('flag')

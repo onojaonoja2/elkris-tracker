@@ -133,6 +133,16 @@ class User extends Authenticatable implements Auditable, FilamentUser
         ]) || $this->managesWarehouses();
     }
 
+    public function canManageStaffOrderFulfilment(): bool
+    {
+        return $this->canRaiseStaffOrders()
+            || $this->hasAnyRole([
+                UserRole::Admin->value,
+                UserRole::Manager->value,
+                UserRole::GeneralManager->value,
+            ]);
+    }
+
     public function isAuditor(): bool
     {
         return $this->hasRole(UserRole::Auditor->value);

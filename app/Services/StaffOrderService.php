@@ -173,7 +173,7 @@ class StaffOrderService
      */
     public static function confirmDelivery(Order $order, User $actor, array $paymentData = []): Order
     {
-        if (! ($actor->canRaiseStaffOrders() || $actor->hasAnyRole(['admin', 'manager', 'general_manager']))) {
+        if (! $actor->canManageStaffOrderFulfilment()) {
             throw ValidationException::withMessages([
                 'status' => 'You are not authorised to confirm delivery for this order.',
             ]);

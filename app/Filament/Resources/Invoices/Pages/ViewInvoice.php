@@ -7,6 +7,7 @@ use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Services\FinanceDocumentExporter;
 use App\Services\FinanceDocumentService;
 use App\Services\InvoiceService;
+use App\Support\InvoicePaymentActions;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Textarea;
@@ -26,6 +27,7 @@ class ViewInvoice extends ViewRecord
                 ->icon('heroicon-o-document-arrow-down')
                 ->color('gray')
                 ->action(fn () => FinanceDocumentExporter::invoice($this->record)),
+            InvoicePaymentActions::forInvoice(),
             EditAction::make()
                 ->visible(fn (): bool => InvoiceResource::canEdit($this->record)),
             Action::make('approve')

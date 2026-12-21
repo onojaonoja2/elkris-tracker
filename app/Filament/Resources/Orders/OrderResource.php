@@ -22,6 +22,7 @@ use App\Services\PriceResolver;
 use App\Services\StaffOrderService;
 use App\Support\AccountantScope;
 use App\Support\CustomerAccountExportActions;
+use App\Support\InvoicePaymentActions;
 use App\Support\ProductLinePricing;
 use App\Support\ProductPriceForm;
 use App\Support\ProductTypeOptions;
@@ -775,6 +776,7 @@ class OrderResource extends Resource
                     ->modalHeading(fn (Order $record): string => 'Customer Account — '.($record->customer?->customer_name ?? ''))
                     ->modalContent(fn (Order $record) => view('filament.customer-account-modal', ['customer' => $record->customer]))
                     ->modalFooterActions(fn (Order $record): array => [
+                        InvoicePaymentActions::forCustomer('redeemOrderAccountPayment')->cancelParentActions(),
                         CustomerAccountExportActions::pdf('exportOrderAccountPdf'),
                         CustomerAccountExportActions::xlsx('exportOrderAccountXlsx'),
                         Action::make('closeCustomerAccountModal')
