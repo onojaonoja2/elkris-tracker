@@ -3,9 +3,12 @@
 namespace Tests\Feature\Production;
 
 use App\Filament\Resources\ProductionRuns\Pages\ManageProductionRuns;
+use App\Models\BillOfMaterial;
 use App\Models\ProductionRun;
+use App\Models\ProductType;
 use App\Models\RawMaterial;
 use App\Models\User;
+use App\Models\Warehouse;
 use App\Services\ProductionRunService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
@@ -242,5 +245,145 @@ class ProductionRunTest extends TestCase
 
         Livewire::test(ManageProductionRuns::class)
             ->assertTableActionHidden('reviewProductionRun', $run->id);
+    }
+
+    public function test_create_action_creates_run_without_bom_and_shows_success_notification(): void
+    {
+        $user = User::factory()->productionManagement()->create();
+        $material = RawMaterial::factory()->create([
+            'quantity' => 200.0000,
+            'unit_of_measure' => 'kg',
+        ]);
+        $warehouse = Warehouse::factory()->create([
+            'has_production_module' => true,
+            'is_active' => true,
+        ]);
+        $productType = ProductType::factory()->create([
+            'available_grammages' => [500],
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($user);
+
+        Livewire::test(ManageProductionRuns::class)
+            ->mountAction('create')
+            ->set('mountedActions.0.data.raw_materials', [[
+                'raw_material_id' => $material->id,
+                'quantity_used' => 25,
+            ]])
+            ->set('mountedActions.0.data.production_date', now()->format('Y-m-d'))
+            ->set('mountedActions.0.data.output_name', 'Herbal Soap')
+            ->set('mountedActions.0.data.output_quantity', 100)
+            ->set('mountedActions.0.data.output_unit', 'units')
+            ->set('mountedActions.0.data.output_warehouse_id', $warehouse->id)
+            ->set('mountedActions.0.data.product_type_id', $productType->id)
+            ->set('mountedActions.0.data.grammage', 500)
+            ->set('mountedActions.0.data.finished_quantity', 100)
+            ->callMountedAction()
+            ->assertHasNoActionErrors()
+            ->assertNotified('Production run created successfully');
+
+        $run = ProductionRun::query()->latest('id')->firstOrFail();
+
+        $this->assertSame($user->id, $run->created_by);
+        $this->assertNull($run->bill_of_material_id);
+        $this->assertSame($warehouse->id, $run->output_warehouse_id);
+        $this->assertCount(1, $run->rawMaterials);
+        $this->assertEquals(175.0000, (float) $material->fresh()->quantity);
+    }
+
+    public function test_create_action_with_bom_prefills_materials_and_shows_success_notification(): void
+    {
+        $user = User::factory()->productionManagement()->create();
+        $material = RawMaterial::factory()->create([
+            'quantity' => 200.0000,
+            'unit_of_measure' => 'kg',
+        ]);
+        $warehouse = Warehouse::factory()->create([
+            'has_production_module' => true,
+            'is_active' => true,
+        ]);
+        $productType = ProductType::factory()->create([
+            'available_grammages' => [1800],
+            'is_active' => true,
+        ]);
+
+        $bom = BillOfMaterial::create([
+            'code' => 'BOM-TEST-001',
+            'name' => 'Plantain Flour BOM',
+            'product_type_id' => $productType->id,
+            'grammage' => 1800,
+            'output_quantity' => 100,
+            'output_unit' => 'bags',
+            'is_active' => true,
+            'created_by' => $user->id,
+        ]);
+
+        $bom->items()->create([
+            'raw_material_id' => $material->id,
+            'quantity' => 10,
+            'wastage_percent' => 0,
+            'unit_cost' => 100,
+        ]);
+
+        $this->actingAs($user);
+
+        Livewire::test(ManageProductionRuns::class)
+            ->mountAction('create')
+            ->set('mountedActions.0.data.bill_of_material_id', $bom->id)
+            ->assertSet('mountedActions.0.data.product_type_id', $productType->id)
+            ->assertSet('mountedActions.0.data.output_name', $bom->name)
+            ->set('mountedActions.0.data.production_date', now()->format('Y-m-d'))
+            ->set('mountedActions.0.data.output_warehouse_id', $warehouse->id)
+            ->callMountedAction()
+            ->assertHasNoActionErrors()
+            ->assertNotified('Production run created successfully');
+
+        $run = ProductionRun::query()->latest('id')->firstOrFail();
+
+        $this->assertSame($bom->id, $run->bill_of_material_id);
+        $this->assertNotNull($run->work_order_number);
+        $this->assertCount(1, $run->rawMaterials);
+        $this->assertEquals(10.0000, (float) $run->rawMaterials->first()->pivot->quantity_used);
+        $this->assertEquals(190.0000, (float) $material->fresh()->quantity);
+    }
+
+    public function test_create_action_shows_clear_error_notification_when_stock_is_insufficient(): void
+    {
+        $user = User::factory()->productionManagement()->create();
+        $material = RawMaterial::factory()->create([
+            'quantity' => 10.0000,
+            'unit_of_measure' => 'kg',
+        ]);
+        $warehouse = Warehouse::factory()->create([
+            'has_production_module' => true,
+            'is_active' => true,
+        ]);
+        $productType = ProductType::factory()->create([
+            'available_grammages' => [500],
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($user);
+
+        Livewire::test(ManageProductionRuns::class)
+            ->mountAction('create')
+            ->set('mountedActions.0.data.raw_materials', [[
+                'raw_material_id' => $material->id,
+                'quantity_used' => 50,
+            ]])
+            ->set('mountedActions.0.data.production_date', now()->format('Y-m-d'))
+            ->set('mountedActions.0.data.output_name', 'Herbal Soap')
+            ->set('mountedActions.0.data.output_quantity', 100)
+            ->set('mountedActions.0.data.output_unit', 'units')
+            ->set('mountedActions.0.data.output_warehouse_id', $warehouse->id)
+            ->set('mountedActions.0.data.product_type_id', $productType->id)
+            ->set('mountedActions.0.data.grammage', 500)
+            ->set('mountedActions.0.data.finished_quantity', 100)
+            ->callMountedAction()
+            ->assertNotified('Production run not created');
+
+        $this->assertDatabaseCount('production_runs', 0);
+        $this->assertEquals(10.0000, (float) $material->fresh()->quantity);
     }
 }
