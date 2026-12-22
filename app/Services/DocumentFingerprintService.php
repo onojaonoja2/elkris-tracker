@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\DocumentKind;
 use App\Models\DocumentFingerprint;
 use App\Models\Setting;
+use App\Models\User;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
@@ -15,6 +16,16 @@ use Illuminate\Validation\ValidationException;
 
 class DocumentFingerprintService
 {
+    /**
+     * @var array<int, DocumentKind>
+     */
+    private const RESUBMITTABLE_KINDS = [
+        DocumentKind::SalesReceipt,
+        DocumentKind::SalesCreditAuthorization,
+        DocumentKind::TrialOrderReceipt,
+        DocumentKind::OrderPaymentProof,
+    ];
+
     /**
      * Block a changed upload when the same agent already used that exact file
      * on another record.
@@ -55,6 +66,10 @@ class DocumentFingerprintService
             );
 
             if ($existing) {
+                if ($this->canReuseOpenReceipt($existing, $ownerId)) {
+                    continue;
+                }
+
                 throw ValidationException::withMessages([
                     $field => $this->duplicateMessage($existing),
                 ]);
@@ -97,7 +112,7 @@ class DocumentFingerprintService
             }
 
             try {
-                $model->documentFingerprints()->create([
+                $fingerprint = $model->documentFingerprints()->make([
                     'document_kind' => $kind,
                     'owner_id' => $ownerId,
                     'uploaded_by' => $model->documentUploaderId($field),
@@ -109,6 +124,16 @@ class DocumentFingerprintService
                     'sha256' => $metadata['sha256'],
                     'is_legacy' => false,
                 ]);
+
+                $fingerprint->allowDuplicateKey = $this->shouldAllowDuplicateKey(
+                    $model,
+                    $field,
+                    $kind,
+                    $ownerId,
+                    $metadata['sha256'],
+                );
+
+                $fingerprint->save();
             } catch (QueryException $exception) {
                 if (! $this->isUniqueViolation($exception)) {
                     throw $exception;
@@ -158,6 +183,56 @@ class DocumentFingerprintService
             })
             ->orderBy('id')
             ->first();
+    }
+
+    /**
+     * A permitted user may re-use a receipt file while the previous record is
+     * still open for review.
+     */
+    protected function canReuseOpenReceipt(DocumentFingerprint $existing, int $ownerId): bool
+    {
+        if (! in_array($existing->document_kind, self::RESUBMITTABLE_KINDS, true)) {
+            return false;
+        }
+
+        if (! $this->ownerMayResubmit($ownerId)) {
+            return false;
+        }
+
+        $document = $existing->documentable;
+
+        return $document instanceof Model
+            && method_exists($document, 'isOpenForReceiptResubmission')
+            && $document->isOpenForReceiptResubmission();
+    }
+
+    protected function shouldAllowDuplicateKey(
+        Model $model,
+        string $field,
+        DocumentKind $kind,
+        int $ownerId,
+        string $sha256,
+    ): bool {
+        if (! in_array($kind, self::RESUBMITTABLE_KINDS, true)) {
+            return false;
+        }
+
+        if (! method_exists($model, 'isOpenForReceiptResubmission')
+            || ! $model->isOpenForReceiptResubmission()) {
+            return false;
+        }
+
+        if (! $this->ownerMayResubmit($ownerId)) {
+            return false;
+        }
+
+        return $this->findDuplicate($model, $field, $kind, $ownerId, $sha256) !== null;
+    }
+
+    protected function ownerMayResubmit(int $ownerId): bool
+    {
+        return User::find($ownerId)?->canResubmitReceipts()
+            || (auth()->user()?->canResubmitReceipts() ?? false);
     }
 
     /**

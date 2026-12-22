@@ -13,12 +13,12 @@ trait HasFinanceApproval
 
     public function approvalStatusLabel(): string
     {
-        return $this->isDraft() ? 'Pending Approval' : $this->status->getLabel();
+        return $this->isDraft() ? 'Draft' : $this->status->getLabel();
     }
 
     public function approvalStatusColor(): string
     {
-        return $this->isDraft() ? 'warning' : $this->status->color();
+        return $this->isDraft() ? 'gray' : $this->status->color();
     }
 
     public function scopePendingApproval(Builder $query): Builder

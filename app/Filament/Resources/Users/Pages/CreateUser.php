@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Users\Pages;
 use App\Enums\UserRole;
 use App\Filament\Resources\Users\Schemas\UserForm;
 use App\Filament\Resources\Users\UserResource;
+use App\Services\CsrAsmAssignmentService;
 use App\Services\SalesHierarchyService;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
@@ -83,8 +84,19 @@ class CreateUser extends CreateRecord
             abort(403, 'The Auditor role must be the primary role.');
         }
 
+        if (! auth()->user()->hasRole('admin')) {
+            unset($data['can_resubmit_receipts']);
+        }
+
         $data['assignedStates'] = $this->data['assignedStates'] ?? $data['assignedStates'] ?? [];
 
         return SalesHierarchyService::prepare($data, auth()->user());
+    }
+
+    protected function afterCreate(): void
+    {
+        if ($this->record?->isAreaSalesManager()) {
+            CsrAsmAssignmentService::syncForAsm($this->record->fresh('assignedStates'));
+        }
     }
 }

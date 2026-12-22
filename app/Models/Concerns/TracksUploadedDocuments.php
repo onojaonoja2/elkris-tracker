@@ -52,6 +52,15 @@ trait TracksUploadedDocuments
         return auth()->id();
     }
 
+    /**
+     * Whether a repeated receipt upload is allowed while this record is still
+     * waiting for finance review.
+     */
+    public function isOpenForReceiptResubmission(): bool
+    {
+        return false;
+    }
+
     public function documentDisk(string $field): string
     {
         return 's3';

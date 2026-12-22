@@ -65,4 +65,20 @@ class WarehouseOptions
     {
         return $user->salesWarehouses()->where('is_active', true)->exists();
     }
+
+    /**
+     * Resolve the warehouses a regional manager may sell from directly or
+     * request stock from. Only warehouses explicitly assigned to the manager
+     * are included.
+     *
+     * @return array<int|string, string>
+     */
+    public static function forRegionalManager(User $manager): array
+    {
+        return $manager->warehousesInCharge()
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->pluck('name', 'id')
+            ->all();
+    }
 }

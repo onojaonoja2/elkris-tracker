@@ -15,6 +15,7 @@ use App\Filament\Pages\FieldAgentDashboard;
 use App\Filament\Pages\GeneralAccountantDashboard;
 use App\Filament\Pages\GeneralManagerDashboard;
 use App\Filament\Pages\HrDashboard;
+use App\Filament\Pages\InvoiceSettings;
 use App\Filament\Pages\LeadDashboard;
 use App\Filament\Pages\ManagerDashboard;
 use App\Filament\Pages\MerchandiserDashboard;
@@ -92,6 +93,7 @@ class AdminPanelProvider extends PanelProvider
                 ProductionDashboard::class,
                 SystemMaintenance::class,
                 OrderSettings::class,
+                InvoiceSettings::class,
             ])
             ->homeUrl(fn () => auth()->user()
                 ? NavigationHelper::getDashboardUrl(auth()->user())

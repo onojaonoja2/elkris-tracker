@@ -12,6 +12,7 @@ use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
+use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -98,6 +99,10 @@ class UsersTable
                     ->color(fn (bool $state): string => $state ? 'success' : 'danger')
                     ->formatStateUsing(fn (bool $state): string => $state ? 'Active' : 'Suspended')
                     ->toggleable(),
+                IconColumn::make('can_resubmit_receipts')
+                    ->label('Receipt re-upload')
+                    ->boolean()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('created_at')
                     ->dateTime()
                     ->sortable()
@@ -125,6 +130,47 @@ class UsersTable
                 UserResource::getViewActionForResource(UserResource::class),
 
                 EditAction::make(),
+
+                Action::make('allowReceiptResubmission')
+                    ->label('Allow receipt re-upload')
+                    ->icon('heroicon-o-arrow-path')
+                    ->color('warning')
+                    ->visible(fn (User $record): bool => (auth()->user()?->hasRole('admin') ?? false)
+                        && ! $record->can_resubmit_receipts)
+                    ->requiresConfirmation()
+                    ->modalHeading('Allow receipt re-upload')
+                    ->modalDescription(fn (User $record): string => "Allow {$record->name} to re-upload rejected receipts and re-use receipt files while their records are pending or rejected?")
+                    ->action(function (User $record): void {
+                        abort_unless(auth()->user()?->hasRole('admin') ?? false, 403);
+
+                        $record->update(['can_resubmit_receipts' => true]);
+
+                        Notification::make()
+                            ->success()
+                            ->title('Receipt re-upload allowed')
+                            ->body("{$record->name} can now re-upload rejected receipts.")
+                            ->send();
+                    }),
+
+                Action::make('revokeReceiptResubmission')
+                    ->label('Revoke receipt re-upload')
+                    ->icon('heroicon-o-x-circle')
+                    ->color('gray')
+                    ->visible(fn (User $record): bool => (auth()->user()?->hasRole('admin') ?? false)
+                        && $record->can_resubmit_receipts)
+                    ->requiresConfirmation()
+                    ->modalHeading('Revoke receipt re-upload')
+                    ->modalDescription(fn (User $record): string => "Revoke {$record->name}'s ability to re-upload rejected receipts?")
+                    ->action(function (User $record): void {
+                        abort_unless(auth()->user()?->hasRole('admin') ?? false, 403);
+
+                        $record->update(['can_resubmit_receipts' => false]);
+
+                        Notification::make()
+                            ->warning()
+                            ->title('Receipt re-upload revoked')
+                            ->send();
+                    }),
 
                 Action::make('suspend')
                     ->label('Suspend')

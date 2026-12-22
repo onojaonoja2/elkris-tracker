@@ -177,6 +177,14 @@ class Customer extends Model implements Auditable
     }
 
     /**
+     * @return HasMany<Invoice, $this>
+     */
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(Invoice::class);
+    }
+
+    /**
      * @return HasMany<SalesRecord, $this>
      */
     public function salesRecords(): HasMany
@@ -417,6 +425,22 @@ class Customer extends Model implements Auditable
                     ->orWhereHas('agent', fn (Builder $query) => $query
                         ->where('role', UserRole::CommunitySalesRepresentative->value)
                         ->where('area_sales_manager_id', $user->id));
+            });
+        }
+
+        if ($user->hasRole(UserRole::RegionalManager->value)) {
+            $regionId = $user->currentSalesRegionId();
+
+            if (! $regionId) {
+                return $query->where('agent_id', $user->id);
+            }
+
+            return $query->where(function (Builder $query) use ($user, $regionId): void {
+                $query->where('agent_id', $user->id)
+                    ->orWhereHas('agent', fn (Builder $query) => $query
+                        ->where('sales_region_id', $regionId))
+                    ->orWhereHas('stateRelation', fn (Builder $query) => $query
+                        ->where('sales_region_id', $regionId));
             });
         }
 

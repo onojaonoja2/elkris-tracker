@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\PriceTier;
 use App\Models\PriceList;
 use App\Models\PriceListItem;
 use App\Models\ProductType;
@@ -65,39 +66,43 @@ class PriceResolver
         ProductType|int $productType,
         int $grammage,
         ?CarbonInterface $date = null,
+        PriceTier $tier = PriceTier::Retail,
     ): ?float {
         $item = self::for($productType, $grammage, $date);
 
-        return $item ? (float) $item->unit_price : null;
+        return $item?->piecePrice($tier);
     }
 
     public static function unitPriceForName(
         ?string $productName,
         int $grammage,
         ?CarbonInterface $date = null,
+        PriceTier $tier = PriceTier::Retail,
     ): ?float {
         $item = self::forName($productName, $grammage, $date);
 
-        return $item ? (float) $item->unit_price : null;
+        return $item?->piecePrice($tier);
     }
 
     public static function cartonPrice(
         ProductType|int $productType,
         int $grammage,
         ?CarbonInterface $date = null,
+        PriceTier $tier = PriceTier::Retail,
     ): ?float {
         $item = self::for($productType, $grammage, $date);
 
-        return $item?->carton_price !== null ? (float) $item->carton_price : null;
+        return $item?->cartonPrice($tier);
     }
 
     public static function cartonPriceForName(
         ?string $productName,
         int $grammage,
         ?CarbonInterface $date = null,
+        PriceTier $tier = PriceTier::Retail,
     ): ?float {
         $item = self::forName($productName, $grammage, $date);
 
-        return $item?->carton_price !== null ? (float) $item->carton_price : null;
+        return $item?->cartonPrice($tier);
     }
 }

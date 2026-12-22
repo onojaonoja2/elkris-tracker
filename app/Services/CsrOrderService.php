@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\AssignmentStatus;
 use App\Enums\OrderStatus;
+use App\Enums\PriceTier;
 use App\Enums\ProductTypeVisibility;
 use App\Models\AgentStock;
 use App\Models\Order;
@@ -48,6 +49,7 @@ class CsrOrderService
             ]);
         }
 
+        $tier = PriceTier::resolve($data['price_tier'] ?? null);
         $lines = [];
 
         foreach ($items as $item) {
@@ -74,7 +76,7 @@ class CsrOrderService
 
             $cartonQuantity = $productType->cartonQuantityFor($grammage) ?: 1;
             $quantity = ProductLinePricing::quantityFromCartons($cartons, $pieces, $cartonQuantity);
-            $unitPrice = PriceResolver::unitPrice($productType, $grammage) ?? (float) ($item['price'] ?? 0);
+            $unitPrice = PriceResolver::unitPrice($productType, $grammage, null, $tier) ?? (float) ($item['price'] ?? 0);
 
             if ($quantity <= 0 || $unitPrice <= 0) {
                 throw ValidationException::withMessages([
@@ -91,7 +93,8 @@ class CsrOrderService
                 'pieces' => $pieces,
                 'carton_quantity' => $cartonQuantity,
                 'price' => $unitPrice,
-                'carton_price' => PriceResolver::cartonPrice($productType, $grammage),
+                'carton_price' => PriceResolver::cartonPrice($productType, $grammage, null, $tier),
+                'price_tier' => $tier->value,
             ];
         }
 

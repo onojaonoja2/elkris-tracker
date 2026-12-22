@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Finance;
 
+use App\Enums\AccountingPeriodStatus;
 use App\Enums\DocumentStatus;
 use App\Enums\InvoiceStatus;
 use App\Enums\JournalEntryStatus;
@@ -14,12 +15,12 @@ use App\Filament\Resources\Invoices\Pages\ListInvoices;
 use App\Filament\Resources\JournalEntries\Pages\CreateJournalEntry;
 use App\Filament\Resources\JournalEntries\Pages\EditJournalEntry;
 use App\Filament\Resources\PaymentVouchers\Pages\CreatePaymentVoucher;
-use App\Models\CreditNote;
+use App\Models\AccountingPeriod;
 use App\Models\Customer;
 use App\Models\Invoice;
-use App\Models\PaymentVoucher;
 use App\Models\User;
 use App\Services\AccountingService;
+use App\Services\CreditNoteService;
 use App\Services\FinanceDocumentService;
 use App\Services\InvoiceService;
 use App\Services\PaymentVoucherService;
@@ -43,7 +44,7 @@ class FinanceDocumentApprovalTest extends TestCase
         $this->customer = Customer::factory()->create(['customer_name' => 'Approval Customer']);
     }
 
-    public function test_accountant_created_documents_wait_for_approval(): void
+    public function test_accountant_created_documents_post_immediately(): void
     {
         $accountant = User::factory()->accountant()->create();
         $this->actingAs($accountant);
@@ -52,32 +53,32 @@ class FinanceDocumentApprovalTest extends TestCase
 
         $this->assertDatabaseHas('journal_entries', [
             'description' => 'Approval journal',
-            'status' => JournalEntryStatus::Draft->value,
-            'posted_by' => null,
+            'status' => JournalEntryStatus::Posted->value,
+            'posted_by' => $accountant->id,
         ]);
 
         $this->createInvoiceThroughForm();
 
         $this->assertDatabaseHas('invoices', [
             'customer_id' => $this->customer->id,
-            'status' => InvoiceStatus::Draft->value,
-            'posted_by' => null,
+            'status' => InvoiceStatus::Posted->value,
+            'posted_by' => $accountant->id,
         ]);
 
         $this->createCreditNoteThroughForm();
 
         $this->assertDatabaseHas('credit_notes', [
             'customer_id' => $this->customer->id,
-            'status' => DocumentStatus::Draft->value,
-            'posted_by' => null,
+            'status' => DocumentStatus::Posted->value,
+            'posted_by' => $accountant->id,
         ]);
 
         $this->createVoucherThroughForm();
 
         $this->assertDatabaseHas('payment_vouchers', [
             'party_id' => $this->customer->id,
-            'status' => VoucherStatus::Draft->value,
-            'posted_by' => null,
+            'status' => VoucherStatus::Posted->value,
+            'posted_by' => $accountant->id,
         ]);
     }
 
@@ -99,64 +100,86 @@ class FinanceDocumentApprovalTest extends TestCase
         }
     }
 
-    public function test_only_approvers_can_approve_pending_documents(): void
+    public function test_any_finance_viewer_can_post_draft_documents(): void
+    {
+        $financeRoles = [
+            User::factory()->accountant()->create(),
+            User::factory()->manager()->create(),
+            User::factory()->generalManager()->create(),
+            User::factory()->generalAccountant()->create(),
+            User::factory()->auditor()->create(),
+            User::factory()->admin()->create(),
+        ];
+
+        foreach ($financeRoles as $actor) {
+            $draft = InvoiceService::create([
+                'type' => 'sales',
+                'customer_id' => $this->customer->id,
+                'invoice_date' => now()->toDateString(),
+                'lines' => [[
+                    'description' => 'Draft invoice '.$actor->id,
+                    'quantity' => 1,
+                    'unit_price' => 100,
+                ]],
+            ], $actor);
+
+            $this->assertSame(InvoiceStatus::Draft, $draft->status);
+
+            $posted = FinanceDocumentService::approve($draft->fresh(), $actor);
+
+            $this->assertSame(InvoiceStatus::Posted, $posted->status);
+            $this->assertSame($actor->id, $posted->posted_by);
+        }
+
+        $nonFinance = User::factory()->rep()->create();
+        $draft = InvoiceService::create([
+            'type' => 'sales',
+            'customer_id' => $this->customer->id,
+            'invoice_date' => now()->toDateString(),
+            'lines' => [[
+                'description' => 'Blocked draft',
+                'quantity' => 1,
+                'unit_price' => 100,
+            ]],
+        ], $financeRoles[0]);
+
+        try {
+            FinanceDocumentService::approve($draft->fresh(), $nonFinance);
+            $this->fail('Non-finance users should not be able to post finance documents.');
+        } catch (ValidationException) {
+            $this->assertSame(InvoiceStatus::Draft, $draft->fresh()->status);
+        }
+    }
+
+    public function test_post_action_is_visible_to_finance_users_only(): void
     {
         $accountant = User::factory()->accountant()->create();
-        $manager = User::factory()->manager()->create();
-        $generalManager = User::factory()->generalManager()->create();
-
-        $invoice = $this->pendingInvoice($accountant);
-
-        foreach ([$accountant, $manager, $generalManager] as $blockedActor) {
-            try {
-                FinanceDocumentService::approve($invoice->fresh(), $blockedActor);
-                $this->fail('A non-approver should not approve a finance document.');
-            } catch (ValidationException) {
-                $this->assertSame(InvoiceStatus::Draft, $invoice->fresh()->status);
-            }
-        }
+        $invoice = $this->draftInvoice($accountant);
 
         foreach ([
+            User::factory()->accountant()->create(),
+            User::factory()->manager()->create(),
             User::factory()->generalAccountant()->create(),
             User::factory()->auditor()->create(),
             User::factory()->admin()->create(),
-        ] as $approver) {
-            $pending = $this->pendingInvoice($accountant);
-            $approved = FinanceDocumentService::approve($pending->fresh(), $approver);
-
-            $this->assertSame(InvoiceStatus::Posted, $approved->status);
-            $this->assertSame($approver->id, $approved->posted_by);
-        }
-    }
-
-    public function test_approval_is_visible_only_to_general_accountant_auditor_and_admin(): void
-    {
-        $invoice = $this->pendingInvoice(User::factory()->accountant()->create());
-
-        $this->actingAs(User::factory()->accountant()->create());
-        Livewire::test(ListInvoices::class)->assertTableActionHidden('approve', $invoice);
-
-        $this->actingAs(User::factory()->manager()->create());
-        Livewire::test(ListInvoices::class)->assertTableActionHidden('approve', $invoice);
-
-        foreach ([
-            User::factory()->generalAccountant()->create(),
-            User::factory()->auditor()->create(),
-            User::factory()->admin()->create(),
-        ] as $approver) {
-            $this->actingAs($approver);
+        ] as $actor) {
+            $this->actingAs($actor);
             Livewire::test(ListInvoices::class)->assertTableActionVisible('approve', $invoice);
         }
+
+        $this->actingAs(User::factory()->supervisor()->create());
+        Livewire::test(ListInvoices::class)->assertTableActionHidden('approve', $invoice);
     }
 
-    public function test_accountant_can_edit_pending_documents_until_approval(): void
+    public function test_drafts_can_be_edited_and_posted_by_finance_users(): void
     {
         $accountant = User::factory()->accountant()->create();
         $this->actingAs($accountant);
 
-        $journal = FinanceDocumentService::createJournalEntry([
+        $journal = AccountingService::createEntry([
             'entry_date' => now()->toDateString(),
-            'description' => 'Editable journal',
+            'description' => 'Draft journal',
+            'post' => false,
             'lines' => $this->journalLines(100),
         ], $accountant);
 
@@ -171,7 +194,20 @@ class FinanceDocumentApprovalTest extends TestCase
 
         $this->assertSame('Updated journal', $journal->fresh()->description);
 
-        $creditNote = $this->pendingCreditNote($accountant);
+        $postedJournal = FinanceDocumentService::approve($journal->fresh(), $accountant);
+        $this->assertSame(JournalEntryStatus::Posted, $postedJournal->status);
+
+        $creditNote = CreditNoteService::create([
+            'customer_id' => $this->customer->id,
+            'credit_note_date' => now()->toDateString(),
+            'reason' => 'Draft credit note',
+            'lines' => [[
+                'description' => 'Draft credit line',
+                'quantity' => 1,
+                'unit_price' => 150,
+                'tax_rate' => 0,
+            ]],
+        ], $accountant);
 
         Livewire::test(EditCreditNote::class, ['record' => $creditNote->id])
             ->fillForm([
@@ -189,9 +225,10 @@ class FinanceDocumentApprovalTest extends TestCase
             ->assertHasNoFormErrors();
 
         $this->assertSame('Updated credit note', $creditNote->fresh()->reason);
-        $this->assertSame(150.0, (float) $creditNote->fresh()->total);
+        $postedCreditNote = FinanceDocumentService::approve($creditNote->fresh(), $accountant);
+        $this->assertSame(DocumentStatus::Posted, $postedCreditNote->status);
 
-        $invoice = $this->pendingInvoice($accountant);
+        $invoice = $this->draftInvoice($accountant);
         $updatedInvoice = InvoiceService::update($invoice, [
             'customer_id' => $this->customer->id,
             'invoice_date' => now()->toDateString(),
@@ -203,7 +240,19 @@ class FinanceDocumentApprovalTest extends TestCase
         ], $accountant);
         $this->assertSame(125.0, (float) $updatedInvoice->total);
 
-        $voucher = $this->pendingVoucher($accountant);
+        $postedInvoice = FinanceDocumentService::approve($updatedInvoice->fresh(), $accountant);
+        $this->assertSame(InvoiceStatus::Posted, $postedInvoice->status);
+
+        $voucher = PaymentVoucherService::create([
+            'type' => VoucherType::Receipt->value,
+            'voucher_date' => now()->toDateString(),
+            'party_type' => Customer::class,
+            'party_id' => $this->customer->id,
+            'party_name' => $this->customer->customer_name,
+            'amount' => 150,
+            'bank_account_id' => AccountingService::accountFor('bank')->id,
+        ], $accountant);
+
         $updatedVoucher = PaymentVoucherService::update($voucher, [
             'type' => VoucherType::Receipt->value,
             'voucher_date' => now()->toDateString(),
@@ -214,20 +263,20 @@ class FinanceDocumentApprovalTest extends TestCase
             'bank_account_id' => AccountingService::accountFor('bank')->id,
         ], $accountant);
         $this->assertSame(275.0, (float) $updatedVoucher->amount);
+
+        $postedVoucher = FinanceDocumentService::approve($updatedVoucher->fresh(), $accountant);
+        $this->assertSame(VoucherStatus::Posted, $postedVoucher->status);
     }
 
-    public function test_approved_documents_are_locked(): void
+    public function test_posted_documents_are_locked(): void
     {
         $accountant = User::factory()->accountant()->create();
-        $approver = User::factory()->generalAccountant()->create();
 
         $journal = FinanceDocumentService::createJournalEntry([
             'entry_date' => now()->toDateString(),
             'description' => 'Locked journal',
             'lines' => $this->journalLines(100),
         ], $accountant);
-
-        FinanceDocumentService::approve($journal, $approver);
 
         $this->expectException(ValidationException::class);
 
@@ -236,6 +285,70 @@ class FinanceDocumentApprovalTest extends TestCase
             'description' => 'Should fail',
             'lines' => $this->journalLines(100),
         ], $accountant);
+    }
+
+    public function test_payment_vouchers_above_old_threshold_post_without_approval(): void
+    {
+        $accountant = User::factory()->accountant()->create();
+
+        $voucher = FinanceDocumentService::createPaymentVoucher([
+            'type' => VoucherType::Receipt->value,
+            'voucher_date' => now()->toDateString(),
+            'party_type' => Customer::class,
+            'party_id' => $this->customer->id,
+            'party_name' => $this->customer->customer_name,
+            'amount' => 2_000_000,
+            'bank_account_id' => AccountingService::accountFor('bank')->id,
+        ], $accountant);
+
+        $this->assertSame(VoucherStatus::Posted, $voucher->status);
+        $this->assertSame($accountant->id, $voucher->posted_by);
+        $this->assertNotNull($voucher->journal_entry_id);
+    }
+
+    public function test_closed_period_blocks_finance_document_creation_without_leaving_a_draft(): void
+    {
+        $accountant = User::factory()->accountant()->create();
+
+        AccountingPeriod::query()
+            ->forDate(now())
+            ->firstOrFail()
+            ->update(['status' => AccountingPeriodStatus::Closed]);
+
+        try {
+            FinanceDocumentService::createInvoice([
+                'type' => 'sales',
+                'customer_id' => $this->customer->id,
+                'invoice_date' => now()->toDateString(),
+                'lines' => [[
+                    'description' => 'Should not be saved',
+                    'quantity' => 1,
+                    'unit_price' => 100,
+                ]],
+            ], $accountant);
+
+            $this->fail('Closed accounting period should block creation.');
+        } catch (ValidationException) {
+            // expected
+        }
+
+        $this->assertSame(0, Invoice::query()->count());
+    }
+
+    private function draftInvoice(User $actor): Invoice
+    {
+        return InvoiceService::create([
+            'type' => 'sales',
+            'customer_id' => $this->customer->id,
+            'invoice_date' => now()->toDateString(),
+            'lines' => [[
+                'description' => 'Draft invoice line',
+                'quantity' => 1,
+                'unit_price' => 100,
+                'discount' => 0,
+                'tax_rate' => 0,
+            ]],
+        ], $actor);
     }
 
     private function createJournalEntryThroughForm(): void
@@ -300,50 +413,6 @@ class FinanceDocumentApprovalTest extends TestCase
             ])
             ->call('create')
             ->assertHasNoFormErrors();
-    }
-
-    private function pendingInvoice(User $accountant): Invoice
-    {
-        return FinanceDocumentService::createInvoice([
-            'type' => 'sales',
-            'customer_id' => $this->customer->id,
-            'invoice_date' => now()->toDateString(),
-            'lines' => [[
-                'description' => 'Pending invoice line',
-                'quantity' => 1,
-                'unit_price' => 100,
-                'discount' => 0,
-                'tax_rate' => 0,
-            ]],
-        ], $accountant);
-    }
-
-    private function pendingCreditNote(User $accountant): CreditNote
-    {
-        return FinanceDocumentService::createCreditNote([
-            'customer_id' => $this->customer->id,
-            'credit_note_date' => now()->toDateString(),
-            'reason' => 'Pending credit note',
-            'lines' => [[
-                'description' => 'Pending line',
-                'quantity' => 1,
-                'unit_price' => 100,
-                'tax_rate' => 0,
-            ]],
-        ], $accountant);
-    }
-
-    private function pendingVoucher(User $accountant): PaymentVoucher
-    {
-        return FinanceDocumentService::createPaymentVoucher([
-            'type' => VoucherType::Receipt->value,
-            'voucher_date' => now()->toDateString(),
-            'party_type' => Customer::class,
-            'party_id' => $this->customer->id,
-            'party_name' => $this->customer->customer_name,
-            'amount' => 150,
-            'bank_account_id' => AccountingService::accountFor('bank')->id,
-        ], $accountant);
     }
 
     /**

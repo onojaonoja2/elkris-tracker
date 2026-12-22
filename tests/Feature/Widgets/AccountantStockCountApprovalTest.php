@@ -242,6 +242,139 @@ class AccountantStockCountApprovalTest extends TestCase
         );
     }
 
+    public function test_initial_warehouse_count_nets_against_negative_inventory(): void
+    {
+        $accountant = User::factory()->accountant()->create();
+        $warehouse = Warehouse::factory()->create();
+        $productType = ProductType::factory()->create(['available_grammages' => [100, 200]]);
+
+        Inventory::create([
+            'warehouse_id' => $warehouse->id,
+            'product_type_id' => $productType->id,
+            'grammage' => 100,
+            'quantity' => -10,
+        ]);
+
+        $stockCount = $this->pendingStockCount([
+            'user_id' => User::factory()->warehouseManager()->create()->id,
+            'warehouse_id' => $warehouse->id,
+        ], $productType, 100);
+
+        $this->actingAs($accountant);
+
+        Livewire::test(AccountantStockCountApprovalWidget::class)
+            ->callTableAction('accountantApprove', $stockCount->id);
+
+        $this->assertDatabaseHas('inventories', [
+            'warehouse_id' => $warehouse->id,
+            'product_type_id' => $productType->id,
+            'grammage' => 100,
+            'quantity' => 90,
+        ]);
+    }
+
+    public function test_initial_warehouse_count_below_negative_deficit_stays_negative(): void
+    {
+        $accountant = User::factory()->accountant()->create();
+        $warehouse = Warehouse::factory()->create();
+        $productType = ProductType::factory()->create(['available_grammages' => [100, 200]]);
+
+        Inventory::create([
+            'warehouse_id' => $warehouse->id,
+            'product_type_id' => $productType->id,
+            'grammage' => 100,
+            'quantity' => -10,
+        ]);
+
+        $stockCount = $this->pendingStockCount([
+            'user_id' => User::factory()->warehouseManager()->create()->id,
+            'warehouse_id' => $warehouse->id,
+        ], $productType, 4);
+
+        $this->actingAs($accountant);
+
+        Livewire::test(AccountantStockCountApprovalWidget::class)
+            ->callTableAction('accountantApprove', $stockCount->id);
+
+        $this->assertDatabaseHas('inventories', [
+            'warehouse_id' => $warehouse->id,
+            'product_type_id' => $productType->id,
+            'grammage' => 100,
+            'quantity' => -6,
+        ]);
+    }
+
+    public function test_initial_warehouse_count_preserves_uncounted_negative_balances(): void
+    {
+        $accountant = User::factory()->accountant()->create();
+        $warehouse = Warehouse::factory()->create();
+        $countedType = ProductType::factory()->create(['available_grammages' => [100, 200]]);
+        $uncountedType = ProductType::factory()->create(['name' => 'Negative Uncounted', 'available_grammages' => [100]]);
+
+        Inventory::create([
+            'warehouse_id' => $warehouse->id,
+            'product_type_id' => $uncountedType->id,
+            'grammage' => 100,
+            'quantity' => -8,
+        ]);
+
+        $stockCount = $this->pendingStockCount([
+            'user_id' => User::factory()->warehouseManager()->create()->id,
+            'warehouse_id' => $warehouse->id,
+        ], $countedType, 12);
+
+        $this->actingAs($accountant);
+
+        Livewire::test(AccountantStockCountApprovalWidget::class)
+            ->callTableAction('accountantApprove', $stockCount->id);
+
+        $this->assertDatabaseHas('inventories', [
+            'warehouse_id' => $warehouse->id,
+            'product_type_id' => $uncountedType->id,
+            'grammage' => 100,
+            'quantity' => -8,
+        ]);
+
+        $this->assertDatabaseHas('inventories', [
+            'warehouse_id' => $warehouse->id,
+            'product_type_id' => $countedType->id,
+            'grammage' => 100,
+            'quantity' => 12,
+        ]);
+    }
+
+    public function test_additional_warehouse_count_nets_against_negative_balance(): void
+    {
+        $accountant = User::factory()->accountant()->create();
+        $warehouse = Warehouse::factory()->create();
+        $productType = ProductType::factory()->create(['available_grammages' => [100, 200]]);
+
+        Inventory::create([
+            'warehouse_id' => $warehouse->id,
+            'product_type_id' => $productType->id,
+            'grammage' => 100,
+            'quantity' => -10,
+        ]);
+
+        $stockCount = $this->pendingStockCount([
+            'user_id' => User::factory()->warehouseManager()->create()->id,
+            'warehouse_id' => $warehouse->id,
+            'is_additional_count' => true,
+        ], $productType, 15);
+
+        $this->actingAs($accountant);
+
+        Livewire::test(AccountantStockCountApprovalWidget::class)
+            ->callTableAction('accountantApprove', $stockCount->id);
+
+        $this->assertDatabaseHas('inventories', [
+            'warehouse_id' => $warehouse->id,
+            'product_type_id' => $productType->id,
+            'grammage' => 100,
+            'quantity' => 5,
+        ]);
+    }
+
     public function test_accountant_approving_agent_additional_stock_count_increments_once_and_records_transaction(): void
     {
         $accountant = User::factory()->accountant()->create();

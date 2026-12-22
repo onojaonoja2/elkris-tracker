@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Enums\PriceTier;
 use App\Models\ProductType;
 use App\Services\PriceResolver;
 
@@ -25,6 +26,24 @@ class ProductLinePricing
         $effectiveCartonPrice = $cartonPrice ?? ($unitPrice * $cartonQuantity);
 
         return ($cartons * $effectiveCartonPrice) + ($pieces * $unitPrice);
+    }
+
+    public static function unitPriceFromCartonPrice(?float $cartonPrice, int $cartonQuantity): ?float
+    {
+        if ($cartonPrice === null || $cartonPrice <= 0) {
+            return null;
+        }
+
+        return round($cartonPrice / max(1, $cartonQuantity), 2);
+    }
+
+    public static function resolveUnitPrice(?float $unitPrice, ?float $cartonPrice, int $cartonQuantity): ?float
+    {
+        if ($unitPrice !== null && $unitPrice > 0) {
+            return $unitPrice;
+        }
+
+        return self::unitPriceFromCartonPrice($cartonPrice, $cartonQuantity);
     }
 
     public static function lineTotalFromQuantity(
@@ -64,9 +83,11 @@ class ProductLinePricing
             $cartonQuantity = max(1, $productType->cartonQuantityFor($grammage));
         }
 
+        $tier = PriceTier::resolve($line['price_tier'] ?? null);
+
         $cartonPrice = array_key_exists('carton_price', $line) && $line['carton_price'] !== null && $line['carton_price'] !== ''
             ? (float) $line['carton_price']
-            : ($productType ? PriceResolver::cartonPrice($productType, $grammage) : null);
+            : ($productType ? PriceResolver::cartonPrice($productType, $grammage, null, $tier) : null);
 
         $cartons = (int) ($line['cartons'] ?? 0);
         $pieces = (int) ($line['pieces'] ?? 0);

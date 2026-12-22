@@ -3,11 +3,13 @@
 namespace App\Filament\Resources\Users\Pages;
 
 use App\Enums\UserRole;
+use App\Filament\Exports\AdminUserExporter;
 use App\Filament\Resources\Users\UserResource;
 use App\Models\User;
 use App\Services\UserDataSwapService;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
+use Filament\Actions\ExportAction;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
@@ -20,6 +22,11 @@ class ListUsers extends ListRecords
     {
         return [
             CreateAction::make(),
+            ExportAction::make()
+                ->label('Export Users')
+                ->exporter(AdminUserExporter::class)
+                ->visible(fn (): bool => auth()->user()?->hasRole('admin') ?? false)
+                ->authorize(fn (): bool => auth()->user()?->hasRole('admin') ?? false),
             $this->getSwapUsersDataAction(),
         ];
     }

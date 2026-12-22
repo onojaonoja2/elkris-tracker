@@ -85,6 +85,7 @@ class OrderPricingService
             'carton_quantity' => $product->carton_quantity,
             'price' => (float) $product->price,
             'carton_price' => $product->carton_price !== null ? (float) $product->carton_price : null,
+            'price_tier' => $product->price_tier ?? 'retail',
         ];
     }
 }

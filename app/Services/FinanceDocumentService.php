@@ -7,6 +7,7 @@ use App\Models\Invoice;
 use App\Models\JournalEntry;
 use App\Models\PaymentVoucher;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -17,9 +18,19 @@ class FinanceDocumentService
      */
     public static function createJournalEntry(array $data, User $actor): JournalEntry
     {
-        return AccountingService::createEntry(array_merge($data, [
-            'post' => $actor->canApproveFinanceDocuments(),
-        ]), $actor);
+        return DB::transaction(function () use ($data, $actor): JournalEntry {
+            $autoPost = $actor->isFinanceViewer();
+
+            if ($autoPost) {
+                FinanceSetupService::ensurePostingReadyFor(Carbon::parse($data['entry_date'] ?? now()));
+            }
+
+            $entry = AccountingService::createEntry(array_merge($data, ['post' => false]), $actor);
+
+            return $autoPost
+                ? AccountingService::post($entry, $actor)
+                : $entry->fresh(['lines']);
+        });
     }
 
     /**
@@ -28,13 +39,17 @@ class FinanceDocumentService
     public static function createInvoice(array $data, User $actor): Invoice
     {
         return DB::transaction(function () use ($data, $actor): Invoice {
-            $invoice = InvoiceService::create($data, $actor);
+            $autoPost = $actor->isFinanceViewer();
 
-            if ($actor->canApproveFinanceDocuments()) {
-                $invoice = InvoiceService::post($invoice, $actor);
+            if ($autoPost) {
+                FinanceSetupService::ensurePostingReadyFor(Carbon::parse($data['invoice_date'] ?? now()));
             }
 
-            return $invoice;
+            $invoice = InvoiceService::create($data, $actor);
+
+            return $autoPost
+                ? InvoiceService::post($invoice, $actor)
+                : $invoice->fresh(['lines']);
         });
     }
 
@@ -44,13 +59,17 @@ class FinanceDocumentService
     public static function createCreditNote(array $data, User $actor): CreditNote
     {
         return DB::transaction(function () use ($data, $actor): CreditNote {
-            $creditNote = CreditNoteService::create($data, $actor);
+            $autoPost = $actor->isFinanceViewer();
 
-            if ($actor->canApproveFinanceDocuments()) {
-                $creditNote = CreditNoteService::post($creditNote, $actor);
+            if ($autoPost) {
+                FinanceSetupService::ensurePostingReadyFor(Carbon::parse($data['credit_note_date'] ?? now()));
             }
 
-            return $creditNote;
+            $creditNote = CreditNoteService::create($data, $actor);
+
+            return $autoPost
+                ? CreditNoteService::post($creditNote, $actor)
+                : $creditNote->fresh(['lines']);
         });
     }
 
@@ -60,13 +79,17 @@ class FinanceDocumentService
     public static function createPaymentVoucher(array $data, User $actor): PaymentVoucher
     {
         return DB::transaction(function () use ($data, $actor): PaymentVoucher {
-            $voucher = PaymentVoucherService::create($data, $actor);
+            $autoPost = $actor->isFinanceViewer();
 
-            if ($actor->canApproveFinanceDocuments()) {
-                $voucher = PaymentVoucherService::post($voucher, $actor);
+            if ($autoPost) {
+                FinanceSetupService::ensurePostingReadyFor(Carbon::parse($data['voucher_date'] ?? now()));
             }
 
-            return $voucher;
+            $voucher = PaymentVoucherService::create($data, $actor);
+
+            return $autoPost
+                ? PaymentVoucherService::post($voucher, $actor)
+                : $voucher->fresh(['allocations.invoice']);
         });
     }
 
@@ -74,9 +97,9 @@ class FinanceDocumentService
         JournalEntry|Invoice|CreditNote|PaymentVoucher $document,
         User $actor,
     ): JournalEntry|Invoice|CreditNote|PaymentVoucher {
-        if (! $actor->canApproveFinanceDocuments()) {
+        if (! $actor->isFinanceViewer()) {
             throw ValidationException::withMessages([
-                'status' => 'Only a General Accountant, Auditor or Admin may approve finance documents.',
+                'status' => 'Only finance users can post finance documents.',
             ]);
         }
 

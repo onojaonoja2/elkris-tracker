@@ -98,6 +98,7 @@ return [
         'credit_note' => 'CN',
         'receipt_voucher' => 'RV',
         'payment_voucher' => 'PV',
+        'delivery_note' => 'DN',
         'payroll_run' => 'PAY',
         'opening_balance' => 'OB',
     ],

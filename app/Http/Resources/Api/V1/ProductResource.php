@@ -26,6 +26,7 @@ class ProductResource extends JsonResource
             'carton_quantity' => (int) $this->carton_quantity,
             'unit_price' => (float) $this->price,
             'carton_price' => $this->carton_price !== null ? (float) $this->carton_price : null,
+            'price_tier' => $this->price_tier ?? 'retail',
             'line_total' => $this->lineTotal(),
             'free_quantity' => (int) $this->free_quantity,
         ];
@@ -40,6 +41,7 @@ class ProductResource extends JsonResource
             'carton_quantity' => (int) $this->carton_quantity,
             'price' => (float) $this->price,
             'carton_price' => $this->carton_price !== null ? (float) $this->carton_price : null,
+            'price_tier' => $this->price_tier ?? 'retail',
         ]);
     }
 }

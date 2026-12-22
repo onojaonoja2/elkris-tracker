@@ -7,9 +7,12 @@ use App\Enums\TrialOrderStatus;
 use App\Models\AgentStock;
 use App\Models\ProductType;
 use App\Models\TrialOrder;
+use App\Models\User;
 use App\Support\ProductTypeOptions;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 class TrialOrderService
 {
@@ -75,6 +78,66 @@ class TrialOrderService
         ]);
 
         Notification::make()->title('Trial order rejected')->danger()->send();
+    }
+
+    public function actorCanResubmitReceipt(TrialOrder $record, ?User $actor = null): bool
+    {
+        $actor ??= auth()->user();
+
+        if (! $actor || $record->isLocked()) {
+            return false;
+        }
+
+        if (! in_array($record->status, [
+            TrialOrderStatus::Pending,
+            TrialOrderStatus::ReceiptUploaded,
+            TrialOrderStatus::Rejected,
+        ], true)) {
+            return false;
+        }
+
+        if ($actor->hasRole('admin')) {
+            return true;
+        }
+
+        return (int) $record->agent_id === (int) $actor->id
+            && $actor->canResubmitReceipts();
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function resubmitReceipt(TrialOrder $record, array $data, User $actor): void
+    {
+        DB::transaction(function () use ($record, $data, $actor): void {
+            $record = TrialOrder::whereKey($record->getKey())->lockForUpdate()->firstOrFail();
+
+            if (! $this->actorCanResubmitReceipt($record, $actor)) {
+                throw ValidationException::withMessages([
+                    'receipt_path' => 'You are not permitted to re-upload this receipt.',
+                ]);
+            }
+
+            $oldPath = $record->receipt_path;
+
+            $attributes = [
+                'receipt_path' => $data['receipt_path'],
+                'receipt_original_name' => $data['receipt_original_name'] ?? $record->receipt_original_name,
+                'status' => TrialOrderStatus::ReceiptUploaded,
+            ];
+
+            if ($record->status === TrialOrderStatus::Rejected) {
+                $attributes['accountant_verified_at'] = null;
+                $attributes['accountant_verified_by'] = null;
+                $attributes['accountant_notes'] = null;
+            }
+
+            $record->update($attributes);
+
+            if ($oldPath && $oldPath !== $data['receipt_path']) {
+                Storage::disk('s3')->delete($oldPath);
+            }
+        });
     }
 
     public function attributeSale(TrialOrder $record): void

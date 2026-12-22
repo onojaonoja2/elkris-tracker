@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Sales;
 
+use App\Filament\Pages\AddAgent;
 use App\Filament\Resources\Users\Pages\CreateUser;
 use App\Filament\Resources\Users\Pages\EditUser;
 use App\Models\Region;
@@ -68,6 +69,126 @@ class SalesHierarchyTest extends TestCase
 
         $this->assertDatabaseHas('area_sales_manager_states', [
             'state_id' => $this->lagos->id,
+        ]);
+    }
+
+    public function test_regional_manager_add_agent_page_offers_all_agent_categories(): void
+    {
+        $this->actingAs($this->regionalManager);
+
+        $this->get(AddAgent::getUrl())
+            ->assertOk()
+            ->assertSee('Area Sales Manager (ASM)')
+            ->assertSee('Community Sales Representative (CSR)')
+            ->assertSee('Merchandiser');
+    }
+
+    public function test_regional_manager_can_create_a_csr_in_their_region(): void
+    {
+        $asm = User::factory()->areaSalesManager()->create([
+            'regional_manager_id' => $this->regionalManager->id,
+            'sales_region_id' => $this->south->id,
+        ]);
+        $asm->assignedStates()->attach($this->lagos);
+
+        $this->actingAs($this->regionalManager);
+
+        Livewire::test(CreateUser::class)
+            ->fillForm([
+                'name' => 'Regional CSR',
+                'email' => 'regional-csr@example.com',
+                'password' => 'secret-password',
+                'role' => 'community_sales_representative',
+                'state_id' => $this->lagos->id,
+                'area_sales_manager_id' => $asm->id,
+                'assigned_cities' => ['Lagos'],
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas('users', [
+            'email' => 'regional-csr@example.com',
+            'role' => 'community_sales_representative',
+            'state_id' => $this->lagos->id,
+            'area_sales_manager_id' => $asm->id,
+            'sales_region_id' => $this->south->id,
+        ]);
+    }
+
+    public function test_regional_manager_can_create_a_merchandiser_in_their_region(): void
+    {
+        $this->actingAs($this->regionalManager);
+
+        Livewire::test(CreateUser::class)
+            ->fillForm([
+                'name' => 'New Merchandiser',
+                'email' => 'new-merchandiser@example.com',
+                'password' => 'secret-password',
+                'role' => 'merchandiser',
+                'state_id' => $this->lagos->id,
+                'assigned_cities' => ['Lagos'],
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas('users', [
+            'email' => 'new-merchandiser@example.com',
+            'role' => 'merchandiser',
+            'state_id' => $this->lagos->id,
+            'sales_region_id' => $this->south->id,
+        ]);
+    }
+
+    public function test_regional_manager_can_create_an_asm_from_the_add_agent_preset(): void
+    {
+        $this->actingAs($this->regionalManager);
+
+        Livewire::withQueryParams(['role' => 'area_sales_manager'])
+            ->test(CreateUser::class)
+            ->assertFormFieldIsDisabled('role')
+            ->fillForm([
+                'name' => 'Preset ASM',
+                'email' => 'preset-asm@example.com',
+                'password' => 'secret-password',
+                'assignedStates' => [$this->lagos->id],
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas('users', [
+            'email' => 'preset-asm@example.com',
+            'role' => 'area_sales_manager',
+            'regional_manager_id' => $this->regionalManager->id,
+            'sales_region_id' => $this->south->id,
+        ]);
+    }
+
+    public function test_regional_manager_cannot_create_agent_in_another_region(): void
+    {
+        $north = SalesRegion::query()->where('code', 'NORTH')->firstOrFail();
+        $otherRegion = Region::create(['name' => 'North Central', 'code' => 'NC']);
+        $kano = State::create([
+            'name' => 'Kano',
+            'code' => 'NG-KN',
+            'region_id' => $otherRegion->id,
+            'sales_region_id' => $north->id,
+        ]);
+
+        $this->actingAs($this->regionalManager);
+
+        Livewire::test(CreateUser::class)
+            ->fillForm([
+                'name' => 'Out of Region Merchandiser',
+                'email' => 'out-of-region@example.com',
+                'password' => 'secret-password',
+                'role' => 'merchandiser',
+                'state_id' => $kano->id,
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['state_id']);
+
+        $this->assertDatabaseMissing('users', [
+            'email' => 'out-of-region@example.com',
         ]);
     }
 

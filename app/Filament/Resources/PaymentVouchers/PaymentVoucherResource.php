@@ -16,6 +16,7 @@ use App\Models\Invoice;
 use App\Models\PaymentVoucher;
 use App\Services\FinanceDocumentExporter;
 use App\Services\FinanceDocumentService;
+use App\Support\FinanceDocumentReviewActions;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
@@ -178,6 +179,18 @@ class PaymentVoucherResource extends Resource
                     TextEntry::make('payment_method')->placeholder('-'),
                     TextEntry::make('reference')->placeholder('—'),
                     TextEntry::make('bankAccount.name')->label('Bank Account')->placeholder('—'),
+                    TextEntry::make('flag_status')
+                        ->label('Flag')
+                        ->badge()
+                        ->state(fn (PaymentVoucher $record): string => $record->isFlagged()
+                            ? 'Flagged'
+                            : ($record->flag_resolved_at ? 'Resolved' : '—'))
+                        ->color(fn (PaymentVoucher $record): string => $record->isFlagged()
+                            ? 'danger'
+                            : ($record->flag_resolved_at ? 'success' : 'gray')),
+                    TextEntry::make('flag_reason')->label('Flag Reason')->placeholder('—'),
+                    TextEntry::make('flaggedBy.name')->label('Flagged By')->placeholder('—'),
+                    TextEntry::make('flag_resolution_notes')->label('Resolution Notes')->placeholder('—'),
                     TextEntry::make('notes')->columnSpanFull()->placeholder('—'),
                 ])
                 ->columns(3),
@@ -207,16 +220,29 @@ class PaymentVoucherResource extends Resource
                     ->state(fn (PaymentVoucher $record): string => $record->approvalStatusLabel())
                     ->color(fn (PaymentVoucher $record): string => $record->approvalStatusColor())
                     ->sortable(),
+                TextColumn::make('flag_status')
+                    ->label('Flag')
+                    ->badge()
+                    ->state(fn (PaymentVoucher $record): string => $record->isFlagged()
+                        ? 'Flagged'
+                        : ($record->flag_resolved_at ? 'Resolved' : '—'))
+                    ->color(fn (PaymentVoucher $record): string => $record->isFlagged()
+                        ? 'danger'
+                        : ($record->flag_resolved_at ? 'success' : 'gray'))
+                    ->toggleable(),
                 TextColumn::make('poster.name')
-                    ->label('Approved / Posted By')
+                    ->label('Posted By')
                     ->placeholder('-')
                     ->toggleable(),
             ])
             ->defaultSort('voucher_date', 'desc')
             ->filters([
                 Filter::make('pending_approval')
-                    ->label('Pending Approval')
+                    ->label('Drafts')
                     ->query(fn (Builder $query): Builder => $query->pendingApproval()),
+                Filter::make('flagged')
+                    ->label('Flagged for Review')
+                    ->query(fn (Builder $query): Builder => $query->flagged()),
             ])
             ->recordActions([
                 ViewAction::make(),
@@ -227,12 +253,14 @@ class PaymentVoucherResource extends Resource
                     ->icon('heroicon-o-document-arrow-down')
                     ->color('gray')
                     ->action(fn (PaymentVoucher $record) => FinanceDocumentExporter::voucher($record)),
+                FinanceDocumentReviewActions::flag(),
+                FinanceDocumentReviewActions::resolve(),
                 Action::make('approve')
-                    ->label('Approve & Post')
+                    ->label('Post')
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
                     ->visible(fn (PaymentVoucher $record): bool => $record->status === VoucherStatus::Draft
-                        && (auth()->user()?->canApproveFinanceDocuments() ?? false))
+                        && (auth()->user()?->isFinanceViewer() ?? false))
                     ->requiresConfirmation()
                     ->action(function (PaymentVoucher $record): void {
                         try {
@@ -240,14 +268,14 @@ class PaymentVoucherResource extends Resource
                         } catch (ValidationException $exception) {
                             Notification::make()
                                 ->danger()
-                                ->title('Voucher could not be approved')
+                                ->title('Voucher could not be posted')
                                 ->body(collect($exception->errors())->flatten()->implode(' '))
                                 ->send();
 
                             return;
                         }
 
-                        Notification::make()->success()->title('Voucher approved and posted')->send();
+                        Notification::make()->success()->title('Voucher posted')->send();
                     }),
             ]);
     }

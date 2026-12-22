@@ -15,20 +15,37 @@ use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use stdClass;
 
 class ProductionRunForm
 {
     public static function configure(Schema $schema): Schema
     {
+        $cache = self::getCache();
+
+        $findProductType = function (mixed $id) use ($cache): ?ProductType {
+            if (blank($id)) {
+                return null;
+            }
+
+            $key = (string) $id;
+
+            if (! array_key_exists($key, $cache->productTypes)) {
+                $cache->productTypes[$key] = ProductType::find($id);
+            }
+
+            return $cache->productTypes[$key];
+        };
+
         return $schema
             ->components([
                 Select::make('bill_of_material_id')
                     ->label('Bill of Materials')
-                    ->options(fn (): array => BillOfMaterial::query()->active()->orderBy('name')->pluck('name', 'id')->all())
+                    ->options(fn (): array => $cache->bomOptions ??= BillOfMaterial::query()->active()->orderBy('name')->pluck('name', 'id')->all())
                     ->searchable()
                     ->live()
                     ->afterStateUpdated(function (Set $set, mixed $state): void {
-                        $bom = BillOfMaterial::query()->with('items.rawMaterial')->find($state);
+                        $bom = BillOfMaterial::query()->with('items')->find($state);
 
                         if (! $bom) {
                             return;
@@ -60,7 +77,7 @@ class ProductionRunForm
                     ->schema([
                         Select::make('raw_material_id')
                             ->label('Raw Material')
-                            ->options(fn () => RawMaterial::where('is_active', true)->pluck('name', 'id'))
+                            ->options(fn (): array => $cache->rawMaterialOptions ??= RawMaterial::where('is_active', true)->pluck('name', 'id')->all())
                             ->required()
                             ->searchable()
                             ->live(),
@@ -72,8 +89,11 @@ class ProductionRunForm
                             ->minValue(0.0001)
                             ->step(0.0001)
                             ->rules(['decimal:0,4'])
-                            ->hint(fn (Get $get): ?string => self::stockHint($get('raw_material_id'), $get('../../output_warehouse_id')))
-                            ->live(),
+                            ->hint(fn (Get $get): ?string => self::stockHint(
+                                $get('raw_material_id'),
+                                $get('../../output_warehouse_id'),
+                                $cache,
+                            )),
                     ])
                     ->minItems(1)
                     ->addActionLabel('Add Raw Material')
@@ -108,8 +128,15 @@ class ProductionRunForm
                 Select::make('output_warehouse_id')
                     ->label('Output Warehouse')
                     ->helperText('Raw materials are consumed from and finished goods posted to this warehouse.')
-                    ->options(fn () => Warehouse::withProductionModule()->where('is_active', true)->orderBy('name')->pluck('name', 'id'))
-                    ->default(fn () => Warehouse::withProductionModule()->where('is_active', true)->orderBy('id')->value('id'))
+                    ->options(fn (): array => $cache->warehouseOptions ??= Warehouse::withProductionModule()->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all())
+                    ->default(function () use ($cache) {
+                        if (! $cache->hasDefaultWarehouse) {
+                            $cache->hasDefaultWarehouse = true;
+                            $cache->defaultWarehouseId = Warehouse::withProductionModule()->where('is_active', true)->orderBy('id')->value('id');
+                        }
+
+                        return $cache->defaultWarehouseId;
+                    })
                     ->searchable()
                     ->required()
                     ->live(),
@@ -117,14 +144,14 @@ class ProductionRunForm
                 Select::make('product_type_id')
                     ->label('Finished Product')
                     ->helperText('Maps this run to finished-goods stock posted to the output warehouse on review.')
-                    ->options(fn () => ProductType::where('is_active', true)->pluck('name', 'id'))
+                    ->options(fn (): array => $cache->productTypeOptions ??= ProductType::where('is_active', true)->pluck('name', 'id')->all())
                     ->searchable()
                     ->required()
                     ->live()
-                    ->afterStateUpdated(function (Set $set, Get $get): void {
+                    ->afterStateUpdated(function (Set $set, Get $get) use ($findProductType): void {
                         $set('grammage', null);
 
-                        $productType = ProductType::find($get('product_type_id'));
+                        $productType = $findProductType($get('product_type_id'));
 
                         if ($productType && blank($get('output_name'))) {
                             $set('output_name', $productType->name);
@@ -133,8 +160,8 @@ class ProductionRunForm
 
                 Select::make('grammage')
                     ->label('Weight (g)')
-                    ->options(function (Get $get): array {
-                        $productType = ProductType::find($get('product_type_id'));
+                    ->options(function (Get $get) use ($findProductType): array {
+                        $productType = $findProductType($get('product_type_id'));
 
                         if (! $productType) {
                             return [];
@@ -165,28 +192,65 @@ class ProductionRunForm
             ]);
     }
 
-    protected static function stockHint(?int $rawMaterialId, mixed $outputWarehouseId = null): ?string
+    /**
+     * Memoize form lookups for the duration of the current request.
+     */
+    protected static function getCache(): stdClass
+    {
+        $request = request();
+        $cache = $request->attributes->get('production_run_form_cache');
+
+        if (! $cache instanceof stdClass) {
+            $cache = (object) [
+                'bomOptions' => null,
+                'rawMaterialOptions' => null,
+                'warehouseOptions' => null,
+                'productTypeOptions' => null,
+                'defaultWarehouseId' => null,
+                'hasDefaultWarehouse' => false,
+                'productTypes' => [],
+                'stockHints' => [],
+            ];
+
+            $request->attributes->set('production_run_form_cache', $cache);
+        }
+
+        return $cache;
+    }
+
+    protected static function stockHint(?int $rawMaterialId, mixed $outputWarehouseId, stdClass $cache): ?string
     {
         if (! $rawMaterialId) {
             return null;
         }
 
-        $material = RawMaterial::find($rawMaterialId);
+        $warehouseKey = 'warehouse:'.($outputWarehouseId ?: 'default');
+        $hintKey = $warehouseKey.':material:'.$rawMaterialId;
+
+        if (array_key_exists($hintKey, $cache->stockHints)) {
+            return $cache->stockHints[$hintKey];
+        }
+
+        if (! array_key_exists($warehouseKey, $cache->stockHints)) {
+            $cache->stockHints[$warehouseKey] = $outputWarehouseId
+                ? Warehouse::find($outputWarehouseId)
+                : Warehouse::withProductionModule()->where('is_active', true)->orderBy('id')->first();
+        }
+
+        $material = RawMaterial::with('stocks')->find($rawMaterialId);
 
         if (! $material) {
-            return null;
+            return $cache->stockHints[$hintKey] = null;
         }
 
-        $warehouse = $outputWarehouseId
-            ? Warehouse::find($outputWarehouseId)
-            : Warehouse::withProductionModule()->where('is_active', true)->orderBy('id')->first();
+        $warehouse = $cache->stockHints[$warehouseKey];
 
-        if ($warehouse && $material->stocks()->exists()) {
-            $available = $material->availableQuantity($warehouse->id);
+        if ($warehouse instanceof Warehouse && $material->stocks->isNotEmpty()) {
+            $available = (float) ($material->stocks->firstWhere('warehouse_id', $warehouse->id)?->quantity ?? 0);
 
-            return "Available in {$warehouse->name}: {$available} {$material->unit_of_measure}";
+            return $cache->stockHints[$hintKey] = "Available in {$warehouse->name}: {$available} {$material->unit_of_measure}";
         }
 
-        return "Available: {$material->quantity} {$material->unit_of_measure}";
+        return $cache->stockHints[$hintKey] = "Available: {$material->quantity} {$material->unit_of_measure}";
     }
 }

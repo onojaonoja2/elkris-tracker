@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\PriceTier;
 use Carbon\CarbonInterface;
 use Database\Factories\PriceListItemFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -23,6 +24,10 @@ class PriceListItem extends Model implements Auditable
         'grammage',
         'unit_price',
         'carton_price',
+        'wholesale_piece_price',
+        'wholesale_carton_price',
+        'staff_piece_price',
+        'staff_carton_price',
         'effective_from',
         'effective_to',
         'is_active',
@@ -35,6 +40,10 @@ class PriceListItem extends Model implements Auditable
             'grammage' => 'integer',
             'unit_price' => 'decimal:2',
             'carton_price' => 'decimal:2',
+            'wholesale_piece_price' => 'decimal:2',
+            'wholesale_carton_price' => 'decimal:2',
+            'staff_piece_price' => 'decimal:2',
+            'staff_carton_price' => 'decimal:2',
             'effective_from' => 'date',
             'effective_to' => 'date',
             'is_active' => 'boolean',
@@ -50,34 +59,72 @@ class PriceListItem extends Model implements Auditable
                 return;
             }
 
-            if (! $item->exists) {
-                if ($item->unit_price !== null && ! $user->canSetUnitPrice()) {
+            $pieceColumns = ['unit_price', 'wholesale_piece_price', 'staff_piece_price'];
+            $cartonColumns = ['carton_price', 'wholesale_carton_price', 'staff_carton_price'];
+            $creating = ! $item->exists;
+
+            foreach ($pieceColumns as $column) {
+                $hasValue = $creating
+                    ? $item->getAttribute($column) !== null
+                    : $item->isDirty($column);
+
+                if ($hasValue && ! $user->canSetUnitPrice()) {
                     throw ValidationException::withMessages([
-                        'unit_price' => 'You are not authorised to set unit prices.',
+                        $column => $creating
+                            ? 'You are not authorised to set unit prices.'
+                            : 'You are not authorised to change unit prices.',
                     ]);
                 }
+            }
 
-                if ($item->carton_price !== null && ! $user->canSetSystemCartonPrice()) {
+            foreach ($cartonColumns as $column) {
+                $hasValue = $creating
+                    ? $item->getAttribute($column) !== null
+                    : $item->isDirty($column);
+
+                if ($hasValue && ! $user->canSetSystemCartonPrice()) {
                     throw ValidationException::withMessages([
-                        'carton_price' => 'You are not authorised to set system-wide carton prices.',
+                        $column => $creating
+                            ? 'You are not authorised to set system-wide carton prices.'
+                            : 'You are not authorised to change system-wide carton prices.',
                     ]);
                 }
-
-                return;
-            }
-
-            if ($item->isDirty('unit_price') && ! $user->canSetUnitPrice()) {
-                throw ValidationException::withMessages([
-                    'unit_price' => 'You are not authorised to change unit prices.',
-                ]);
-            }
-
-            if ($item->isDirty('carton_price') && ! $user->canSetSystemCartonPrice()) {
-                throw ValidationException::withMessages([
-                    'carton_price' => 'You are not authorised to change system-wide carton prices.',
-                ]);
             }
         });
+    }
+
+    public function piecePrice(PriceTier $tier = PriceTier::Retail): ?float
+    {
+        $retail = $this->unit_price !== null ? (float) $this->unit_price : null;
+
+        if ($tier === PriceTier::Retail) {
+            return $retail;
+        }
+
+        $value = $this->getAttribute($tier->pieceColumn());
+
+        return $value !== null ? (float) $value : $retail;
+    }
+
+    public function cartonPrice(PriceTier $tier = PriceTier::Retail): ?float
+    {
+        if ($tier === PriceTier::Retail) {
+            return $this->carton_price !== null ? (float) $this->carton_price : null;
+        }
+
+        $carton = $this->getAttribute($tier->cartonColumn());
+
+        if ($carton !== null) {
+            return (float) $carton;
+        }
+
+        $tierPiece = $this->getAttribute($tier->pieceColumn());
+
+        if ($tierPiece !== null) {
+            return null;
+        }
+
+        return $this->carton_price !== null ? (float) $this->carton_price : null;
     }
 
     /**

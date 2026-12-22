@@ -12,6 +12,7 @@ use App\Models\Account;
 use App\Models\JournalEntry;
 use App\Services\AccountingService;
 use App\Services\FinanceDocumentService;
+use App\Support\FinanceDocumentReviewActions;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -129,6 +130,18 @@ class JournalEntryResource extends Resource
                     TextEntry::make('creator.name')->label('Created By')->placeholder('System'),
                     TextEntry::make('poster.name')->label('Posted By')->placeholder('—'),
                     TextEntry::make('posted_at')->dateTime('d/m/Y H:i')->placeholder('—'),
+                    TextEntry::make('flag_status')
+                        ->label('Flag')
+                        ->badge()
+                        ->state(fn (JournalEntry $record): string => $record->isFlagged()
+                            ? 'Flagged'
+                            : ($record->flag_resolved_at ? 'Resolved' : '—'))
+                        ->color(fn (JournalEntry $record): string => $record->isFlagged()
+                            ? 'danger'
+                            : ($record->flag_resolved_at ? 'success' : 'gray')),
+                    TextEntry::make('flag_reason')->label('Flag Reason')->placeholder('—'),
+                    TextEntry::make('flaggedBy.name')->label('Flagged By')->placeholder('—'),
+                    TextEntry::make('flag_resolution_notes')->label('Resolution Notes')->placeholder('—'),
                 ])
                 ->columns(3),
             RepeatableEntry::make('lines')
@@ -170,31 +183,46 @@ class JournalEntryResource extends Resource
                     ->label('Credit')
                     ->state(fn (JournalEntry $record): float => $record->totalCredit())
                     ->money('NGN'),
+                TextColumn::make('flag_status')
+                    ->label('Flag')
+                    ->badge()
+                    ->state(fn (JournalEntry $record): string => $record->isFlagged()
+                        ? 'Flagged'
+                        : ($record->flag_resolved_at ? 'Resolved' : '—'))
+                    ->color(fn (JournalEntry $record): string => $record->isFlagged()
+                        ? 'danger'
+                        : ($record->flag_resolved_at ? 'success' : 'gray'))
+                    ->toggleable(),
                 TextColumn::make('creator.name')
                     ->label('Created By')
                     ->placeholder('System')
                     ->toggleable(),
                 TextColumn::make('poster.name')
-                    ->label('Approved / Posted By')
+                    ->label('Posted By')
                     ->placeholder('-')
                     ->toggleable(),
             ])
             ->defaultSort('entry_date', 'desc')
             ->filters([
                 Filter::make('pending_approval')
-                    ->label('Pending Approval')
+                    ->label('Drafts')
                     ->query(fn (Builder $query): Builder => $query->pendingApproval()),
+                Filter::make('flagged')
+                    ->label('Flagged for Review')
+                    ->query(fn (Builder $query): Builder => $query->flagged()),
             ])
             ->recordActions([
                 ViewAction::make(),
                 EditAction::make()
                     ->visible(fn (JournalEntry $record): bool => $record->isDraft()),
+                FinanceDocumentReviewActions::flag(),
+                FinanceDocumentReviewActions::resolve(),
                 Action::make('approve')
-                    ->label('Approve & Post')
+                    ->label('Post')
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
                     ->visible(fn (JournalEntry $record): bool => $record->isDraft()
-                        && (auth()->user()?->canApproveFinanceDocuments() ?? false))
+                        && (auth()->user()?->isFinanceViewer() ?? false))
                     ->requiresConfirmation()
                     ->action(function (JournalEntry $record): void {
                         try {
@@ -202,14 +230,14 @@ class JournalEntryResource extends Resource
                         } catch (ValidationException $exception) {
                             Notification::make()
                                 ->danger()
-                                ->title('Journal could not be approved')
+                                ->title('Journal could not be posted')
                                 ->body(collect($exception->errors())->flatten()->implode(' '))
                                 ->send();
 
                             return;
                         }
 
-                        Notification::make()->success()->title('Journal entry approved and posted')->send();
+                        Notification::make()->success()->title('Journal entry posted')->send();
                     }),
                 Action::make('reverse')
                     ->label('Reverse')

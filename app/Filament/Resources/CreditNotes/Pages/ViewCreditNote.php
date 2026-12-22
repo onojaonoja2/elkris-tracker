@@ -27,11 +27,11 @@ class ViewCreditNote extends ViewRecord
             EditAction::make()
                 ->visible(fn (): bool => $this->record->status === DocumentStatus::Draft),
             Action::make('approve')
-                ->label('Approve & Post')
+                ->label('Post')
                 ->icon('heroicon-o-check-circle')
                 ->color('success')
                 ->visible(fn (): bool => $this->record->status === DocumentStatus::Draft
-                    && (auth()->user()?->canApproveFinanceDocuments() ?? false))
+                    && (auth()->user()?->isFinanceViewer() ?? false))
                 ->requiresConfirmation()
                 ->action(function (): void {
                     try {
@@ -39,7 +39,7 @@ class ViewCreditNote extends ViewRecord
                     } catch (ValidationException $exception) {
                         Notification::make()
                             ->danger()
-                            ->title('Credit note could not be approved')
+                            ->title('Credit note could not be posted')
                             ->body(collect($exception->errors())->flatten()->implode(' '))
                             ->send();
 
@@ -47,7 +47,7 @@ class ViewCreditNote extends ViewRecord
                     }
 
                     $this->record->refresh();
-                    Notification::make()->success()->title('Credit note approved and posted')->send();
+                    Notification::make()->success()->title('Credit note posted')->send();
                 }),
         ];
     }

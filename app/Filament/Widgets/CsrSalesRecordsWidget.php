@@ -28,6 +28,7 @@ class CsrSalesRecordsWidget extends TableWidget
             'community_sales_representative',
             'merchandiser',
             'area_sales_manager',
+            'regional_manager',
         ]) ?? false;
     }
 
@@ -95,15 +96,15 @@ class CsrSalesRecordsWidget extends TableWidget
 
     private function canReplaceReceipt(SalesRecord $record): bool
     {
-        return (bool) $record->receipt_path
-            && ! $record->isLocked()
-            && $record->agent_id === auth()->id();
+        return SalesRecordService::actorCanReplaceReceipt($record);
     }
 
     private function makeReplaceReceiptAction(string $name = 'replaceReceipt'): Action
     {
         return Action::make($name)
-            ->label('Replace Receipt')
+            ->label(fn (SalesRecord $record): string => $record->status === 'rejected'
+                ? 'Re-upload Receipt'
+                : 'Replace Receipt')
             ->icon('heroicon-o-arrow-path')
             ->color('warning')
             ->size('sm')
@@ -127,34 +128,34 @@ class CsrSalesRecordsWidget extends TableWidget
                     Notification::make()
                         ->danger()
                         ->title('Replacement failed')
-                        ->body($e->getMessage())
+                        ->body(collect($e->errors())->flatten()->implode(' ') ?: $e->getMessage())
                         ->send();
 
                     return;
                 }
 
                 Notification::make()
-                    ->title('Receipt replaced')
+                    ->title($record->fresh()->status === 'pending' ? 'Receipt resubmitted' : 'Receipt replaced')
                     ->success()
                     ->send();
 
                 $this->dispatch('refresh-dashboard');
             })
             ->modalHeading('Replace Receipt')
-            ->modalDescription('Upload a corrected receipt. The previous file will be removed.');
+            ->modalDescription('Upload a corrected receipt. The previous file will be removed. Rejected sales return to the pending queue for review.');
     }
 
     private function canReplaceCreditAuthorization(SalesRecord $record): bool
     {
-        return $record->hasCreditAuthorization()
-            && ! $record->isLocked()
-            && $record->agent_id === auth()->id();
+        return SalesRecordService::actorCanReplaceCreditAuthorization($record);
     }
 
     private function makeReplaceCreditAuthorizationAction(string $name = 'replaceCreditAuthorization'): Action
     {
         return Action::make($name)
-            ->label('Replace Credit Authorization')
+            ->label(fn (SalesRecord $record): string => $record->status === 'rejected'
+                ? 'Re-upload Credit Authorization'
+                : 'Replace Credit Authorization')
             ->icon('heroicon-o-arrow-path')
             ->color('warning')
             ->size('sm')
@@ -177,20 +178,20 @@ class CsrSalesRecordsWidget extends TableWidget
                     Notification::make()
                         ->danger()
                         ->title('Replacement failed')
-                        ->body($e->getMessage())
+                        ->body(collect($e->errors())->flatten()->implode(' ') ?: $e->getMessage())
                         ->send();
 
                     return;
                 }
 
                 Notification::make()
-                    ->title('Credit authorization document replaced')
+                    ->title($record->fresh()->status === 'pending' ? 'Credit authorization resubmitted' : 'Credit authorization document replaced')
                     ->success()
                     ->send();
 
                 $this->dispatch('refresh-dashboard');
             })
             ->modalHeading('Replace Credit Authorization')
-            ->modalDescription('Upload a corrected document. The previous file will be removed.');
+            ->modalDescription('Upload a corrected document. The previous file will be removed. Rejected sales return to the pending queue for review.');
     }
 }

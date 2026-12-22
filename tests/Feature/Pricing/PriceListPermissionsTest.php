@@ -2,12 +2,14 @@
 
 namespace Tests\Feature\Pricing;
 
+use App\Filament\Resources\PriceLists\Pages\CreatePriceList;
 use App\Models\PriceList;
 use App\Models\PriceListItem;
 use App\Models\ProductType;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 class PriceListPermissionsTest extends TestCase
@@ -53,14 +55,20 @@ class PriceListPermissionsTest extends TestCase
         $this->assertSame('5100.00', $this->item->fresh()->unit_price);
     }
 
-    public function test_accountant_cannot_change_system_wide_carton_prices(): void
+    public function test_accountant_can_change_system_wide_carton_prices(): void
     {
         $accountant = User::factory()->accountant()->create();
         $this->actingAs($accountant);
 
-        $this->expectException(ValidationException::class);
+        $this->item->update([
+            'carton_price' => 61000,
+            'wholesale_carton_price' => 58000,
+            'staff_carton_price' => 55000,
+        ]);
 
-        $this->item->update(['carton_price' => 61000]);
+        $this->assertSame('61000.00', $this->item->fresh()->carton_price);
+        $this->assertSame('58000.00', $this->item->fresh()->wholesale_carton_price);
+        $this->assertSame('55000.00', $this->item->fresh()->staff_carton_price);
     }
 
     public function test_manager_can_change_system_wide_carton_prices(): void
@@ -125,13 +133,40 @@ class PriceListPermissionsTest extends TestCase
         $this->actingAs($sales)->get('/admin/price-lists')->assertForbidden();
     }
 
-    public function test_only_management_can_create_price_lists(): void
+    public function test_finance_accountants_and_management_can_create_price_lists(): void
     {
         $accountant = User::factory()->accountant()->create();
-        $this->actingAs($accountant)->get('/admin/price-lists/create')->assertForbidden();
+        $this->actingAs($accountant)->get('/admin/price-lists/create')->assertOk();
+
+        $generalAccountant = User::factory()->generalAccountant()->create();
+        $this->actingAs($generalAccountant)->get('/admin/price-lists/create')->assertOk();
 
         $manager = User::factory()->manager()->create();
         $this->actingAs($manager)->get('/admin/price-lists/create')->assertOk();
+
+        $auditor = User::factory()->auditor()->create();
+        $this->actingAs($auditor)->get('/admin/price-lists/create')->assertForbidden();
+    }
+
+    public function test_an_accountant_can_create_a_price_list_through_the_form(): void
+    {
+        $accountant = User::factory()->accountant()->create();
+        $this->actingAs($accountant);
+
+        Livewire::test(CreatePriceList::class)
+            ->fillForm([
+                'name' => 'Accountant Created List',
+                'code' => 'ACC-LIST-1',
+                'currency' => 'NGN',
+                'is_active' => true,
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas('price_lists', [
+            'name' => 'Accountant Created List',
+            'code' => 'ACC-LIST-1',
+        ]);
     }
 
     public function test_accountant_can_open_the_price_list_editor_to_manage_items(): void

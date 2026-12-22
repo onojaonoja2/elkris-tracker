@@ -46,7 +46,7 @@ class GeneralAccountantTierTest extends TestCase
         ]);
     }
 
-    public function test_general_accountant_can_manage_finance_setup_but_accountant_cannot(): void
+    public function test_accountants_can_create_finance_master_data_but_cannot_close_periods(): void
     {
         $generalAccountant = User::factory()->generalAccountant()->create();
         $accountant = User::factory()->accountant()->create();
@@ -57,8 +57,22 @@ class GeneralAccountantTierTest extends TestCase
         $this->assertTrue(AccountingPeriodResource::canCreate());
 
         $this->actingAs($accountant);
-        $this->assertFalse(ChartOfAccountsResource::canCreate());
-        $this->assertFalse(AccountingPeriodResource::canCreate());
+        $this->assertTrue(ChartOfAccountsResource::canCreate());
+        $this->assertTrue(AccountingPeriodResource::canCreate());
+
+        $period = AccountingPeriod::create([
+            'name' => 'Accountant Close Guard Period',
+            'start_date' => now()->addMonths(3)->startOfMonth()->toDateString(),
+            'end_date' => now()->addMonths(3)->endOfMonth()->toDateString(),
+            'status' => AccountingPeriodStatus::Open,
+        ]);
+
+        try {
+            AccountingPeriodService::close($period, $accountant);
+            $this->fail('An Accountant should not be able to close an accounting period.');
+        } catch (ValidationException) {
+            $this->assertTrue($period->fresh()->isOpen());
+        }
 
         $this->actingAs($auditor);
         $this->assertTrue(ChartOfAccountsResource::canCreate());

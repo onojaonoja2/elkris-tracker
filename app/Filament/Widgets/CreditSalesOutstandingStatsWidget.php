@@ -22,6 +22,8 @@ class CreditSalesOutstandingStatsWidget extends BaseWidget
             'open_market',
             'retail_market',
             'supervisor',
+            'regional_manager',
+            'area_sales_manager',
             'accountant',
             'general_accountant',
             'auditor',

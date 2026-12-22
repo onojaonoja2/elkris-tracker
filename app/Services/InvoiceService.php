@@ -6,10 +6,13 @@ use App\Enums\InvoiceStatus;
 use App\Enums\InvoiceType;
 use App\Models\Customer;
 use App\Models\Invoice;
+use App\Models\Order;
+use App\Models\Product;
 use App\Models\ProductType;
 use App\Models\SalesRecord;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Support\ProductLinePricing;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -38,11 +41,9 @@ class InvoiceService
             ]);
         }
 
-        if ($type === InvoiceType::Sales && blank($data['customer_id'] ?? null)) {
-            throw ValidationException::withMessages([
-                'customer_id' => 'Select a customer for a sales invoice.',
-            ]);
-        }
+        $customer = $type === InvoiceType::Sales
+            ? self::resolveCustomer($data)
+            : null;
 
         if ($type === InvoiceType::Purchase && blank($data['supplier_id'] ?? null) && blank($data['vendor_name'] ?? null)) {
             throw ValidationException::withMessages([
@@ -51,8 +52,9 @@ class InvoiceService
         }
 
         $date = Carbon::parse($data['invoice_date'] ?? now());
+        $office = InvoiceSettingsService::resolveOffice($data['office_key'] ?? null);
 
-        return DB::transaction(function () use ($data, $actor, $type, $lines, $date): Invoice {
+        return DB::transaction(function () use ($data, $actor, $type, $lines, $date, $customer, $office): Invoice {
             $supplier = $type === InvoiceType::Purchase && filled($data['supplier_id'] ?? null)
                 ? Supplier::query()->find($data['supplier_id'])
                 : null;
@@ -64,12 +66,13 @@ class InvoiceService
                     $date,
                 ),
                 'supplier_invoice_number' => $data['supplier_invoice_number'] ?? null,
-                'customer_id' => $type === InvoiceType::Sales ? ($data['customer_id'] ?? null) : null,
+                'customer_id' => $type === InvoiceType::Sales ? $customer?->id : null,
                 'supplier_id' => $type === InvoiceType::Purchase ? ($data['supplier_id'] ?? null) : null,
                 'vendor_name' => $type === InvoiceType::Purchase
                     ? ($supplier?->name ?? $data['vendor_name'] ?? null)
                     : null,
                 'sales_record_id' => $data['sales_record_id'] ?? null,
+                'order_id' => $type === InvoiceType::Sales ? ($data['order_id'] ?? null) : null,
                 'purchase_order_id' => $type === InvoiceType::Purchase ? ($data['purchase_order_id'] ?? null) : null,
                 'goods_receipt_note_id' => $type === InvoiceType::Purchase ? ($data['goods_receipt_note_id'] ?? null) : null,
                 'invoice_date' => $date->toDateString(),
@@ -78,6 +81,10 @@ class InvoiceService
                 'wht_rate' => $type === InvoiceType::Purchase ? max(0, min(100, (float) ($data['wht_rate'] ?? 0))) : 0,
                 'currency' => $data['currency'] ?? 'NGN',
                 'notes' => $data['notes'] ?? null,
+                'agent_number' => filled($data['agent_number'] ?? null) ? trim((string) $data['agent_number']) : null,
+                'office_key' => $office['key'] ?? null,
+                'office_name' => $office['name'] ?? null,
+                'office_address' => $office['address'] ?? null,
                 'created_by' => $actor->id,
             ]);
 
@@ -118,13 +125,39 @@ class InvoiceService
             ]);
         }
 
-        return DB::transaction(function () use ($invoice, $data, $lines): Invoice {
+        $customer = $invoice->customer;
+
+        if ($invoice->type === InvoiceType::Sales
+            && (filled($data['customer_id'] ?? null) || filled($data['new_customer_name'] ?? null))) {
+            $customer = self::resolveCustomer($data);
+        }
+
+        $officeProvided = array_key_exists('office_key', $data);
+        $office = $officeProvided
+            ? InvoiceSettingsService::resolveOffice($data['office_key'] ?? null)
+            : null;
+
+        return DB::transaction(function () use ($invoice, $data, $lines, $customer, $officeProvided, $office): Invoice {
             $supplier = filled($data['supplier_id'] ?? null)
                 ? Supplier::query()->find($data['supplier_id'])
                 : null;
 
+            $presentation = [
+                'agent_number' => array_key_exists('agent_number', $data)
+                    ? (filled($data['agent_number']) ? trim((string) $data['agent_number']) : null)
+                    : $invoice->agent_number,
+            ];
+
+            if ($officeProvided) {
+                $presentation['office_key'] = $office['key'] ?? null;
+                $presentation['office_name'] = $office['name'] ?? null;
+                $presentation['office_address'] = $office['address'] ?? null;
+            }
+
             $invoice->update([
-                'customer_id' => $data['customer_id'] ?? $invoice->customer_id,
+                'customer_id' => $invoice->type === InvoiceType::Sales
+                    ? ($customer?->id ?? $invoice->customer_id)
+                    : $invoice->customer_id,
                 'supplier_id' => $data['supplier_id'] ?? $invoice->supplier_id,
                 'vendor_name' => $supplier?->name ?? $data['vendor_name'] ?? $invoice->vendor_name,
                 'supplier_invoice_number' => $data['supplier_invoice_number'] ?? $invoice->supplier_invoice_number,
@@ -134,6 +167,7 @@ class InvoiceService
                 'due_date' => Carbon::parse($data['due_date'] ?? $invoice->due_date)->toDateString(),
                 'wht_rate' => $invoice->type === InvoiceType::Purchase ? max(0, min(100, (float) ($data['wht_rate'] ?? $invoice->wht_rate ?? 0))) : 0,
                 'notes' => $data['notes'] ?? $invoice->notes,
+                ...$presentation,
             ]);
 
             $invoice->lines()->delete();
@@ -261,6 +295,159 @@ class InvoiceService
         }
 
         return $invoice->fresh(['lines', 'journalEntry']);
+    }
+
+    /**
+     * Create (and optionally immediately post) the sales invoice for an order.
+     *
+     * @param  array{office_key?: string|null, agent_number?: string|null}  $presentation
+     */
+    public static function createFromOrder(Order $order, User $actor, bool $post = true, array $presentation = []): Invoice
+    {
+        $existing = Invoice::query()->where('order_id', $order->id)->first();
+
+        if ($existing) {
+            return $existing;
+        }
+
+        $order->loadMissing(['products', 'customer']);
+
+        $lines = $order->products
+            ->map(function (Product $product): array {
+                $productType = $product->product_type_id
+                    ? ProductType::query()->find($product->product_type_id)
+                    : ProductType::query()->where('name', $product->product_name)->first();
+
+                $lineTotal = ProductLinePricing::lineTotal([
+                    'product_name' => $product->product_name,
+                    'grammage' => (int) $product->grammage,
+                    'quantity' => (int) $product->quantity,
+                    'cartons' => $product->cartons,
+                    'pieces' => $product->pieces,
+                    'carton_quantity' => $product->carton_quantity,
+                    'price' => (float) $product->price,
+                    'carton_price' => $product->carton_price !== null ? (float) $product->carton_price : null,
+                    'price_tier' => $product->price_tier ?? 'retail',
+                ], $productType);
+
+                $quantity = max(0.01, (float) $product->quantity);
+                $unitPrice = $quantity > 0 ? round($lineTotal / $quantity, 2) : 0.0;
+                $grammage = ProductType::formatGrammage($productType, (int) $product->grammage);
+                $description = trim(($product->product_name ?? 'Product').' '.$grammage);
+
+                if ((int) ($product->free_quantity ?? 0) > 0) {
+                    $description .= ' (incl. '.(int) $product->free_quantity.' free)';
+                }
+
+                return [
+                    'description' => $description,
+                    'product_type_id' => $product->product_type_id ?: $productType?->id,
+                    'quantity' => $quantity,
+                    'unit_price' => max(0, $unitPrice),
+                    'discount' => 0,
+                    'tax_rate' => 0,
+                ];
+            })
+            ->filter(fn (array $line): bool => $line['unit_price'] > 0)
+            ->values()
+            ->all();
+
+        if ($lines === []) {
+            $lines = [[
+                'description' => 'Order #'.$order->id,
+                'quantity' => 1,
+                'unit_price' => max(0, (float) $order->total_price),
+                'discount' => 0,
+                'tax_rate' => 0,
+            ]];
+        }
+
+        $invoice = self::create([
+            'type' => InvoiceType::Sales->value,
+            'customer_id' => $order->customer_id,
+            'order_id' => $order->id,
+            'invoice_date' => $order->created_at?->toDateString() ?? now()->toDateString(),
+            'due_date' => now()->addDays(30)->toDateString(),
+            'lines' => $lines,
+            'notes' => 'Generated from Order #'.$order->id,
+            'office_key' => $presentation['office_key'] ?? null,
+            'agent_number' => $presentation['agent_number'] ?? null,
+        ], $actor);
+
+        self::alignToSalesRecordTotal($invoice, (float) $order->total_price);
+
+        if ($post) {
+            return self::attemptImmediatePost($invoice->fresh(['lines']), $actor);
+        }
+
+        return $invoice->fresh(['lines']);
+    }
+
+    /**
+     * Post an invoice immediately, provisioning the chart of accounts and
+     * accounting period when necessary. Posting failures propagate so the
+     * caller can roll back instead of leaving a draft/pending document.
+     */
+    public static function attemptImmediatePost(Invoice $invoice, User $actor): Invoice
+    {
+        $invoice = $invoice->fresh(['lines']);
+
+        if ($invoice->status !== InvoiceStatus::Draft) {
+            return $invoice;
+        }
+
+        FinanceSetupService::ensurePostingReadyFor($invoice->invoice_date ?? now());
+
+        return self::post($invoice, $actor);
+    }
+
+    public static function flag(Invoice $invoice, User $actor, string $reason): Invoice
+    {
+        return FinanceDocumentReviewService::flag($invoice, $actor, $reason);
+    }
+
+    public static function resolveFlag(Invoice $invoice, User $actor, ?string $notes = null): Invoice
+    {
+        return FinanceDocumentReviewService::resolveFlag($invoice, $actor, $notes);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private static function resolveCustomer(array $data): Customer
+    {
+        $customerId = filled($data['customer_id'] ?? null)
+            ? (int) $data['customer_id']
+            : null;
+        $name = filled($data['new_customer_name'] ?? null)
+            ? trim((string) $data['new_customer_name'])
+            : null;
+        $phone = $data['new_customer_phone'] ?? null;
+        $stateId = filled($data['new_customer_state_id'] ?? null)
+            ? (int) $data['new_customer_state_id']
+            : null;
+
+        if (! $customerId && ! $name) {
+            throw ValidationException::withMessages([
+                'customer_id' => 'Select an existing customer or enter a new customer name.',
+            ]);
+        }
+
+        $customer = CustomerResolver::resolveOrCreate(
+            $customerId,
+            $name,
+            $phone,
+            null,
+            $stateId,
+        );
+
+        if (! $customer) {
+            throw ValidationException::withMessages([
+                'customer_id' => 'Select a valid customer or enter a new customer name.',
+            ]);
+        }
+
+        return $customer;
     }
 
     /**

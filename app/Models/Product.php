@@ -23,6 +23,7 @@ class Product extends Model implements Auditable
         'carton_quantity',
         'price',
         'carton_price',
+        'price_tier',
         'promotion_type',
         'free_quantity',
     ];

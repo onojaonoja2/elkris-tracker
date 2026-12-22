@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\PriceTier;
 use App\Filament\Navigation\HasRoleBasedNavigationGroup;
 use App\Filament\Pages\Concerns\HasDashboardDateFilter;
 use App\Filament\Resources\Customers\CustomerResource;
@@ -44,6 +45,7 @@ use App\Services\PriceResolver;
 use App\Services\SalesRecordService;
 use App\Support\ProductLinePricing;
 use App\Support\ProductTypeOptions;
+use App\Support\WarehouseOptions;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
@@ -130,14 +132,22 @@ class SalesOperationsDashboard extends BaseDashboard
             $this->getClearDateFilterAction(),
         ];
 
-        if (auth()->user()?->isAreaSalesManager()) {
+        if (auth()->user()?->isAreaSalesManager() || auth()->user()?->isRegionalManager()) {
             $actions[] = $this->getNewSaleAction();
             $actions[] = $this->getNewCustomerAction();
             $actions[] = $this->getRequestStockAction();
+        }
 
-            if (Setting::getValue('stock_at_hand_enabled', '0') === '1') {
-                $actions[] = $this->getStockCountAction();
-            }
+        if (auth()->user()?->isRegionalManager() && AddAgent::canAccess()) {
+            $actions[] = Action::make('addAgent')
+                ->label('Add Agent')
+                ->icon('heroicon-o-user-plus')
+                ->button()
+                ->url(AddAgent::getUrl());
+        }
+
+        if (auth()->user()?->isAreaSalesManager() && Setting::getValue('stock_at_hand_enabled', '0') === '1') {
+            $actions[] = $this->getStockCountAction();
         }
 
         return $actions;
@@ -167,14 +177,24 @@ class SalesOperationsDashboard extends BaseDashboard
             ->label('Request Stock')
             ->icon('heroicon-o-shopping-cart')
             ->color('warning')
+            ->visible(fn (): bool => ! (auth()->user()?->isRegionalManager() ?? false)
+                || WarehouseOptions::forRegionalManager(auth()->user()) !== [])
             ->form([
                 Select::make('from_warehouse_id')
                     ->label('From Warehouse')
-                    ->options(fn (): array => Warehouse::query()
-                        ->where('is_active', true)
-                        ->orderBy('name')
-                        ->pluck('name', 'id')
-                        ->all())
+                    ->options(function (): array {
+                        $user = auth()->user();
+
+                        if ($user?->isRegionalManager()) {
+                            return WarehouseOptions::forRegionalManager($user);
+                        }
+
+                        return Warehouse::query()
+                            ->where('is_active', true)
+                            ->orderBy('name')
+                            ->pluck('name', 'id')
+                            ->all();
+                    })
                     ->searchable()
                     ->required(),
                 Repeater::make('items')
@@ -208,6 +228,25 @@ class SalesOperationsDashboard extends BaseDashboard
                     ->label('Request Notes'),
             ])
             ->action(function (array $data): void {
+                $user = auth()->user();
+
+                if ($user?->isRegionalManager()) {
+                    $allowedWarehouseIds = array_map(
+                        'intval',
+                        array_keys(WarehouseOptions::forRegionalManager($user)),
+                    );
+
+                    if (! in_array((int) $data['from_warehouse_id'], $allowedWarehouseIds, true)) {
+                        Notification::make()
+                            ->danger()
+                            ->title('Warehouse not available')
+                            ->body('Select a warehouse assigned to you.')
+                            ->send();
+
+                        return;
+                    }
+                }
+
                 $transfer = StockTransfer::create([
                     'from_warehouse_id' => $data['from_warehouse_id'],
                     'to_agent_id' => auth()->id(),
@@ -316,6 +355,35 @@ class SalesOperationsDashboard extends BaseDashboard
                     ->label('Mini Warehouse')
                     ->options(fn (): array => auth()->user()->warehousesInCharge()->where('type', 'mini')->where('is_active', true)->pluck('name', 'id')->all())
                     ->required(),
+                Select::make('price_tier')
+                    ->label('Price Tier')
+                    ->options(PriceTier::options())
+                    ->default(PriceTier::Retail->value)
+                    ->selectablePlaceholder(false)
+                    ->required()
+                    ->live()
+                    ->afterStateUpdated(function (Set $set, Get $get, mixed $state): void {
+                        $tier = PriceTier::resolve($state);
+
+                        foreach ($get('items') ?? [] as $key => $item) {
+                            if (! is_array($item)) {
+                                continue;
+                            }
+
+                            $productType = ProductType::find($item['product_type_id'] ?? null);
+                            $grammage = (int) ($item['grammage'] ?? 0);
+
+                            if (! $productType || $grammage <= 0) {
+                                continue;
+                            }
+
+                            $price = PriceResolver::unitPrice($productType, $grammage, null, $tier);
+
+                            if ($price !== null) {
+                                $set("items.{$key}.price", $price);
+                            }
+                        }
+                    }),
                 Repeater::make('items')
                     ->label('Products Sold')
                     ->schema([
@@ -333,7 +401,8 @@ class SalesOperationsDashboard extends BaseDashboard
                             ->live()
                             ->afterStateUpdated(function (Set $set, Get $get): void {
                                 $productType = ProductType::find($get('product_type_id'));
-                                $set('price', $productType ? PriceResolver::unitPrice($productType, (int) $get('grammage')) : null);
+                                $tier = PriceTier::resolve($get('../../price_tier'));
+                                $set('price', $productType ? PriceResolver::unitPrice($productType, (int) $get('grammage'), null, $tier) : null);
                             }),
                         TextInput::make('quantity')
                             ->label('Quantity')
@@ -366,7 +435,9 @@ class SalesOperationsDashboard extends BaseDashboard
                     ->columnSpanFull(),
             ])
             ->action(function (array $data): void {
-                $products = collect($data['items'])->map(function (array $item): array {
+                $tier = PriceTier::resolve($data['price_tier'] ?? null);
+
+                $products = collect($data['items'])->map(function (array $item) use ($tier): array {
                     $productType = ProductType::find($item['product_type_id']);
 
                     return [
@@ -374,7 +445,8 @@ class SalesOperationsDashboard extends BaseDashboard
                         'grammage' => (int) $item['grammage'],
                         'quantity' => (int) $item['quantity'],
                         'price' => (float) $item['price'],
-                        'carton_price' => $productType ? PriceResolver::cartonPrice($productType, (int) $item['grammage']) : null,
+                        'carton_price' => $productType ? PriceResolver::cartonPrice($productType, (int) $item['grammage'], null, $tier) : null,
+                        'price_tier' => $tier->value,
                     ];
                 })->all();
 

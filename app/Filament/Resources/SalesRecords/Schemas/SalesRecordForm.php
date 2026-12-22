@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\SalesRecords\Schemas;
 
+use App\Enums\PriceTier;
 use App\Models\Customer;
 use App\Models\ProductType;
 use App\Models\SalesRecord;
@@ -52,6 +53,16 @@ class SalesRecordForm
                     ->live()
                     ->columnSpanFull(),
 
+                Select::make('price_tier')
+                    ->label('Price Tier')
+                    ->options(PriceTier::options())
+                    ->default(PriceTier::Retail->value)
+                    ->selectablePlaceholder(false)
+                    ->required()
+                    ->live()
+                    ->afterStateUpdated(fn (Set $set, Get $get, mixed $state) => self::applyTierToProducts($set, $get, $state))
+                    ->columnSpanFull(),
+
                 Radio::make('stock_source')
                     ->label('Stock Source')
                     ->options(function (): array {
@@ -62,6 +73,15 @@ class SalesRecordForm
                                 'distributor' => $user->distributor_id ? 'Distributor inventory' : null,
                                 'warehouse' => Warehouse::miniForAgent($user) ? 'Mini warehouse' : null,
                                 'held' => 'Stock at hand',
+                            ]);
+                        }
+
+                        if ($user->isRegionalManager()) {
+                            return array_filter([
+                                'held' => 'Stock at hand',
+                                'warehouse' => WarehouseOptions::forRegionalManager($user) !== []
+                                    ? 'Fulfil from warehouse'
+                                    : null,
                             ]);
                         }
 
@@ -77,22 +97,26 @@ class SalesRecordForm
                             return $user->distributor_id ? 'distributor' : 'held';
                         }
 
-                        if ($user->hasAnyRole(['community_sales_representative', 'area_sales_manager'])) {
+                        if ($user->hasAnyRole(['community_sales_representative', 'area_sales_manager', 'regional_manager'])) {
                             return 'held';
                         }
 
                         return 'warehouse';
                     })
-                    ->helperText('Choose whether this sale is fulfilled from held stock, a mini warehouse or the assigned distributor inventory.')
+                    ->helperText(fn (): string => auth()->user()->isRegionalManager()
+                        ? 'Choose whether this sale is fulfilled from stock at hand or directly from a warehouse assigned to you.'
+                        : 'Choose whether this sale is fulfilled from held stock, a mini warehouse or the assigned distributor inventory.')
                     ->live()
-                    ->required(fn () => auth()->user()->hasAnyRole(['community_sales_representative', 'area_sales_manager', 'open_market', 'retail_market', 'merchandiser']))
-                    ->visible(fn () => auth()->user()->hasAnyRole(['community_sales_representative', 'area_sales_manager', 'open_market', 'retail_market', 'merchandiser']))
+                    ->required(fn () => auth()->user()->hasAnyRole(['community_sales_representative', 'area_sales_manager', 'regional_manager', 'open_market', 'retail_market', 'merchandiser']))
+                    ->visible(fn () => auth()->user()->hasAnyRole(['community_sales_representative', 'area_sales_manager', 'regional_manager', 'open_market', 'retail_market', 'merchandiser']))
                     ->disabled(fn (?SalesRecord $record) => $record !== null)
                     ->columnSpanFull(),
 
                 Select::make('warehouse_id')
                     ->label('Fulfilling Warehouse')
-                    ->helperText('Stock will be allocated from this warehouse upon approval.')
+                    ->helperText(fn (): string => auth()->user()->isRegionalManager()
+                        ? 'Stock will be deducted from this warehouse when the sale is submitted.'
+                        : 'Stock will be allocated from this warehouse upon approval.')
                     ->options(function (): array {
                         $user = auth()->user();
 
@@ -103,6 +127,10 @@ class SalesRecordForm
                                 ->all();
                         }
 
+                        if ($user->isRegionalManager()) {
+                            return WarehouseOptions::forRegionalManager($user);
+                        }
+
                         if ($user->hasAnyRole(['community_sales_representative', 'area_sales_manager'])) {
                             return WarehouseOptions::forAgent($user);
                         }
@@ -110,9 +138,9 @@ class SalesRecordForm
                         return WarehouseOptions::for();
                     })
                     ->searchable()
-                    ->required(fn (Get $get): bool => auth()->user()->hasAnyRole(['community_sales_representative', 'area_sales_manager', 'open_market', 'retail_market', 'merchandiser']) && $get('stock_source') === 'warehouse')
+                    ->required(fn (Get $get): bool => auth()->user()->hasAnyRole(['community_sales_representative', 'area_sales_manager', 'regional_manager', 'open_market', 'retail_market', 'merchandiser']) && $get('stock_source') === 'warehouse')
                     ->visible(fn (Get $get): bool => auth()->user()->hasRole('admin')
-                        || (auth()->user()->hasAnyRole(['community_sales_representative', 'area_sales_manager', 'open_market', 'retail_market', 'merchandiser']) && $get('stock_source') === 'warehouse'))
+                        || (auth()->user()->hasAnyRole(['community_sales_representative', 'area_sales_manager', 'regional_manager', 'open_market', 'retail_market', 'merchandiser']) && $get('stock_source') === 'warehouse'))
                     ->columnSpanFull(),
 
                 Section::make('Customer Information')
@@ -191,7 +219,7 @@ class SalesRecordForm
                                     ->required()
                                     ->live()
                                     ->afterStateUpdated(function (Set $set, Get $get): void {
-                                        ProductPriceForm::applyUnitPrice($set, $get);
+                                        ProductPriceForm::applyUnitPrice($set, $get, 'product_name', 'grammage', 'price', $get('../../price_tier'));
                                         $set('carton_price', null);
                                         self::recalculateQuantity($set, $get);
                                     }),
@@ -230,11 +258,15 @@ class SalesRecordForm
                                     ->label('Unit Price (₦)')
                                     ->numeric()
                                     ->prefix('₦')
-                                    ->required()
+                                    ->nullable()
+                                    ->required(fn (Get $get): bool => blank($get('carton_price')) || (float) $get('carton_price') <= 0)
                                     ->minValue(0)
                                     ->live(onBlur: true)
-                                    ->helperText('Auto-filled from the default retail price list. Editable when a commercial arrangement applies.')
-                                    ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateLineTotal($set, $get)),
+                                    ->helperText('Auto-filled from the selected price tier or derived from carton price ÷ units. Editable when a commercial arrangement applies.')
+                                    ->afterStateUpdated(function (Set $set, Get $get): void {
+                                        ProductPriceForm::applyUnitPriceFromCartonPriceIfMissing($set, $get);
+                                        self::recalculateLineTotal($set, $get);
+                                    }),
 
                                 TextInput::make('carton_price')
                                     ->label('Carton Price (₦)')
@@ -245,16 +277,22 @@ class SalesRecordForm
                                     ->live(onBlur: true)
                                     ->disabled(fn (): bool => ! (auth()->user()?->canSetTransactionCartonPrice() ?? false))
                                     ->helperText(function (Get $get): string {
+                                        $tier = PriceTier::resolve($get('../../price_tier'));
                                         $default = PriceResolver::cartonPriceForName(
                                             $get('product_name'),
                                             (int) ($get('grammage') ?? 0),
+                                            null,
+                                            $tier,
                                         );
 
                                         return $default === null
                                             ? 'Optional. If blank, the unit price applies to every piece.'
-                                            : 'System default: ₦'.number_format($default, 2).'. Leave blank to use it.';
+                                            : 'Tier default: ₦'.number_format($default, 2).'. Leave blank to use it.';
                                     })
-                                    ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateLineTotal($set, $get)),
+                                    ->afterStateUpdated(function (Set $set, Get $get): void {
+                                        ProductPriceForm::applyUnitPriceFromCartonPriceIfMissing($set, $get);
+                                        self::recalculateLineTotal($set, $get);
+                                    }),
 
                                 TextInput::make('line_total')
                                     ->label('Line Total (₦)')
@@ -337,6 +375,7 @@ class SalesRecordForm
 
         $set('carton_quantity', $cartonQuantity);
         $set('quantity', ProductLinePricing::quantityFromCartons($cartons, $pieces, $cartonQuantity));
+        ProductPriceForm::applyUnitPriceFromCartonPriceIfMissing($set, $get);
         self::recalculateLineTotal($set, $get);
     }
 
@@ -351,6 +390,7 @@ class SalesRecordForm
             'carton_quantity' => (int) ($get('carton_quantity') ?? 0),
             'price' => (float) ($get('price') ?? 0),
             'carton_price' => $get('carton_price'),
+            'price_tier' => $get('../../price_tier') ?? PriceTier::Retail->value,
         ]);
 
         $set('line_total', $lineTotal);
@@ -359,8 +399,54 @@ class SalesRecordForm
 
     private static function recalculateTotalPrice(Set $set, Get $get): void
     {
-        $products = $get('../../products') ?? [];
+        $tier = $get('../../price_tier') ?? PriceTier::Retail->value;
+        $products = collect($get('../../products') ?? [])
+            ->map(function ($product) use ($tier) {
+                if (is_array($product)) {
+                    $product['price_tier'] = $product['price_tier'] ?? $tier;
+                }
+
+                return $product;
+            })
+            ->all();
+
         $total = ProductLinePricing::total($products);
         $set('../../total_value', $total);
+    }
+
+    private static function applyTierToProducts(Set $set, Get $get, mixed $state): void
+    {
+        $tier = PriceTier::resolve($state);
+
+        $products = $get('products') ?? [];
+        $updated = [];
+
+        foreach ($products as $key => $line) {
+            if (! is_array($line)) {
+                continue;
+            }
+
+            $line['price_tier'] = $tier->value;
+
+            $productType = ProductType::where('name', $line['product_name'] ?? null)->first();
+            $grammage = (int) ($line['grammage'] ?? 0);
+
+            if ($productType && $grammage > 0) {
+                $piece = PriceResolver::unitPrice($productType, $grammage, null, $tier);
+
+                if ($piece !== null) {
+                    $line['price'] = $piece;
+                    $set("products.{$key}.price", $piece);
+                }
+
+                $carton = PriceResolver::cartonPrice($productType, $grammage, null, $tier);
+                $line['carton_price'] = $carton;
+                $set("products.{$key}.carton_price", $carton);
+            }
+
+            $updated[$key] = $line;
+        }
+
+        $set('total_value', ProductLinePricing::total($updated));
     }
 }

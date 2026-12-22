@@ -5,6 +5,8 @@ namespace App\Filament\Resources\Customers\Tables;
 use App\Models\CallLog;
 use App\Models\Customer;
 use App\Models\User;
+use App\Support\CustomerAccountExportActions;
+use App\Support\InvoicePaymentActions;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
@@ -405,6 +407,23 @@ class CustomersTable
                     ->successNotificationTitle('Call logged successfully'),
 
                 ViewAction::make(),
+                Action::make('accountSummary')
+                    ->label('Account')
+                    ->icon('heroicon-o-banknotes')
+                    ->color('info')
+                    ->modalHeading(fn (Customer $record): string => 'Customer Account — '.$record->customer_name)
+                    ->modalContent(fn (Customer $record) => view('filament.customer-account-modal', ['customer' => $record]))
+                    ->modalFooterActions(fn (Customer $record): array => [
+                        InvoicePaymentActions::forCustomer('redeemCustomerAccountPayment')->cancelParentActions(),
+                        CustomerAccountExportActions::pdf('exportCustomerAccountPdf'),
+                        CustomerAccountExportActions::xlsx('exportCustomerAccountXlsx'),
+                        Action::make('closeCustomerAccountModal')
+                            ->label('Close')
+                            ->color('gray')
+                            ->close(),
+                    ])
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel('Close'),
                 EditAction::make()
                     ->visible(fn () => ! auth()->user()->hasAnyRole(['sales', 'warehouse_manager'])),
             ])

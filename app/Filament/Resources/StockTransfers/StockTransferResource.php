@@ -40,7 +40,11 @@ class StockTransferResource extends Resource
 
         if ($user->hasRole('warehouse_manager') || $user->isRegionalManager()) {
             $warehouseIds = $user->warehouseIdsInCharge();
-            $count->whereIn('from_warehouse_id', $warehouseIds);
+            $count->where(function (Builder $query) use ($warehouseIds, $user): void {
+                $query->whereIn('from_warehouse_id', $warehouseIds)
+                    ->orWhere('to_agent_id', $user->id)
+                    ->orWhere('requested_by', $user->id);
+            });
         }
 
         if ($user->hasRole('sales')) {
@@ -138,9 +142,11 @@ class StockTransferResource extends Resource
 
         if ($user->hasRole('warehouse_manager') || $user->isRegionalManager()) {
             $warehouseIds = $user->warehouseIdsInCharge();
-            $query->where(function (Builder $q) use ($warehouseIds) {
+            $query->where(function (Builder $q) use ($warehouseIds, $user) {
                 $q->whereIn('from_warehouse_id', $warehouseIds)
-                    ->orWhereIn('to_warehouse_id', $warehouseIds);
+                    ->orWhereIn('to_warehouse_id', $warehouseIds)
+                    ->orWhere('to_agent_id', $user->id)
+                    ->orWhere('requested_by', $user->id);
             });
         }
 

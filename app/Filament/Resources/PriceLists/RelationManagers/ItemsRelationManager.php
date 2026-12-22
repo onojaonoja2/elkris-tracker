@@ -2,18 +2,12 @@
 
 namespace App\Filament\Resources\PriceLists\RelationManagers;
 
+use App\Filament\Resources\PriceLists\Support\PriceListItemFields;
 use App\Models\ProductType;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
-use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\Select;
-use Filament\Forms\Components\Textarea;
-use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\Toggle;
 use Filament\Resources\RelationManagers\RelationManager;
-use Filament\Schemas\Components\Utilities\Get;
-use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -34,77 +28,7 @@ class ItemsRelationManager extends RelationManager
     public function form(Schema $schema): Schema
     {
         return $schema
-            ->components([
-                Select::make('product_type_id')
-                    ->label('Product')
-                    ->options(fn (): array => ProductType::query()
-                        ->where('is_active', true)
-                        ->orderBy('name')
-                        ->pluck('name', 'id')
-                        ->all())
-                    ->searchable()
-                    ->required()
-                    ->live()
-                    ->afterStateUpdated(fn (Set $set): mixed => $set('grammage', null)),
-
-                Select::make('grammage')
-                    ->label('Weight')
-                    ->options(function (Get $get): array {
-                        $productType = ProductType::find($get('product_type_id'));
-
-                        if (! $productType) {
-                            return [];
-                        }
-
-                        return collect($productType->availableGrammageEntries())
-                            ->mapWithKeys(fn (array $entry): array => [
-                                (string) $entry['grammage'] => ProductType::formatGrammageEntry($entry),
-                            ])
-                            ->all();
-                    })
-                    ->searchable()
-                    ->required(),
-
-                TextInput::make('unit_price')
-                    ->label('Unit Price (₦)')
-                    ->numeric()
-                    ->prefix('₦')
-                    ->required()
-                    ->minValue(0.01)
-                    ->disabled(fn (): bool => ! (auth()->user()?->canSetUnitPrice() ?? false))
-                    ->helperText('Approved retail unit price.'),
-
-                TextInput::make('carton_price')
-                    ->label('System-wide Carton Price (₦)')
-                    ->numeric()
-                    ->prefix('₦')
-                    ->minValue(0)
-                    ->nullable()
-                    ->disabled(fn (): bool => ! (auth()->user()?->canSetSystemCartonPrice() ?? false))
-                    ->helperText('Optional default. A carton price set on an order/sale overrides this value.'),
-
-                DatePicker::make('effective_from')
-                    ->label('Effective From')
-                    ->required()
-                    ->default(now())
-                    ->native(false)
-                    ->displayFormat('d/m/Y'),
-
-                DatePicker::make('effective_to')
-                    ->label('Effective To')
-                    ->nullable()
-                    ->after('effective_from')
-                    ->native(false)
-                    ->displayFormat('d/m/Y'),
-
-                Toggle::make('is_active')
-                    ->label('Active')
-                    ->default(true),
-
-                Textarea::make('notes')
-                    ->rows(2)
-                    ->columnSpanFull(),
-            ])
+            ->components(PriceListItemFields::components())
             ->columns(2);
     }
 
@@ -125,14 +49,38 @@ class ItemsRelationManager extends RelationManager
                     ->getStateUsing(fn ($record): string => ProductType::formatGrammage($record->productType, (int) $record->grammage)),
 
                 TextColumn::make('unit_price')
-                    ->label('Unit Price')
+                    ->label('Retail Piece')
                     ->money('NGN')
                     ->sortable(),
 
                 TextColumn::make('carton_price')
-                    ->label('Carton Price')
+                    ->label('Retail Carton')
                     ->money('NGN')
                     ->placeholder('—'),
+
+                TextColumn::make('wholesale_piece_price')
+                    ->label('Wholesale Piece')
+                    ->money('NGN')
+                    ->placeholder('—')
+                    ->toggleable(),
+
+                TextColumn::make('wholesale_carton_price')
+                    ->label('Wholesale Carton')
+                    ->money('NGN')
+                    ->placeholder('—')
+                    ->toggleable(),
+
+                TextColumn::make('staff_piece_price')
+                    ->label('Staff Piece')
+                    ->money('NGN')
+                    ->placeholder('—')
+                    ->toggleable(),
+
+                TextColumn::make('staff_carton_price')
+                    ->label('Staff Carton')
+                    ->money('NGN')
+                    ->placeholder('—')
+                    ->toggleable(),
 
                 TextColumn::make('effective_from')
                     ->label('Effective From')

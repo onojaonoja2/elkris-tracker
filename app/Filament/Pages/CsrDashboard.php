@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\PriceTier;
 use App\Filament\Pages\Concerns\HasDashboardBreakdownModals;
 use App\Filament\Pages\Concerns\HasDashboardDateFilter;
 use App\Filament\Widgets\AgentCreditSalesWidget;
@@ -184,6 +185,39 @@ class CsrDashboard extends BaseDashboard
                     ->minDate(now()->toDateString())
                     ->displayFormat('d/m/Y'),
 
+                Select::make('price_tier')
+                    ->label('Price Tier')
+                    ->options(PriceTier::options())
+                    ->default(PriceTier::Retail->value)
+                    ->selectablePlaceholder(false)
+                    ->required()
+                    ->live()
+                    ->afterStateUpdated(function (Set $set, Get $get, mixed $state): void {
+                        $tier = PriceTier::resolve($state);
+
+                        foreach ($get('items') ?? [] as $key => $item) {
+                            if (! is_array($item)) {
+                                continue;
+                            }
+
+                            $productType = ProductType::find($item['product_type_id'] ?? null);
+                            $grammage = (int) ($item['grammage'] ?? 0);
+
+                            if (! $productType || $grammage <= 0) {
+                                continue;
+                            }
+
+                            $price = PriceResolver::unitPrice($productType, $grammage, null, $tier);
+
+                            if ($price !== null) {
+                                $set("items.{$key}.price", $price);
+                            }
+                        }
+
+                        self::recalculateOrderTotal($set, $get);
+                    })
+                    ->columnSpanFull(),
+
                 Repeater::make('items')
                     ->label('Order Items')
                     ->schema([
@@ -193,7 +227,7 @@ class CsrDashboard extends BaseDashboard
                             ->searchable()
                             ->required()
                             ->live()
-                            ->afterStateUpdated(function (Set $set): void {
+                            ->afterStateUpdated(function (Set $set, Get $get): void {
                                 $set('grammage', null);
                                 $set('price', null);
                                 $set('cartons', 0);
@@ -212,8 +246,9 @@ class CsrDashboard extends BaseDashboard
                             ->live()
                             ->afterStateUpdated(function (Set $set, Get $get): void {
                                 $productType = ProductType::find($get('product_type_id'));
+                                $tier = PriceTier::resolve($get('../../price_tier'));
                                 $price = $productType
-                                    ? PriceResolver::unitPrice($productType, (int) ($get('grammage') ?? 0))
+                                    ? PriceResolver::unitPrice($productType, (int) ($get('grammage') ?? 0), null, $tier)
                                     : null;
 
                                 if ($price !== null) {
@@ -259,7 +294,7 @@ class CsrDashboard extends BaseDashboard
                             ->prefix('₦')
                             ->readOnly()
                             ->required()
-                            ->helperText('Retail price from the default price list.'),
+                            ->helperText('Price from the selected price tier.'),
 
                         TextInput::make('line_total')
                             ->label('Line Total (₦)')
@@ -327,16 +362,20 @@ class CsrDashboard extends BaseDashboard
                     ->columnSpanFull(),
             ])
             ->action(function (array $data): void {
+                $tier = PriceTier::resolve($data['price_tier'] ?? null);
+
                 $items = collect($data['items'] ?? [])->map(fn (array $item): array => [
                     'product_type_id' => (int) ($item['product_type_id'] ?? 0),
                     'grammage' => (int) ($item['grammage'] ?? 0),
                     'cartons' => (int) ($item['cartons'] ?? 0),
                     'pieces' => (int) ($item['pieces'] ?? 0),
                     'price' => (float) ($item['price'] ?? 0),
+                    'price_tier' => $tier->value,
                 ])->all();
 
                 try {
                     $order = CsrOrderService::create([
+                        'price_tier' => $tier->value,
                         'customer_id' => $data['customer_id'] ?? null,
                         'customer_name' => $data['customer_name'] ?? null,
                         'customer_phone' => $data['customer_phone'] ?? null,
@@ -433,6 +472,7 @@ class CsrDashboard extends BaseDashboard
             'carton_quantity' => (int) ($get('carton_quantity') ?? 0),
             'price' => (float) ($get('price') ?? 0),
             'carton_price' => null,
+            'price_tier' => PriceTier::resolve($get('../../price_tier'))->value,
         ], $productType);
 
         $set('line_total', $lineTotal);

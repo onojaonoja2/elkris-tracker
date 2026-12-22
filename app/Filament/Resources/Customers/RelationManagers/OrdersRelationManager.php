@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Customers\RelationManagers;
 
 use App\Enums\OrderStatus;
+use App\Enums\PriceTier;
 use App\Filament\Resources\Orders\OrderResource;
 use App\Models\Order;
 use App\Models\ProductType;
@@ -134,6 +135,42 @@ class OrdersRelationManager extends RelationManager
                 Textarea::make('delivery_details')
                     ->columnSpanFull(),
 
+                Select::make('price_tier')
+                    ->label('Price Tier')
+                    ->options(PriceTier::options())
+                    ->default(fn (?Order $record): string => PriceTier::resolve($record?->products()->value('price_tier'))->value)
+                    ->selectablePlaceholder(false)
+                    ->dehydrated(false)
+                    ->live()
+                    ->afterStateUpdated(function (Set $set, Get $get, mixed $state): void {
+                        $tier = PriceTier::resolve($state);
+
+                        foreach ($get('products') ?? [] as $key => $line) {
+                            if (! is_array($line)) {
+                                continue;
+                            }
+
+                            $productType = ProductType::where('name', $line['product_name'] ?? null)->first();
+                            $grammage = (int) ($line['grammage'] ?? 0);
+
+                            $set("products.{$key}.price_tier", $tier->value);
+
+                            if (! $productType || $grammage <= 0) {
+                                continue;
+                            }
+
+                            $price = PriceResolver::unitPrice($productType, $grammage, null, $tier);
+
+                            if ($price !== null) {
+                                $set("products.{$key}.price", $price);
+                            }
+
+                            $set("products.{$key}.carton_price", PriceResolver::cartonPrice($productType, $grammage, null, $tier));
+                        }
+
+                        self::recalculateTotalPrice($set, $get);
+                    }),
+
                 Repeater::make('products')
                     ->relationship()
                     ->mutateRelationshipDataBeforeFillUsing(function (array $data): array {
@@ -153,6 +190,7 @@ class OrdersRelationManager extends RelationManager
                         }
 
                         $data['carton_quantity'] = $cartonQuantity;
+                        $data['price_tier'] = PriceTier::resolve($data['price_tier'] ?? null)->value;
                         $data['line_total'] = ProductLinePricing::lineTotal($data);
 
                         return $data;
@@ -162,13 +200,26 @@ class OrdersRelationManager extends RelationManager
                         $cartonQuantity = $productType?->cartonQuantityFor((int) ($data['grammage'] ?? 0)) ?? 1;
                         $cartons = (int) ($data['cartons'] ?? 0);
                         $pieces = (int) ($data['pieces'] ?? 0);
+                        $tier = PriceTier::resolve($data['price_tier'] ?? null);
 
                         $data['carton_quantity'] = $cartonQuantity;
+                        $data['price_tier'] = $tier->value;
 
                         if (blank($data['carton_price'] ?? null)) {
                             $data['carton_price'] = $productType
-                                ? PriceResolver::cartonPrice($productType, (int) ($data['grammage'] ?? 0))
+                                ? PriceResolver::cartonPrice($productType, (int) ($data['grammage'] ?? 0), null, $tier)
                                 : null;
+                        }
+
+                        $resolvedCartonPrice = $data['carton_price'] !== null ? (float) $data['carton_price'] : null;
+                        $unitPrice = (float) ($data['price'] ?? 0);
+
+                        if ($unitPrice <= 0) {
+                            $unitPrice = ProductLinePricing::resolveUnitPrice(null, $resolvedCartonPrice, $cartonQuantity) ?? 0;
+                        }
+
+                        if ($unitPrice > 0) {
+                            $data['price'] = round($unitPrice, 2);
                         }
 
                         if (($cartons + $pieces) > 0) {
@@ -196,9 +247,11 @@ class OrdersRelationManager extends RelationManager
                                 $set('line_total', 0);
                                 $pt = ProductType::where('name', $get('product_name'))->first();
                                 $set('product_type_id', $pt?->id);
+                                $set('price_tier', PriceTier::resolve($get('../../price_tier'))->value);
                                 self::recalculateTotalPrice($set, $get);
                             }),
                         Hidden::make('product_type_id'),
+                        Hidden::make('price_tier')->default(PriceTier::Retail->value),
                         Select::make('grammage')
                             ->label('Grammage (g)')
                             ->options(fn (Get $get): array => ProductTypeOptions::grammagesForAgents($get('product_name')))
@@ -207,8 +260,9 @@ class OrdersRelationManager extends RelationManager
                             ->live()
                             ->columnSpan(2)
                             ->afterStateUpdated(function (Set $set, Get $get): void {
-                                ProductPriceForm::applyUnitPrice($set, $get);
-                                $set('carton_price', null);
+                                $tier = PriceTier::resolve($get('../../price_tier'));
+                                $set('price_tier', $tier->value);
+                                ProductPriceForm::applyPricesForProductType($set, $get, 'product_type_id', 'grammage', 'price', 'carton_price', $tier);
                                 self::recalculateQuantity($set, $get);
                             }),
                         TextInput::make('cartons')
@@ -245,12 +299,16 @@ class OrdersRelationManager extends RelationManager
                             ->label('Unit Price (₦)')
                             ->numeric()
                             ->prefix('₦')
-                            ->required()
+                            ->nullable()
+                            ->required(fn (Get $get): bool => blank($get('carton_price')) || (float) $get('carton_price') <= 0)
                             ->minValue(0.01)
                             ->live(onBlur: true)
-                            ->helperText('Auto-filled from the default retail price list.')
+                            ->helperText('Auto-filled from the default retail price list or derived from carton price ÷ units.')
                             ->columnSpan(3)
-                            ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateLineTotal($set, $get)),
+                            ->afterStateUpdated(function (Set $set, Get $get): void {
+                                ProductPriceForm::applyUnitPriceFromCartonPriceIfMissing($set, $get);
+                                self::recalculateLineTotal($set, $get);
+                            }),
                         TextInput::make('carton_price')
                             ->label('Carton Price (₦)')
                             ->numeric()
@@ -260,17 +318,23 @@ class OrdersRelationManager extends RelationManager
                             ->live(onBlur: true)
                             ->disabled(fn (): bool => ! (auth()->user()?->canSetTransactionCartonPrice() ?? false))
                             ->helperText(function (Get $get): string {
+                                $tier = PriceTier::resolve($get('../../price_tier'));
                                 $default = PriceResolver::cartonPriceForName(
                                     $get('product_name'),
                                     (int) ($get('grammage') ?? 0),
+                                    null,
+                                    $tier,
                                 );
 
                                 return $default === null
                                     ? 'Optional. If blank, the unit price applies to every piece.'
-                                    : 'System default: ₦'.number_format($default, 2).'. Leave blank to use it.';
+                                    : 'Tier default: ₦'.number_format($default, 2).'. Leave blank to use it.';
                             })
                             ->columnSpan(3)
-                            ->afterStateUpdated(fn (Set $set, Get $get) => self::recalculateLineTotal($set, $get)),
+                            ->afterStateUpdated(function (Set $set, Get $get): void {
+                                ProductPriceForm::applyUnitPriceFromCartonPriceIfMissing($set, $get);
+                                self::recalculateLineTotal($set, $get);
+                            }),
                         Select::make('promotion_type')
                             ->label('Promotion')
                             ->options([
@@ -438,6 +502,7 @@ class OrdersRelationManager extends RelationManager
 
         $set('carton_quantity', $cartonQuantity);
         $set('quantity', ProductLinePricing::quantityFromCartons($cartons, $pieces, $cartonQuantity));
+        ProductPriceForm::applyUnitPriceFromCartonPriceIfMissing($set, $get);
         self::recalculateLineTotal($set, $get);
     }
 
@@ -452,6 +517,7 @@ class OrdersRelationManager extends RelationManager
             'carton_quantity' => (int) ($get('carton_quantity') ?? 0),
             'price' => (float) ($get('price') ?? 0),
             'carton_price' => $get('carton_price'),
+            'price_tier' => PriceTier::resolve($get('price_tier') ?? $get('../../price_tier'))->value,
         ]);
 
         $quantity = (int) ($get('quantity') ?? 0);

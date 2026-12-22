@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\SalesRecords\Pages;
 
+use App\Enums\PriceTier;
 use App\Filament\Resources\SalesRecords\SalesRecordResource;
 use App\Models\ProductType;
 use App\Models\SalesRecord;
@@ -22,7 +23,8 @@ class CreateSalesRecord extends CreateRecord
     {
         $data['agent_id'] = auth()->id();
         $data['agent_type'] = auth()->user()->getPrimaryRole();
-        $data['products'] = $this->normaliseCartonLines($data['products'] ?? []);
+        $data['products'] = $this->normaliseCartonLines($data['products'] ?? [], $data['price_tier'] ?? null);
+        unset($data['price_tier']);
         $data = $this->linkCreditCustomer($data);
 
         return $data;
@@ -67,20 +69,35 @@ class CreateSalesRecord extends CreateRecord
      * @param  array<int, array<string, mixed>>  $products
      * @return array<int, array<string, mixed>>
      */
-    private function normaliseCartonLines(array $products): array
+    private function normaliseCartonLines(array $products, mixed $priceTier = null): array
     {
-        return array_map(function (array $product): array {
+        $tier = PriceTier::resolve($priceTier);
+
+        return array_map(function (array $product) use ($tier): array {
             $productType = ProductType::where('name', $product['product_name'] ?? null)->first();
             $cartonQuantity = $productType?->cartonQuantityFor((int) ($product['grammage'] ?? 0)) ?? 1;
             $cartons = (int) ($product['cartons'] ?? 0);
             $pieces = (int) ($product['pieces'] ?? 0);
 
             $product['carton_quantity'] = $cartonQuantity;
+            $product['price_tier'] = $product['price_tier'] ?? $tier->value;
 
             if (blank($product['carton_price'] ?? null)) {
                 $product['carton_price'] = $productType
-                    ? PriceResolver::cartonPrice($productType, (int) ($product['grammage'] ?? 0))
+                    ? PriceResolver::cartonPrice($productType, (int) ($product['grammage'] ?? 0), null, $tier)
                     : null;
+            }
+
+            $resolvedCartonPrice = filled($product['carton_price'] ?? null) ? (float) $product['carton_price'] : null;
+            $unitPrice = (float) ($product['price'] ?? 0);
+
+            if ($unitPrice <= 0) {
+                $unitPrice = ProductLinePricing::resolveUnitPrice(null, $resolvedCartonPrice, $cartonQuantity)
+                    ?? (float) (PriceResolver::unitPrice($productType, (int) ($product['grammage'] ?? 0), null, $tier) ?? 0);
+            }
+
+            if ($unitPrice > 0) {
+                $product['price'] = round($unitPrice, 2);
             }
 
             if (($cartons + $pieces) > 0) {
