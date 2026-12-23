@@ -48,7 +48,7 @@ class RepDashboard extends BaseDashboard
             ->modalContent(function (): View {
                 return view('filament.team-sales-breakdown-modal');
             })
-            ->visible(fn (): bool => auth()->user()->hasRole('rep'));
+            ->visible(fn (): bool => auth()->check() && auth()->user()->hasRole('rep'));
     }
 
     protected static ?string $navigationLabel = 'Dashboard';

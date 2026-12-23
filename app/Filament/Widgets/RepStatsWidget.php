@@ -106,6 +106,6 @@ class RepStatsWidget extends StatsOverviewWidget
 
     public static function canView(): bool
     {
-        return auth()->user()->hasRole('rep');
+        return auth()->check() && auth()->user()->hasRole('rep');
     }
 }

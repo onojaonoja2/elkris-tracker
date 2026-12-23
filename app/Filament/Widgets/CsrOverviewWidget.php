@@ -23,7 +23,7 @@ class CsrOverviewWidget extends TableWidget
 
     public static function canView(): bool
     {
-        return auth()->user()->hasAnyRole(['rep', 'lead']);
+        return auth()->check() && auth()->user()->hasAnyRole(['rep', 'lead']);
     }
 
     public function table(Table $table): Table
