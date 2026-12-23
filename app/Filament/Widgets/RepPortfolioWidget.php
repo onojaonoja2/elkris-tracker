@@ -25,7 +25,7 @@ class RepPortfolioWidget extends TableWidget
 
     public static function canView(): bool
     {
-        return auth()->user()->hasRole('rep');
+        return auth()->check() && auth()->user()->hasRole('rep');
     }
 
     public function table(Table $table): Table

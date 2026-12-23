@@ -19,7 +19,7 @@ class OrderStatsWidget extends BaseWidget
 
     public static function canView(): bool
     {
-        return auth()->user()->hasAnyRole([
+        return auth()->check() && auth()->user()->hasAnyRole([
             'rep',
             'lead',
             'sales',

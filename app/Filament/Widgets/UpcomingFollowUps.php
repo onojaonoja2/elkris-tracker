@@ -19,7 +19,7 @@ class UpcomingFollowUps extends TableWidget
 
     public static function canView(): bool
     {
-        return ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'open_market', 'retail_market', 'supervisor']);
+        return auth()->check() && ! auth()->user()->hasAnyRole(['field_agent', 'community_sales_representative', 'open_market', 'retail_market', 'supervisor']);
     }
 
     #[On('refresh-dashboard')]

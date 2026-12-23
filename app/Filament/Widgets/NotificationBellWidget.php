@@ -23,12 +23,13 @@ class NotificationBellWidget extends Widget
     {
         $allowedRoles = ['admin', 'manager', 'lead', 'rep', 'sales', 'supervisor', 'field_agent', 'community_sales_representative', 'merchandiser', 'open_market', 'retail_market', 'general_manager', 'general_accountant', 'auditor', 'procurement_officer'];
 
-        return auth()->user()->hasAnyRole($allowedRoles);
+        return auth()->check() && auth()->user()->hasAnyRole($allowedRoles);
     }
 
     public function markAsRead(string $notificationId): void
     {
-        $notification = Auth::user()->notifications()->find($notificationId);
+        $notification = Auth::user()?->notifications()->find($notificationId);
+
         if ($notification) {
             $notification->markAsRead();
         }
@@ -36,7 +37,7 @@ class NotificationBellWidget extends Widget
 
     public function markAllAsRead(): void
     {
-        Auth::user()->unreadNotifications->markAsRead();
+        Auth::user()?->unreadNotifications->markAsRead();
     }
 
     protected function getUnreadCount(): int
